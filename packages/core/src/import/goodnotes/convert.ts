@@ -20,6 +20,8 @@ export interface GoodnotesImportResult {
   pens: Pen[];
   strokeCount: number;
   objectCount: number;
+  /** Translucent (highlighter) strokes that were not imported. */
+  skippedHighlighter: number;
 }
 
 /**
@@ -61,11 +63,13 @@ function penFor(color: string, width: number, pens: Pen[]): Pen {
   return pen;
 }
 
-export function goodnotesPageToPage(gp: GnPage, pens: Pen[], opts: GoodnotesImportOptions = {}): { page: Page; strokeCount: number } {
+export function goodnotesPageToPage(gp: GnPage, pens: Pen[], opts: GoodnotesImportOptions = {}): { page: Page; strokeCount: number; skippedHighlighter: number } {
   const layer = createLayer('Handwriting');
   const shapesLayer = createLayer('Shapes');
   let strokeCount = 0;
+  // Translucent highlighter strokes are not plottable as pen lines; they are skipped and reported.
   const strokes = gp.strokes.filter((s) => s.alpha >= 0.95 || s.kind === 'shape');
+  const skippedHighlighter = gp.strokes.length - strokes.length;
   for (const cluster of clusterStrokes(strokes, opts.clusterGap ?? 2.5)) {
     const first = cluster[0]!;
     if (first.kind === 'shape' && opts.includeShapes === false) continue;
@@ -97,7 +101,7 @@ export function goodnotesPageToPage(gp: GnPage, pens: Pen[], opts: GoodnotesImpo
     background: { kind: 'none', spacing: 5 },
     layers: shapesLayer.objects.length ? [layer, shapesLayer] : [layer],
   };
-  return { page, strokeCount };
+  return { page, strokeCount, skippedHighlighter };
 }
 
 export function goodnotesToPages(doc: GnDocument, opts: GoodnotesImportOptions = {}): GoodnotesImportResult {
@@ -105,11 +109,13 @@ export function goodnotesToPages(doc: GnDocument, opts: GoodnotesImportOptions =
   const selected = opts.pages ? doc.pages.filter((p) => opts.pages!.includes(p.index)) : doc.pages;
   let strokeCount = 0;
   let objectCount = 0;
+  let skippedHighlighter = 0;
   const pages = selected.map((gp) => {
     const r = goodnotesPageToPage(gp, pens, opts);
     strokeCount += r.strokeCount;
+    skippedHighlighter += r.skippedHighlighter;
     objectCount += r.page.layers.reduce((n, l) => n + l.objects.length, 0);
     return r.page;
   });
-  return { pages, pens, strokeCount, objectCount };
+  return { pages, pens, strokeCount, objectCount, skippedHighlighter };
 }

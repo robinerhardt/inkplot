@@ -121,6 +121,20 @@ describe('Goodnotes: archive parsing (synthetic fixture)', () => {
     expect(paths.length).toBe(6); // S1, S2, LIFT×2, RECT, LINE
   });
 
+  it('skips translucent highlighter strokes and reports how many', () => {
+    const hl = parseGoodnotes(
+      buildGoodnotes([
+        [
+          { id: 'PEN', order: 1, start: [10, 10], segs: [[20, 10, 30, 10]] },
+          { id: 'HL', order: 2, color: [1, 1, 0, 0.3], start: [10, 30], segs: [[20, 30, 30, 30]] },
+        ],
+      ]),
+    );
+    const r = goodnotesToPages(hl);
+    expect(r.skippedHighlighter).toBe(1);
+    expect(r.strokeCount).toBe(1);
+  });
+
   it('warns about unverified schema versions and fails cleanly on garbage', () => {
     expect(parseGoodnotes(buildGoodnotes([[]], { schema: 35 })).warnings[0]).toMatch(/not been verified/);
     expect(() => parseGoodnotes(new TextEncoder().encode('hello'))).toThrow(GoodnotesFormatError);
@@ -186,7 +200,7 @@ describe('SVG import', () => {
       '<svg width="10mm" height="10mm" viewBox="0 0 10 10" onload="alert(1)"><script>alert(1)</script><foreignObject><div/></foreignObject>' +
         '<use href="https://evil.example/x.svg#a"/><path d="M0 0L5 5" stroke="black" onclick="x()"/></svg>',
     );
-    expect(r.report.removedUnsafe).toEqual(expect.arrayContaining(['script', 'foreignObject', 'use(external)', 'path@onclick']));
+    expect(r.report.removedUnsafe).toEqual(expect.arrayContaining(['script', 'foreignObject', 'use(external)', 'path@onclick', 'svg@onload']));
     expect(r.group.children).toHaveLength(1);
   });
 

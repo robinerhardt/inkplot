@@ -372,6 +372,7 @@ export function importSvg(source: string, opts: SvgImportOptions = {}): SvgImpor
     report.imported++;
   };
   const baseStyle: Style = { stroke: null, fill: '#000000', display: true };
+  for (const k of Object.keys(root.attrs)) if (/^on/i.test(k)) report.removedUnsafe.push(`svg@${k}`);
   for (const c of root.children) visit(c, rootM, styleOf(root, baseStyle), 1);
 
   // Normalise: place the group at its bounding box origin.
