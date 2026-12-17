@@ -17,3 +17,5 @@ export const DEFAULT_FONT_ID = hersheySans.id;
 
 /** Fonts that draw characters the chosen font or handwriting lacks, in this order. Always reported as fallback. */
 export const FALLBACK_FONT_IDS: readonly string[] = [hersheySans.id, hersheyJapanese.id];
+/** The bundled font for kana and a few kanji; imported kanji fonts are tried before it. */
+export const JAPANESE_FALLBACK_ID = hersheyJapanese.id;

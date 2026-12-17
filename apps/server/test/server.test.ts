@@ -128,6 +128,25 @@ describe('backup and restore', () => {
     expect((await app.inject(`/api/templates/${tpl.id}`)).statusCode).toBe(200);
   });
 
+  it('keeps a KanjiVG import, validates it and backs it up', async () => {
+    expect((await app.inject('/api/kanjivg/info')).statusCode).toBe(404);
+    const font = { format: 'inkplot-kanjivg', version: 1, source: 'kanjivg-test.xml', importedAt: '2026-12-17T00:00:00.000Z', attribution: 'x', glyphs: { 口: ['M20,20L20,90', 'M20,20L90,20L90,90', 'M20,88L90,88'] } };
+    const bad = await app.inject({ method: 'PUT', url: '/api/kanjivg', payload: { ...font, glyphs: { 口: ['M0,0<script>'] } } });
+    expect(bad.statusCode).toBe(422);
+    expect((await app.inject({ method: 'PUT', url: '/api/kanjivg', payload: font })).json()).toEqual({ ok: true, characters: 1 });
+    expect((await app.inject('/api/kanjivg/info')).json()).toMatchObject({ source: 'kanjivg-test.xml', characters: 1 });
+    const full = await app.inject('/api/kanjivg');
+    expect(full.json().glyphs['口']).toHaveLength(3);
+    const again = await app.inject({ url: '/api/kanjivg', headers: { 'if-none-match': String(full.headers.etag) } });
+    expect(again.statusCode).toBe(304);
+    const backup = await app.inject('/api/backup');
+    expect(Object.keys(unzipSync(new Uint8Array(backup.rawPayload)))).toContain('kanjivg.json');
+    await app.inject({ method: 'DELETE', url: '/api/kanjivg' });
+    expect((await app.inject('/api/kanjivg')).statusCode).toBe(404);
+    await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: backup.rawPayload });
+    expect((await app.inject('/api/kanjivg/info')).json().characters).toBe(1);
+  });
+
   it('rejects invalid backups without writing anything', async () => {
     const good = createDocument('ok');
     const zip = zipSync({

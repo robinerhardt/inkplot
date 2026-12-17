@@ -26,7 +26,8 @@ passive pen holder; the pen is lifted with the Z axis.
 - **Handwriting studio**: consent-gated profiles with several styles per person, a
   capture pad with pressure and timing, coverage and quality reports, and natural
   variation with reproducible seeds. Characters that aren't captured fall back to a
-  single-line font, and the fallback is always marked.
+  single-line font (for kanji also to a KanjiVG copy you import yourself), and the
+  fallback is always marked.
 - **Letter studio**: paste a letter, pick a handwriting and stationery (letters,
   postcards, envelopes, Japanese formats with vertical writing), and get a multi-page
   document. Signatures come from a library that records consent; any document can

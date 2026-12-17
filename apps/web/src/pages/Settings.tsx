@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { Download, Trash2, Upload } from 'lucide-react';
+import { KanjiVgLimitError, kanjiVgFont, readKanjiVgFile } from '@inkplot/core';
 import { api } from '../api';
 import { Logo, Wordmark } from '../components/Brand';
-import { LANGUAGES, useT, type MessageKey } from '../i18n';
+import { formatDay, formatNumber, LANGUAGES, useLang, useT, type MessageKey } from '../i18n';
 import { useApp } from '../store';
 import { errorMessage, Notice, pickFile, Seg, useConfirm, useToast } from '../ui';
 
@@ -27,6 +28,7 @@ const SHORTCUTS: [keys: MessageKey | { caps: string }, action: MessageKey][] = [
 
 export function SettingsPage() {
   const t = useT();
+  const lang = useLang();
   const app = useApp();
   const toast = useToast();
   const confirm = useConfirm();
@@ -42,6 +44,41 @@ export function SettingsPage() {
   }, []);
 
   const update = (patch: Partial<typeof s>) => app.updateSettings(patch).catch((e) => toast(errorMessage(e), 'err'));
+
+  /** Read the user's KanjiVG file here in the browser and store only the stroke paths on the server. */
+  const importKanjiVg = async () => {
+    const f = await pickFile('.xml,.gz,.zip,.svg');
+    if (!f) return;
+    setBusy(true);
+    try {
+      const read = readKanjiVgFile(new Uint8Array(await f.arrayBuffer()));
+      if (!read.glyphs.size) {
+        toast(t('settings.kanjivgEmpty'), 'err');
+        return;
+      }
+      const r = await api.kanjiVg.put(kanjiVgFont(read, f.name));
+      await app.refreshKanjiVg();
+      const skipped = read.rejected.length ? ` · ${t('settings.kanjivgRejected', { n: read.rejected.length })}` : '';
+      toast(t('settings.kanjivgImported', { n: r.characters }) + skipped);
+    } catch (e) {
+      toast(e instanceof KanjiVgLimitError ? t(`settings.kanjivg.${e.code}`, { n: e.limit }) : errorMessage(e), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const removeKanjiVg = async () => {
+    if (!(await confirm(t('settings.kanjivgRemoveConfirm'), { confirmLabel: t('common.delete'), danger: true }))) return;
+    setBusy(true);
+    try {
+      await api.kanjiVg.remove();
+      await app.refreshKanjiVg();
+      toast(t('settings.kanjivgRemoved'));
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="page-scroll">
@@ -121,6 +158,27 @@ export function SettingsPage() {
             <p className="muted" style={{ marginTop: 6 }}>
               {t('settings.restoreHint')}
             </p>
+          </div>
+        </section>
+
+        <section className="card section" aria-labelledby="kvg-h">
+          <h2 id="kvg-h">{t('settings.kanjivg')}</h2>
+          <p>{t('settings.kanjivgText')}</p>
+          <p className="muted">{t('settings.kanjivgLicence')}</p>
+          <p role="status">
+            {app.kanjiVg
+              ? t('settings.kanjivgStatus', { n: formatNumber(lang, Object.keys(app.kanjiVg.glyphs).length), file: app.kanjiVg.source, date: formatDay(lang, app.kanjiVg.importedAt) })
+              : t('settings.kanjivgNone')}
+          </p>
+          <div className="btn-row">
+            <button className="btn" disabled={busy} onClick={importKanjiVg}>
+              <Upload size={16} /> {t('settings.kanjivgImport')}
+            </button>
+            {app.kanjiVg && (
+              <button className="btn" disabled={busy} onClick={removeKanjiVg}>
+                <Trash2 size={16} /> {t('common.delete')}
+              </button>
+            )}
           </div>
         </section>
 

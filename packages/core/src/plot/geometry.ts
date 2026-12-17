@@ -3,13 +3,18 @@ import { apply, ellipsePoints, multiply, type Matrix, type Vec2 } from '../geome
 import { flattenArc, flattenPathData } from '../geometry/svgpath.js';
 import { transformMatrix } from '../document/factory.js';
 import type { DocObject, FillStyle, TextObject } from '../document/types.js';
-import { BUILTIN_FONTS, DEFAULT_FONT_ID, FALLBACK_FONT_IDS } from '../fonts/index.js';
+import { BUILTIN_FONTS, DEFAULT_FONT_ID, FALLBACK_FONT_IDS, JAPANESE_FALLBACK_ID } from '../fonts/index.js';
 import type { HandwritingStyle } from '../handwriting/types.js';
 import { handwritingProvider, layoutText, singleLineProvider, type GlyphProvider, type LayoutOptions, type TextLayout } from '../text/layout.js';
 import { hatchPolygons } from './hatch.js';
 
 export interface ResourceResolver {
   getStyle(profileId: string, styleId: string): HandwritingStyle | undefined;
+  /**
+   * More fallback glyphs, tried after the bundled Latin font and before the bundled Japanese
+   * one, such as the user's KanjiVG import. Their glyphs are reported as fallback like any other.
+   */
+  fallbacks?: readonly GlyphProvider[];
 }
 
 export const NO_RESOURCES: ResourceResolver = { getStyle: () => undefined };
@@ -51,13 +56,22 @@ function providerFor(obj: TextObject, resources: ResourceResolver): { provider: 
 }
 
 const fallbackProviders = new Map(FALLBACK_FONT_IDS.map((id) => [id, singleLineProvider(BUILTIN_FONTS[id]!)]));
-/** Fallback fonts for a text: the bundled fallback fonts except the one it is set in. */
-export function fallbacksFor(fontId: string | null): GlyphProvider[] {
-  return FALLBACK_FONT_IDS.filter((id) => id !== fontId).map((id) => fallbackProviders.get(id)!);
+/**
+ * Fallback fonts for a text: the bundled fallback fonts except the one it is set in, with
+ * `extra` (e.g. KanjiVG) before the bundled Japanese font.
+ */
+export function fallbacksFor(fontId: string | null, extra: readonly GlyphProvider[] = []): GlyphProvider[] {
+  const out: GlyphProvider[] = [];
+  for (const id of FALLBACK_FONT_IDS) {
+    // Imported kanji (KanjiVG) come before the bundled Japanese font, so that all kanji look alike.
+    if (id === JAPANESE_FALLBACK_ID) out.push(...extra);
+    if (id !== fontId) out.push(fallbackProviders.get(id)!);
+  }
+  return out;
 }
 
 /** Layout options of a text object: the one mapping the editor, the letter studio and plotting share. */
-export function layoutOptionsFor(obj: TextObject, provider: GlyphProvider): LayoutOptions {
+export function layoutOptionsFor(obj: TextObject, provider: GlyphProvider, resources: ResourceResolver = NO_RESOURCES): LayoutOptions {
   const vertical = obj.writingMode === 'vertical';
   return {
     xHeight: obj.xHeight,
@@ -71,7 +85,7 @@ export function layoutOptionsFor(obj: TextObject, provider: GlyphProvider): Layo
     preset: obj.variation.preset,
     intensity: obj.variation.intensity,
     seed: obj.variation.seed,
-    fallback: fallbacksFor(provider.kind === 'handwriting' ? null : provider.id),
+    fallback: fallbacksFor(provider.kind === 'handwriting' ? null : provider.id, resources.fallbacks),
     connect: obj.variation.connect ?? false,
     vertical,
     height: vertical ? (obj.height ?? 0) : 0,
@@ -104,10 +118,11 @@ export function textLayoutFor(obj: TextObject, resources: ResourceResolver): Tex
     obj.indent ?? 0,
     obj.continued ?? false,
     obj.ruling ?? null,
+    resources.fallbacks?.map((f) => f.id) ?? [],
   ]);
   const hit = layoutCache.get(key);
   if (hit) return hit;
-  const layout = layoutText(obj.text, p.provider, layoutOptionsFor(obj, p.provider));
+  const layout = layoutText(obj.text, p.provider, layoutOptionsFor(obj, p.provider, resources));
   if (layoutCache.size >= LAYOUT_CACHE_MAX) layoutCache.delete(layoutCache.keys().next().value!);
   layoutCache.set(key, layout);
   return layout;

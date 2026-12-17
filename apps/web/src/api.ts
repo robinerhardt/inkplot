@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { DocumentSummary, HandwritingProfile, InkDocument, PrinterProfile, ProfileSummary, SignatureRecord, SignatureSummary } from '@inkplot/core';
+import type { DocumentSummary, HandwritingProfile, InkDocument, KanjiVgFont, PrinterProfile, ProfileSummary, SignatureRecord, SignatureSummary } from '@inkplot/core';
 import type { Lang } from './i18n';
 
 export interface PrinterSummary {
@@ -70,6 +70,12 @@ export const api = {
   signatures: crud<SignatureRecord, SignatureSummary>('signatures'),
   profiles: crud<HandwritingProfile, ProfileSummary>('profiles'),
   printers: crud<PrinterProfile, PrinterSummary>('printers'),
+  /** The user's own KanjiVG copy (kanji fallback and stroke order), if imported. */
+  kanjiVg: {
+    get: () => request<KanjiVgFont>('GET', 'api/kanjivg'),
+    put: (font: KanjiVgFont) => request<{ ok: true; characters: number }>('PUT', 'api/kanjivg', font),
+    remove: () => request<{ ok: true }>('DELETE', 'api/kanjivg'),
+  },
   getSettings: () => request<Settings>('GET', 'api/settings'),
   putSettings: (s: Settings) => request<Settings>('PUT', 'api/settings', s),
   backupUrl: 'api/backup',

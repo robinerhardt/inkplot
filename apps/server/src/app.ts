@@ -9,6 +9,7 @@ import {
   summarizeProfile,
   summarizeSignature,
   validateDocument,
+  validateKanjiVgFont,
   validatePrinterProfile,
   validateProfile,
   validateSignature,
@@ -116,6 +117,8 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   const BACKUP_ENTRY = new RegExp(`^(${Object.keys(collections).join('|')})/([A-Za-z0-9_-]{1,64})\\.json$`);
   for (const c of Object.values(collections)) await c.init();
   const settingsFile = path.join(config.dataDir, 'settings.json');
+  /** The user's own copy of KanjiVG (CC BY-SA 3.0), imported in Settings; never shipped with InkPlot. */
+  const kanjiVgFile = path.join(config.dataDir, 'kanjivg.json');
 
   app.addHook('onSend', async (_req, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
@@ -177,6 +180,31 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     return s;
   });
 
+  app.get('/api/kanjivg/info', async () => {
+    if (!existsSync(kanjiVgFile)) throw new NotFoundError('No KanjiVG import');
+    const f = validateKanjiVgFont(JSON.parse(await fs.readFile(kanjiVgFile, 'utf8')));
+    return { source: f.source, importedAt: f.importedAt, characters: Object.keys(f.glyphs).length, attribution: f.attribution };
+  });
+  /** Several megabytes: browsers revalidate it with If-None-Match instead of loading it on every start. */
+  app.get('/api/kanjivg', async (req, reply) => {
+    if (!existsSync(kanjiVgFile)) throw new NotFoundError('No KanjiVG import');
+    const st = await fs.stat(kanjiVgFile);
+    const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
+    reply.header('ETag', etag).header('Cache-Control', 'no-cache');
+    if (req.headers['if-none-match'] === etag) return reply.code(304).send();
+    reply.type('application/json');
+    return fs.readFile(kanjiVgFile);
+  });
+  app.put('/api/kanjivg', async (req) => {
+    const f = validateKanjiVgFont(req.body);
+    await writeFileAtomic(kanjiVgFile, JSON.stringify(f));
+    return { ok: true, characters: Object.keys(f.glyphs).length };
+  });
+  app.delete('/api/kanjivg', async () => {
+    await fs.rm(kanjiVgFile, { force: true });
+    return { ok: true };
+  });
+
   /** Full backup: a zip of every collection plus settings. */
   app.get('/api/backup', async (_req, reply) => {
     const files: Record<string, Uint8Array> = {};
@@ -185,6 +213,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
       for (const id of await c.ids()) files[`${name}/${id}.json`] = strToU8(await c.getRaw(id));
     }
     if (existsSync(settingsFile)) files['settings.json'] = await fs.readFile(settingsFile);
+    if (existsSync(kanjiVgFile)) files['kanjivg.json'] = await fs.readFile(kanjiVgFile);
     files['inkplot-backup.json'] = strToU8(JSON.stringify({ format: 'inkplot-backup', version: 1, createdAt: new Date().toISOString() }));
     const zip = zipSync(files, { level: 6 });
     const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
@@ -219,11 +248,16 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     if (!entries['inkplot-backup.json']) throw new BadRequestError('Not an InkPlot backup (inkplot-backup.json missing)');
     const plan: { col: JsonCollection<unknown, unknown>; id: string; data: unknown }[] = [];
     let settings: Settings | null = null;
+    let kanjiVg: unknown = null;
     const skipped: string[] = [];
     for (const [name, data] of Object.entries(entries)) {
       if (name === 'inkplot-backup.json') continue;
       if (name === 'settings.json') {
         settings = validateSettings(JSON.parse(strFromU8(data)));
+        continue;
+      }
+      if (name === 'kanjivg.json') {
+        kanjiVg = validateKanjiVgFont(JSON.parse(strFromU8(data)));
         continue;
       }
       const m = BACKUP_ENTRY.exec(name);
@@ -238,6 +272,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     }
     for (const p of plan) await p.col.put(p.id, p.data);
     if (settings) await writeFileAtomic(settingsFile, JSON.stringify(settings));
+    if (kanjiVg) await writeFileAtomic(kanjiVgFile, JSON.stringify(kanjiVg));
     return { ok: true, restored: plan.length, skipped };
   });
 

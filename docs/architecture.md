@@ -20,7 +20,8 @@ packages/core      @inkplot/core: pure TypeScript, no DOM, no Node APIs
   src/geometry     vectors, affine matrices, bezier flattening, polylines, bounds
   src/document     document model, factories, validation, migrations
   src/handwriting  .inkfont model, validation, text layout + variant engine, PRNG
-  src/fonts        single-line (Hershey) fonts and their glyph renderer
+  src/fonts        single-line (Hershey) fonts and their glyph renderer; reader for a
+                   user-imported KanjiVG copy (fallback glyphs, stroke-order hints)
   src/plot         document → PlotPaths → PlotProgram (IR), optimiser, stats/simulation
   src/printer      printer profiles, calibration state, safety validation
   src/gcode        IR → G-code (Marlin, Klipper, GRBL dialects), G-code inspector
@@ -130,6 +131,7 @@ data/
   signatures/<id>.json       signature library (format "inkplot-signature"), deleted for good
   printers/<id>.json         printer profiles
   settings.json
+  kanjivg.json               the user's own KanjiVG import (stroke paths only), if any
   backups/                   created on demand (zip)
 ```
 

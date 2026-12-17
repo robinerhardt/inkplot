@@ -12,6 +12,7 @@ export * from './document/letter.js';
 export * from './document/signature.js';
 
 export * from './fonts/index.js';
+export * from './fonts/kanjivg.js';
 export * from './text/graphemes.js';
 export * from './text/layout.js';
 export * from './text/flow.js';

@@ -31,8 +31,6 @@ import { polylinesToD } from '../components/render';
 import { PRESETS } from '../editor/Inspector';
 
 const INK = { own: '#1b1f27', composed: '#b7791f', fallback: '#c43d3d' } as const;
-const fallbackFonts = fallbacksFor(null);
-
 export function TestView({ profile, style, onCapture }: { profile: HandwritingProfile; style: HandwritingStyle; onCapture: (grapheme: string) => void }) {
   const t = useT();
   const app = useApp();
@@ -47,9 +45,10 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
   const [playing, setPlaying] = useState(0);
   const width = 170;
   const columnLength = 110;
+  const fallbackFonts = useMemo(() => fallbacksFor(null, app.resolver.fallbacks), [app.resolver.fallbacks]);
   const layout = useMemo(
     () => layoutText(text, handwritingProvider(style), { xHeight, width, preset, intensity, seed, connect, fallback: fallbackFonts, vertical, height: vertical ? columnLength : 0 }),
-    [text, style, preset, intensity, seed, xHeight, connect, vertical],
+    [text, style, preset, intensity, seed, xHeight, connect, vertical, fallbackFonts],
   );
   const h = vertical ? columnLength + xHeight : Math.max(20, layout.height + xHeight * 3);
   const kindOf = (strokeIndex: number) => {

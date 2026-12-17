@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { DocumentSummary, HandwritingProfile, ResourceResolver } from '@inkplot/core';
-import { api, type PrinterSummary, type Settings } from './api';
+import { kanjiVgProvider, type DocumentSummary, type HandwritingProfile, type KanjiVgFont, type ResourceResolver } from '@inkplot/core';
+import { api, ApiError, type PrinterSummary, type Settings } from './api';
 import { detectLang } from './i18n';
 
 /* ---------------- Routing (hash based, works behind any reverse proxy path) ---------------- */
@@ -64,6 +64,9 @@ interface AppData {
   /** Fully loaded handwriting profiles (needed to lay out handwritten text). */
   profiles: HandwritingProfile[];
   resolver: ResourceResolver;
+  /** The imported KanjiVG copy, or null; its kanji are fallback glyphs through `resolver`. */
+  kanjiVg: KanjiVgFont | null;
+  refreshKanjiVg: () => Promise<void>;
   refreshDocuments: () => Promise<void>;
   refreshPrinters: () => Promise<void>;
   refreshProfiles: () => Promise<void>;
@@ -100,8 +103,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [printers, setPrinters] = useState<PrinterSummary[]>([]);
   const [profiles, setProfiles] = useState<HandwritingProfile[]>([]);
   const [lastDocumentId, setLastDoc] = useState<string | null>(() => localStorage.getItem(LAST_DOC_KEY));
+  const [kanjiVg, setKanjiVg] = useState<KanjiVgFont | null>(null);
 
   const refreshDocuments = useCallback(async () => setDocuments(await api.documents.list()), []);
+  const refreshKanjiVg = useCallback(async () => {
+    try {
+      setKanjiVg(await api.kanjiVg.get());
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setKanjiVg(null);
+      else throw e;
+    }
+  }, []);
   const refreshPrinters = useCallback(async () => setPrinters(await api.printers.list()), []);
   const refreshProfiles = useCallback(async () => {
     const list = await api.profiles.list();
@@ -119,6 +131,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('inkplot.settings', JSON.stringify(s));
         await Promise.all([refreshDocuments(), refreshPrinters(), refreshProfiles()]);
         if (!cancelled) setOnline(true);
+        // Several megabytes when present; loaded after everything else.
+        await refreshKanjiVg().catch(() => undefined);
       } catch {
         if (!cancelled) setOnline(false);
       }
@@ -126,7 +140,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [refreshDocuments, refreshPrinters, refreshProfiles]);
+  }, [refreshDocuments, refreshPrinters, refreshProfiles, refreshKanjiVg]);
 
   const updateSettings = useCallback(
     async (patch: Partial<Settings>) => {
@@ -161,10 +175,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     else localStorage.removeItem(LAST_DOC_KEY);
   }, []);
 
+  const fallbacks = useMemo(() => (kanjiVg ? [kanjiVgProvider(kanjiVg)] : []), [kanjiVg]);
   const resolver = useMemo<ResourceResolver>(() => {
     const map = new Map(profiles.map((p) => [p.id, p]));
-    return { getStyle: (pid, sid) => map.get(pid)?.styles.find((s) => s.id === sid) };
-  }, [profiles]);
+    return { getStyle: (pid, sid) => map.get(pid)?.styles.find((s) => s.id === sid), fallbacks };
+  }, [profiles, fallbacks]);
 
   const value = useMemo<AppData>(
     () => ({
@@ -175,6 +190,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       printers,
       profiles,
       resolver,
+      kanjiVg,
+      refreshKanjiVg,
       refreshDocuments,
       refreshPrinters,
       refreshProfiles,
@@ -183,7 +200,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lastDocumentId,
       setLastDocumentId,
     }),
-    [online, settings, updateSettings, documents, printers, profiles, resolver, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
+    [online, settings, updateSettings, documents, printers, profiles, resolver, kanjiVg, refreshKanjiVg, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

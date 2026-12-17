@@ -31,6 +31,7 @@ import { textLang, useT, type MessageKey } from '../i18n';
 import { useApp } from '../store';
 import { Dialog, errorMessage, Notice, useConfirm, useToast } from '../ui';
 import { SegmentEditor, segmentColor } from '../components/SegmentEditor';
+import { StrokeOrder } from '../components/StrokeOrder';
 
 /** How the pad is laid out for the current text. */
 type Mode = 'single' | 'cell' | 'cells' | 'line';
@@ -104,6 +105,8 @@ export function CaptureView({
   const written = useMemo(() => writtenGraphemes(current).graphemes, [current]);
   const cellChar = (g: string) => isCellClass(charClass(g));
   const mode: Mode = written.length <= 1 ? (cellChar(written[0] ?? current) ? 'cell' : 'single') : written.every(cellChar) ? 'cells' : 'line';
+  /** Stroke count of the character in the user's KanjiVG copy (0 if it has none), for the stroke-order hint. */
+  const orderStrokes = app.kanjiVg?.glyphs[current]?.length ?? 0;
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -426,10 +429,12 @@ export function CaptureView({
             <span className="target-glyph" aria-live="polite" lang={textLang(current)} style={written.length > 2 ? { fontSize: 24 } : undefined}>
               {current}
             </span>
+            {mode === 'cell' && orderStrokes > 0 && app.kanjiVg && <StrokeOrder font={app.kanjiVg} ch={current} />}
             <div>
               <div>{mode === 'single' ? t('hw.writeHere', { g: current }) : guidance}</div>
               <div className="faint" style={{ fontSize: 12 }}>
                 {written.length <= 1 && <>{t('hw.variants', { n: counts.get(current) ?? 0 })} · </>}
+                {mode === 'cell' && orderStrokes > 0 && <>{t('hw.strokeCount', { m: strokes.length, n: orderStrokes })} · </>}
                 {hasPressure ? t('hw.pressure') : t('hw.noPressure')}
               </div>
             </div>

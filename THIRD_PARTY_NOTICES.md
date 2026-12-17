@@ -33,6 +33,7 @@ This is an engineering record, not legal advice.
 | TypeScript | npm dev | compiler | Apache-2.0 | Yes (build tool, not distributed in output) |
 | Vite, Vitest, ESLint, typescript-eslint, esbuild, Rollup | npm dev | build and test | MIT | Yes (build tools) |
 | caniuse-lite | npm dev (transitive) | browser data for build tooling | CC-BY-4.0 | Yes (build-time data, not shipped) |
+| KanjiVG | stroke data | **not included**: users may import a copy they downloaded themselves (see below) | CC BY-SA 3.0 | Not bundled, so not a question for InkPlot's license |
 
 No machine-learning models, model weights, raster images, sound or third-party
 handwriting samples are included.
@@ -64,6 +65,19 @@ handwriting samples are included.
   concerns the NTIS file format, which InkPlot does not use. The same data is
   redistributed in GPL software such as GNU plotutils. The converted data in InkPlot is
   not distributed in the NTIS format.
+
+## KanjiVG (imported by users, not included)
+
+[KanjiVG](https://kanjivg.tagaini.net) by Ulrich Apel describes the strokes of kanji and
+kana in writing order. It is licensed under Creative Commons Attribution-Share Alike 3.0.
+InkPlot contains no KanjiVG data and never downloads it. In Settings, users can import a
+copy they downloaded themselves; InkPlot reads it in the browser and stores the stroke
+paths on the user's own server (`kanjivg.json` in the data folder, included in backups).
+The tests use synthetic files in KanjiVG's format with made-up coordinates.
+
+Settings shows the attribution and the license next to the import. Its terms apply to
+the imported data and, as far as they reach, to work that contains its glyphs; InkPlot
+leaves that judgement to the user and says so.
 
 ## Kanji lists
 

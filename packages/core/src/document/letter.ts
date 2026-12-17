@@ -105,7 +105,7 @@ export function buildLetter(spec: LetterSpec, resources: ResourceResolver, opts:
     if (!value.trim()) continue;
     const y = frame.float ? Math.min(frame.y, headerBottom >= 0 ? headerBottom + HEADER_GAP : t.margins.top) : frame.y;
     const obj = areaText(spec, provider, frame, { ...frame, y }, value, 0);
-    const layout = layoutText(value, provider, layoutOptionsFor(obj, provider));
+    const layout = layoutText(value, provider, layoutOptionsFor(obj, provider, resources));
     mergeIssues(issues, layout.issues);
     if (layout.rest !== undefined || layout.overflow) overflow.push(frame.role);
     placed.push({ frame, obj });
@@ -135,7 +135,7 @@ export function buildLetter(spec: LetterSpec, resources: ResourceResolver, opts:
   if (bodyText.trim()) {
     const flow = flowText(bodyText, provider, (i) => {
       const { frame, rect } = rectOf(i);
-      return layoutOptionsFor(areaText(spec, provider, frame, rect, '', i), provider);
+      return layoutOptionsFor(areaText(spec, provider, frame, rect, '', i), provider, resources);
     }, pageLimit * bodyFrames.length);
     if (!flow.complete) overflow.push('body');
     flow.parts.forEach((part, i) => {
