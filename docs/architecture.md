@@ -94,6 +94,30 @@ machine = paperOrigin + R(orientation) · page  −  penOffset
 - `penOffset`: pen tip relative to the nozzle position that firmware reports,
   from calibration. The firmware moves the *nozzle*, so the pen offset is subtracted.
 
+## PDF import
+
+PDFs are read in the browser, never on the server. pdf.js (Apache-2.0) is loaded only
+when a PDF is opened, together with its worker. InkPlot uses pdf.js's *legacy* build,
+because the modern build relies on very recent JavaScript (`Map.getOrInsertComputed`)
+that slightly older iPad Safari versions lack.
+
+- **Reference picture:** the page rendered to a canvas at 150 dpi (at most 2480 px a
+  side), stored as PNG or JPEG, whichever is smaller, in an image object with
+  `plot: false`.
+- **Plottable lines:** `page.getOperatorList()` goes through `pdfVectorsToSvg`
+  (core/import/pdf-vector), then the regular `importSvg`. The converter follows
+  `save`/`restore`, transforms, forms, annotation appearances and hidden PDF layers
+  (optional content). Fills are left to the SVG importer's fill strategy. It counts what
+  it does not convert (text, pictures, gradients, white shapes) and notes clips smaller
+  than the page, so the dialog can say so. The result is ordinary document objects: the
+  plot pipeline does not know they came from a PDF.
+- Each page's PDF content goes on its own locked layer at the bottom: under the current
+  page, on new pages at the PDF's page size, or in a new document.
+- pdf.js needs data files for CJK text (character maps) and for JPEG 2000 and JBIG2
+  pictures (decoders). A small Vite plugin serves them in development and copies them
+  to `pdfjs/` in the web build. The WebAssembly decoders are left out; pdf.js uses its
+  JavaScript versions, so the CSP stays without `wasm-unsafe-eval`.
+
 ## Persistence
 
 A filesystem store under `INKPLOT_DATA_DIR` (default `./data`, `/data` in Docker):

@@ -53,7 +53,7 @@ describe('PDF export', () => {
     expect(objects.get(4)).toContain('/MediaBox [0 0 595.276 841.89]');
     expect(objects.get(6)).toContain('/MediaBox [0 0 283.465 419.528]');
     const first = streams(5);
-    expect(first).toContain('2.835 0 0 -2.835 0 841.89 cm');
+    expect(first).toContain('2.8346457 0 0 -2.8346457 0 841.89 cm');
     expect(first).toMatch(/20 30 m 70 30 l/);
     expect(first).toMatch(/5 5 m 5 5 l/); // a dot
     expect(first.match(/ S$/gm) ?? first.match(/^S$/gm)).toHaveLength(1);

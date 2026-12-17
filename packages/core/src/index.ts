@@ -45,6 +45,7 @@ export * from './gcode/export.js';
 
 export * from './import/xml.js';
 export * from './import/svg.js';
+export * from './import/pdf-vector.js';
 export * from './import/goodnotes/index.js';
 export * from './import/goodnotes/convert.js';
 export { decodeAppleLz4, decodeTpl, decodeMessage, splitDelimited } from './import/goodnotes/wire.js';

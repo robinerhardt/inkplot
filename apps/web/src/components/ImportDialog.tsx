@@ -25,6 +25,7 @@ import {
   type GnDocument,
   type HandwritingProfile,
   type InkDocument,
+  type Layer,
   type Page,
   type Pen,
   type PrinterProfile,
@@ -32,9 +33,11 @@ import {
   type SvgImportResult,
 } from '@inkplot/core';
 import { api } from '../api';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
 import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
+import { MAX_PDF_BYTES } from '../pdf';
+import { PdfImport } from './PdfImport';
 import { ObjectView, polylinesToD } from './render';
 
 const MAX_FILE_BYTES = 256 * 1024 * 1024;
@@ -48,6 +51,8 @@ export interface ImportTarget {
   insert: (objs: DocObject[], pens: Pen[]) => void;
   /** Append pages (and pens) to the document. */
   addPages: (pages: Page[], pens: Pen[]) => void;
+  /** Put a layer (and any new pens) under the current page's layers. */
+  addLayerBelow: (layer: Layer, pens: Pen[]) => void;
   defaultFont: FontRef;
 }
 
@@ -61,20 +66,31 @@ type Parsed =
   | { kind: 'gcode'; inspection: GcodeInspection; name: string }
   | { kind: 'text'; text: string }
   | { kind: 'image'; href: string; width: number; height: number }
-  | { kind: 'pdf' }
+  | { kind: 'pdf'; bytes: Uint8Array }
   | { kind: 'unsupported' };
 
 const ext = (name: string) => name.toLowerCase().split('.').pop() ?? '';
 
+/** A problem with the chosen file, shown in the user's language. */
+class FileProblem extends Error {
+  constructor(
+    readonly key: MessageKey,
+    readonly vars: Record<string, string | number> = {},
+  ) {
+    super(key);
+  }
+}
+const MB = (bytes: number) => Math.round(bytes / 1024 / 1024);
+
 async function readImage(file: File): Promise<{ href: string; width: number; height: number }> {
-  if (file.size > MAX_IMAGE_BYTES) throw new Error(`Image larger than ${MAX_IMAGE_BYTES / 1024 / 1024} MB`);
+  if (file.size > MAX_IMAGE_BYTES) throw new FileProblem('import.err.tooLarge', { mb: MB(MAX_IMAGE_BYTES) });
   const href = await new Promise<string>((resolve, reject) => {
     const r = new FileReader();
     r.onload = () => resolve(String(r.result));
     r.onerror = () => reject(r.error);
     r.readAsDataURL(file);
   });
-  if (!/^data:image\/(png|jpeg);base64,/.test(href)) throw new Error('Only PNG and JPEG images are supported');
+  if (!/^data:image\/(png|jpeg);base64,/.test(href)) throw new FileProblem('import.err.imageType');
   const img = new Image();
   img.src = href;
   await img.decode();
@@ -82,14 +98,19 @@ async function readImage(file: File): Promise<{ href: string; width: number; hei
 }
 
 export async function parseImportFile(file: File): Promise<Parsed> {
-  if (file.size > MAX_FILE_BYTES) throw new Error('File is too large');
+  if (file.size > MAX_FILE_BYTES) throw new FileProblem('import.err.tooLarge', { mb: MB(MAX_FILE_BYTES) });
   const e = ext(file.name);
   if (e === 'svg' || file.type === 'image/svg+xml') return { kind: 'svg', text: await file.text() };
-  if (e === 'pdf') return { kind: 'pdf' };
+  if (e === 'pdf' || file.type === 'application/pdf') {
+    if (file.size > MAX_PDF_BYTES) throw new FileProblem('import.err.tooLarge', { mb: MB(MAX_PDF_BYTES) });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (new TextDecoder().decode(bytes.subarray(0, 1024)).indexOf('%PDF-') < 0) throw new FileProblem('import.pdf.invalid');
+    return { kind: 'pdf', bytes };
+  }
   if (e === 'png' || e === 'jpg' || e === 'jpeg') return { kind: 'image', ...(await readImage(file)) };
   if (['gcode', 'gco', 'g', 'nc'].includes(e)) return { kind: 'gcode', inspection: inspectGcode(await file.text(), { maxSegments: 200_000 }), name: file.name };
   if (e === 'txt' || e === 'md') {
-    if (file.size > MAX_TEXT_BYTES) throw new Error('Text file is too large');
+    if (file.size > MAX_TEXT_BYTES) throw new FileProblem('import.err.tooLarge', { mb: MB(MAX_TEXT_BYTES) });
     return { kind: 'text', text: (await file.text()).replace(/\r\n?/g, '\n') };
   }
   if (e === 'json') {
@@ -99,7 +120,7 @@ export async function parseImportFile(file: File): Promise<Parsed> {
     if (fmt === PROFILE_FORMAT) return { kind: 'profile', profile: validateProfile(data) };
     if (fmt === STYLE_FORMAT) return { kind: 'style', style: validateStyleExport(data) };
     if (fmt === PRINTER_FORMAT) return { kind: 'printer', printer: validatePrinterProfile(data) };
-    throw new Error('Unknown JSON format');
+    throw new FileProblem('import.err.unknownJson');
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (e === 'goodnotes' || looksLikeGoodnotes(file.name, bytes)) return { kind: 'goodnotes', gn: parseGoodnotes(bytes) };
@@ -111,14 +132,14 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
   const toast = useToast();
   const app = useApp();
   const [parsed, setParsed] = useState<Parsed | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | FileProblem | null>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     parseImportFile(file)
       .then((p) => !cancelled && setParsed(p))
-      .catch((e) => !cancelled && setError(errorMessage(e)));
+      .catch((e) => !cancelled && setError(e instanceof FileProblem ? e : errorMessage(e)));
     return () => {
       cancelled = true;
     };
@@ -149,8 +170,9 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
   );
 
   if (error) {
-    const gnFailed = ext(file.name) === 'goodnotes';
-    body = <Notice kind="err">{gnFailed ? t('import.gn.failed', { msg: error }) : error}</Notice>;
+    const msg = error instanceof FileProblem ? t(error.key, error.vars) : error;
+    const gnFailed = ext(file.name) === 'goodnotes' && !(error instanceof FileProblem);
+    body = <Notice kind="err">{gnFailed ? t('import.gn.failed', { msg }) : msg}</Notice>;
   } else if (parsed) {
     switch (parsed.kind) {
       case 'svg':
@@ -366,8 +388,7 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
         break;
       }
       case 'pdf':
-        body = <Notice kind="info">{t('import.pdfPlanned')}</Notice>;
-        break;
+        return <PdfImport bytes={parsed.bytes} name={baseName} target={target} onClose={onClose} onNewDocument={saveNewDocument} busy={busy} />;
       case 'unsupported':
         body = (
           <>
@@ -538,7 +559,7 @@ function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { g
           {w}
         </Notice>
       ))}
-      {hl > 0 && <Notice kind="warn">{hl} highlighter strokes (translucent) are not plottable and will be skipped.</Notice>}
+      {hl > 0 && <Notice kind="warn">{t('import.gn.highlighter', { n: hl })}</Notice>}
       <div className="field-label">{t('import.gn.pages')}</div>
       <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
         {gn.pages.map((p) => {

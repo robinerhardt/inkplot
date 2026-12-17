@@ -193,7 +193,8 @@ are written in a stack that would force a second runtime on us.
 ### PDF-to-vector and SVG-to-G-code libraries
 - **pdf.js** (Apache-2.0, very active): renders pages and exposes the operator list
   (`getOperatorList`: moveTo, lineTo, curveTo, text). That lets us extract real vector
-  paths and detect raster-only pages in the browser. **Selected** for Milestone 5.
+  paths and detect raster-only pages in the browser. **Used** for PDF import (legacy
+  build, loaded on demand; see [architecture.md](architecture.md#pdf-import)).
 - **PyMuPDF**: AGPL/commercial. Rejected.
 - **tesseract.js** (Apache-2.0): local OCR, optional, with lazy-loaded language data.
   It is the candidate for optional OCR.

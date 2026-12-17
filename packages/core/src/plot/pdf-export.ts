@@ -59,7 +59,9 @@ function latin1(s: string): Uint8Array {
  * stroked in plot order with round caps and joins, one colour and width per pen.
  */
 function pageContent(input: PdfPageInput): string {
-  const out: string[] = ['q', `${num(PT_PER_MM)} 0 0 ${num(-PT_PER_MM)} 0 ${num(input.page.height * PT_PER_MM)} cm`, '1 J 1 j'];
+  // The scale needs more digits than coordinates: 2.835 instead of 2.8346457 would be 0.04 mm off on A4.
+  const k = PT_PER_MM.toFixed(7);
+  const out: string[] = ['q', `${k} 0 0 -${k} 0 ${num(input.page.height * PT_PER_MM)} cm`, '1 J 1 j'];
   const pens = new Map(input.pens.map((p) => [p.id, p]));
   let current: string | undefined;
   let open = false;

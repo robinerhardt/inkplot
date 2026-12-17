@@ -19,16 +19,22 @@ passive pen holder; the pen is lifted with the Z axis.
 - **Editor**: millimetre-based pages and layers, shapes, freehand ink, text in a
   single-line font or in a captured handwriting, transforms with snapping and guides,
   undo / redo, and a plot preview that uses exactly the exporter's geometry.
-- **Import**: SVG (sanitised; fills as outline, hatching or skipped), native
-  Goodnotes notebooks (stroke extraction verified against a real notebook), images as
-  non-plotted references, and read-only G-code inspection. PDF import is planned.
+- **Import**: SVG (sanitised; fills as outline, hatching or skipped), PDF pages as a
+  reference picture or as plottable lines, native Goodnotes notebooks (stroke
+  extraction verified against a real notebook), images as non-plotted references, and
+  read-only G-code inspection.
 - **Handwriting studio**: consent-gated profiles with several styles per person, a
   capture pad with pressure and timing, coverage and quality reports, and natural
   variation with reproducible seeds. Characters that aren't captured fall back to a
   single-line font, and the fallback is always marked.
+- **Letter studio**: paste a letter, pick a handwriting and stationery (letters,
+  postcards, envelopes, Japanese formats with vertical writing), and get a multi-page
+  document. Signatures come from a library that records consent; any document can
+  become a template.
 - **Plot studio**: animated simulation, time and distance estimates, safety checks, SVG
-  export, dry-run and G-code export for Marlin / Klipper / GRBL. G-code export is
-  blocked until the printer is calibrated.
+  and print-ready PDF export, dry-run and G-code export for Marlin / Klipper / GRBL, for
+  one page or all pages at once. G-code export is blocked until the printer is
+  calibrated.
 - **Printer studio**: profiles with an Artillery Sidewinder X1 template and an
   11-step calibration walkthrough with a test page.
 - **Server**: local file storage, backup and restore, no accounts, no telemetry.
@@ -48,7 +54,7 @@ SCALE, Raspberry Pi, Apple Silicon); configuration options are in [.env.example]
 On Linux hosts the container runs as uid 1000: create `./inkplot-data` owned by that
 uid, or set `user:` in `docker-compose.yml` to match your host user. The image's
 runtime layout has been tested without Docker; the image itself is built and
-smoke-tested in CI, which hasn't run yet.
+smoke-tested in CI.
 
 ## Development
 

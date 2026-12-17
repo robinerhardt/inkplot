@@ -23,7 +23,12 @@ This is an engineering record, not legal advice.
 | parser-for-goodnotes wiki (Kaih1825) | documentation | read as format description only, **no code copied** | MIT | n/a (nothing copied); credited |
 | React, React DOM, scheduler | npm runtime | web UI | MIT | Yes |
 | lucide-react | npm runtime | icons in the web UI | ISC | Yes |
-| fflate | npm runtime | ZIP reading/writing (Goodnotes, backups) | MIT | Yes |
+| fflate | npm runtime | ZIP reading/writing (Goodnotes, backups), PDF compression | MIT | Yes |
+| pdf.js (`pdfjs-dist`, legacy build) | npm runtime | PDF import in the browser (page pictures, drawing operations); loaded only when a PDF is opened | Apache-2.0 | Yes (Apache-2.0 is compatible with the GPLv3 family) |
+| core-js | polyfills inside pdf.js's legacy build | as part of pdf.js | MIT | Yes |
+| Adobe CMap resources (shipped with pdf.js) | character-map data | served under `pdfjs/cmaps/` so that CJK text in PDFs can be drawn | BSD-3-Clause | Yes |
+| OpenJPEG and PDFium JBIG2 decoders (JavaScript builds shipped with pdf.js) | image decoders | served under `pdfjs/wasm/` for JPEG 2000 and JBIG2 pictures in PDFs | BSD-2-Clause (OpenJPEG), BSD-3-Clause (PDFium); Mozilla's wrappers BSD-2-Clause and Apache-2.0 | Yes |
+| @napi-rs/canvas | optional npm dependency of pdf.js | used by pdf.js under Node.js only (tests); not in the web build or the container image | MIT | Yes |
 | Fastify, @fastify/static and their dependencies | npm runtime | local HTTP server | MIT, ISC, BSD-3-Clause, BlueOak-1.0.0 | Yes |
 | TypeScript | npm dev | compiler | Apache-2.0 | Yes (build tool, not distributed in output) |
 | Vite, Vitest, ESLint, typescript-eslint, esbuild, Rollup | npm dev | build and test | MIT | Yes (build tools) |
@@ -160,10 +165,12 @@ Exact versions are pinned in `package-lock.json`. To reproduce the audit, run:
 npm ls --omit=dev --all --json
 ```
 
-and read each package's `license` field. At the last audit (2026-12-17) the 77
-production packages were all MIT, ISC, BSD-3-Clause or BlueOak-1.0.0. All of these are
-permissive and compatible with AGPL-3.0-only. Each package's own license file and
-copyright notice stays with it in `node_modules`.
+and read each package's `license` field. At the last audit (2026-12-17) every installed
+production package was MIT, ISC, BSD-3-Clause, BlueOak-1.0.0 or Apache-2.0 (pdf.js). All
+of these are permissive and compatible with AGPL-3.0-only. Each package's own license
+file and copyright notice stays with it in `node_modules`. The pdf.js data that the web
+build copies to `pdfjs/` keeps its license files next to it (`pdfjs/cmaps/LICENSE`,
+`pdfjs/wasm/LICENSE_*`).
 
 ## Your data is not covered by InkPlot's license
 

@@ -44,6 +44,7 @@ import {
   type FontRef,
   type InkDocument,
   type InkObject,
+  type Layer,
   type Page,
   type Pen,
 } from '@inkplot/core';
@@ -413,6 +414,16 @@ function EditorView({ initial }: { initial: InkDocument }) {
     addPages: (pages: Page[], pens: Pen[]) => {
       const first = stateRef.current.doc.pages.length;
       ed.change((d) => ({ ...d, pens: [...d.pens, ...pens], pages: [...d.pages, ...pages] }), { pageIndex: first, selection: [] });
+    },
+    addLayerBelow: (layer: Layer, pens: Pen[]) => {
+      ed.change(
+        (d, st) =>
+          updatePage({ ...d, pens: [...d.pens, ...pens.filter((p) => !d.pens.some((x) => x.id === p.id))] }, st.pageIndex, (p) => ({
+            ...p,
+            layers: [layer, ...p.layers],
+          })),
+        { selection: [] },
+      );
     },
     defaultFont,
   };

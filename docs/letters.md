@@ -91,6 +91,19 @@ says so and places none.
 Signatures are stored apart from handwriting profiles and always with a consent
 record. See [security.md](security.md#data-and-privacy).
 
+## Your own letterhead from a PDF
+
+Finish the letter first, then open it in the editor and import the letterhead PDF with
+**Put under current page**:
+
+- **Reference picture**: you see the letterhead while you check the layout, and only
+  your letter is plotted. Use this for paper that already has the letterhead printed
+  on it.
+- **Plottable lines**: the pen draws the letterhead's lines too, but not its text.
+
+Updating the letter from the letter studio replaces its pages, and with them the
+letterhead, so import it again after an update.
+
 ## Printing and plotting
 
 **Plot** opens the letter in Plot Studio. With **All pages** selected, the exports cover
