@@ -1,0 +1,41 @@
+# dependencies & builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.vite/
+playwright-report/
+test-results/
+
+# runtime data: NEVER commit personal documents, handwriting or printer data
+/data/
+/inkplot-data/
+backups/
+
+# private source material (personal notebooks, scans, exports)
+*.goodnotes
+private/
+samples/
+fixtures-private/
+*.inkprofile.json
+*.inkfont.json
+!packages/core/test/fixtures/**/*.inkfont.json
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# editor/os
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+
+# personal documents (test fixtures are generated synthetically)
+*.pdf
+!packages/core/test/fixtures/**/*.pdf

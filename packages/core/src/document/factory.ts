@@ -1,0 +1,131 @@
+import { compose, rotateDeg, scale, translate, type Matrix } from '../geometry/index.js';
+import { newId } from '../random.js';
+import {
+  DOCUMENT_FORMAT,
+  DOCUMENT_VERSION,
+  type DocObject,
+  type InkDocument,
+  type Layer,
+  type Margins,
+  type Page,
+  type Pen,
+  type Transform,
+} from './types.js';
+
+export interface PaperSize {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+}
+
+export const PAPER_SIZES: readonly PaperSize[] = [
+  { id: 'A3', label: 'A3', width: 297, height: 420 },
+  { id: 'A4', label: 'A4', width: 210, height: 297 },
+  { id: 'A5', label: 'A5', width: 148, height: 210 },
+  { id: 'A6', label: 'A6', width: 105, height: 148 },
+  { id: 'Letter', label: 'US Letter', width: 215.9, height: 279.4 },
+  { id: 'Legal', label: 'US Legal', width: 215.9, height: 355.6 },
+];
+
+export function findPaperSize(width: number, height: number): { size: PaperSize; landscape: boolean } | null {
+  for (const size of PAPER_SIZES) {
+    if (Math.abs(size.width - width) < 0.6 && Math.abs(size.height - height) < 0.6) return { size, landscape: false };
+    if (Math.abs(size.width - height) < 0.6 && Math.abs(size.height - width) < 0.6) return { size, landscape: true };
+  }
+  return null;
+}
+
+export const DEFAULT_MARGINS: Margins = { top: 15, right: 15, bottom: 15, left: 20 };
+
+export const DEFAULT_PEN: Pen = { id: 'pen_default', name: 'Black fineliner', color: '#1f2937', width: 0.4 };
+
+export function identityTransform(x = 0, y = 0): Transform {
+  return { x, y, rotation: 0, scaleX: 1, scaleY: 1 };
+}
+
+/** Local → page matrix: translate · rotate · scale. */
+export function transformMatrix(t: Transform): Matrix {
+  return compose(translate(t.x, t.y), rotateDeg(t.rotation), scale(t.scaleX, t.scaleY));
+}
+
+export function createLayer(name = 'Layer 1'): Layer {
+  return { id: newId('layer'), name, visible: true, locked: false, objects: [] };
+}
+
+export function createPage(width = 210, height = 297, margins: Margins = DEFAULT_MARGINS): Page {
+  return {
+    id: newId('page'),
+    width,
+    height,
+    margins: { ...margins },
+    background: { kind: 'none', spacing: 5 },
+    layers: [createLayer()],
+  };
+}
+
+export function createDocument(name = 'Untitled', width = 210, height = 297): InkDocument {
+  const now = new Date().toISOString();
+  return {
+    format: DOCUMENT_FORMAT,
+    version: DOCUMENT_VERSION,
+    id: newId('doc'),
+    name,
+    createdAt: now,
+    updatedAt: now,
+    pens: [{ ...DEFAULT_PEN }],
+    pages: [createPage(width, height)],
+  };
+}
+
+/** Deep clone an object tree, giving every object (and group child) a fresh id. */
+export function cloneWithNewIds<T extends DocObject>(obj: T): T {
+  const copy = structuredClone(obj) as DocObject;
+  const visit = (o: DocObject) => {
+    o.id = newId('obj');
+    if (o.type === 'group') o.children.forEach(visit);
+  };
+  visit(copy);
+  return copy as T;
+}
+
+export function clonePage(page: Page): Page {
+  const copy = structuredClone(page);
+  copy.id = newId('page');
+  for (const layer of copy.layers) {
+    layer.id = newId('layer');
+    layer.objects = layer.objects.map((o) => cloneWithNewIds(o));
+  }
+  return copy;
+}
+
+/** Walk all objects (depth-first, including group children) on a page. */
+export function* walkObjects(objects: readonly DocObject[]): Generator<DocObject> {
+  for (const o of objects) {
+    yield o;
+    if (o.type === 'group') yield* walkObjects(o.children);
+  }
+}
+
+export function findObject(page: Page, id: string): { layer: Layer; object: DocObject; parent: DocObject[] } | null {
+  for (const layer of page.layers) {
+    const search = (list: DocObject[]): { object: DocObject; parent: DocObject[] } | null => {
+      for (const o of list) {
+        if (o.id === id) return { object: o, parent: list };
+        if (o.type === 'group') {
+          const r = search(o.children);
+          if (r) return r;
+        }
+      }
+      return null;
+    };
+    const r = search(layer.objects);
+    if (r) return { layer, ...r };
+  }
+  return null;
+}
+
+export function resolvePen(doc: InkDocument, layer: Layer | undefined, obj: DocObject | undefined): Pen {
+  const id = obj?.penId ?? layer?.penId;
+  return doc.pens.find((p) => p.id === id) ?? doc.pens[0] ?? DEFAULT_PEN;
+}

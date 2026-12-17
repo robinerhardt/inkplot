@@ -1,0 +1,76 @@
+/** Personal handwriting profile format — see docs/handwriting-format.md. */
+
+export const PROFILE_FORMAT = 'inkplot-profile';
+export const PROFILE_VERSION = 1;
+export const STYLE_FORMAT = 'inkplot-style';
+
+/** [x, y] or [x, y, t(ms)] or [x, y, t, pressure 0..1]. Style units (mm at capture size), baseline y = 0, y down. */
+export type SamplePoint = [number, number] | [number, number, number] | [number, number, number, number];
+
+export interface SampleStroke {
+  points: SamplePoint[];
+}
+
+export type SampleKind = 'glyph' | 'ligature' | 'word';
+export type SamplePosition = 'any' | 'initial' | 'medial' | 'final' | 'isolated';
+export type SampleSourceType = 'capture' | 'goodnotes' | 'pdf-vector' | 'scan' | 'import';
+
+export interface HandwritingSample {
+  id: string;
+  grapheme: string;
+  kind: SampleKind;
+  strokes: SampleStroke[];
+  advance: number;
+  entry?: [number, number];
+  exit?: [number, number];
+  position: SamplePosition;
+  weight: number;
+  source: { type: SampleSourceType; exact: boolean; ref?: string };
+  createdAt: string;
+  extra?: Record<string, unknown>;
+}
+
+export interface StyleMetrics {
+  xHeight: number;
+  capHeight: number;
+  ascender: number;
+  descender: number;
+  wordSpacing: number;
+  letterSpacing: number;
+  lineHeight: number;
+}
+
+export interface HandwritingStyle {
+  id: string;
+  name: string;
+  metrics: StyleMetrics;
+  samples: HandwritingSample[];
+  extra?: Record<string, unknown>;
+}
+
+export interface HandwritingProfile {
+  format: typeof PROFILE_FORMAT;
+  version: typeof PROFILE_VERSION;
+  id: string;
+  name: string;
+  consent: { confirmed: boolean; date?: string; note?: string };
+  createdAt: string;
+  updatedAt: string;
+  styles: HandwritingStyle[];
+  extra?: Record<string, unknown>;
+}
+
+/** Stand-alone style export (`.inkfont.json`). */
+export interface StyleExport {
+  format: typeof STYLE_FORMAT;
+  version: typeof PROFILE_VERSION;
+  exportedFrom?: { profileName: string };
+  style: HandwritingStyle;
+}
+
+export interface ProfileSummary {
+  id: string;
+  name: string;
+  updatedAt: string;
+  styles: { id: string; name: string; sampleCount: number; graphemeCount: number }[];
+}

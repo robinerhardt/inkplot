@@ -1,0 +1,175 @@
+import { Checker, COLOR_RE } from '../validate.js';
+import { parsePathData } from '../geometry/svgpath.js';
+import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type InkDocument } from './types.js';
+
+const MAX_PAGE_MM = 2000;
+const MAX_OBJECTS = 200_000;
+const MAX_POINTS_PER_STROKE = 100_000;
+
+/** Validate untrusted JSON (from disk, upload or network) as an InkPlot document. Throws ValidationError. */
+export function validateDocument(data: unknown): InkDocument {
+  const c = new Checker();
+  if (!c.obj('$', data)) c.throwIfAny();
+  const d = data as Record<string, unknown>;
+  if (d.format !== DOCUMENT_FORMAT) c.fail('$.format', `expected "${DOCUMENT_FORMAT}"`);
+  if (d.version !== DOCUMENT_VERSION) c.fail('$.version', `unsupported version ${String(d.version)}`);
+  c.id('$.id', d.id);
+  c.str('$.name', d.name, 300);
+  c.str('$.createdAt', d.createdAt, 40);
+  c.str('$.updatedAt', d.updatedAt, 40);
+  const penIds = new Set<string>();
+  if (c.arr('$.pens', d.pens, 64)) {
+    if (d.pens.length === 0) c.fail('$.pens', 'at least one pen is required');
+    d.pens.forEach((p, i) => {
+      const path = `$.pens[${i}]`;
+      if (!c.obj(path, p)) return;
+      if (c.id(`${path}.id`, p.id)) penIds.add(p.id);
+      c.str(`${path}.name`, p.name, 100);
+      if (typeof p.color !== 'string' || !COLOR_RE.test(p.color)) c.fail(`${path}.color`, 'expected #rrggbb');
+      c.num(`${path}.width`, p.width, 0.01, 20);
+    });
+  }
+  let objectCount = 0;
+  const ids = new Set<string>();
+  const checkObject = (path: string, o: unknown, depth: number): void => {
+    if (++objectCount > MAX_OBJECTS) {
+      if (objectCount === MAX_OBJECTS + 1) c.fail(path, 'too many objects');
+      return;
+    }
+    if (depth > 32) return c.fail(path, 'groups nested too deeply');
+    if (!c.obj(path, o)) return;
+    if (c.id(`${path}.id`, o.id)) {
+      if (ids.has(o.id)) c.fail(`${path}.id`, 'duplicate id');
+      ids.add(o.id);
+    }
+    if (c.obj(`${path}.transform`, o.transform)) {
+      const t = o.transform;
+      c.num(`${path}.transform.x`, t.x, -1e5, 1e5);
+      c.num(`${path}.transform.y`, t.y, -1e5, 1e5);
+      c.num(`${path}.transform.rotation`, t.rotation, -36000, 36000);
+      c.num(`${path}.transform.scaleX`, t.scaleX, -1e4, 1e4);
+      c.num(`${path}.transform.scaleY`, t.scaleY, -1e4, 1e4);
+    }
+    if (o.penId !== undefined && (typeof o.penId !== 'string' || !penIds.has(o.penId)))
+      c.fail(`${path}.penId`, 'unknown pen');
+    c.optStr(`${path}.name`, o.name, 200);
+    c.optBool(`${path}.locked`, o.locked);
+    c.optBool(`${path}.hidden`, o.hidden);
+    c.optBool(`${path}.plot`, o.plot);
+    switch (o.type) {
+      case 'path':
+        if (c.str(`${path}.d`, o.d, 5_000_000)) {
+          try {
+            parsePathData(o.d);
+          } catch (e) {
+            c.fail(`${path}.d`, (e as Error).message);
+          }
+        }
+        checkFill(c, `${path}.fill`, o.fill);
+        break;
+      case 'rect':
+        c.num(`${path}.width`, o.width, 0, 1e5);
+        c.num(`${path}.height`, o.height, 0, 1e5);
+        c.optNum(`${path}.radius`, o.radius, 0, 1e5);
+        checkFill(c, `${path}.fill`, o.fill);
+        break;
+      case 'ellipse':
+        c.num(`${path}.rx`, o.rx, 0, 1e5);
+        c.num(`${path}.ry`, o.ry, 0, 1e5);
+        checkFill(c, `${path}.fill`, o.fill);
+        break;
+      case 'line':
+        c.num(`${path}.x2`, o.x2, -1e5, 1e5);
+        c.num(`${path}.y2`, o.y2, -1e5, 1e5);
+        break;
+      case 'ink':
+        if (c.arr(`${path}.strokes`, o.strokes, 500_000)) {
+          o.strokes.forEach((s, i) => {
+            const sp = `${path}.strokes[${i}]`;
+            if (!c.obj(sp, s)) return;
+            if (!c.arr(`${sp}.points`, s.points, MAX_POINTS_PER_STROKE)) return;
+            for (let j = 0; j < s.points.length; j++) {
+              const p = s.points[j];
+              if (!Array.isArray(p) || p.length < 2 || p.length > 4 || !p.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+                c.fail(`${sp}.points[${j}]`, 'expected [x, y, t?, p?]');
+                break;
+              }
+            }
+          });
+        }
+        break;
+      case 'text':
+        c.str(`${path}.text`, o.text, 200_000);
+        c.num(`${path}.xHeight`, o.xHeight, 0.1, 500);
+        c.num(`${path}.width`, o.width, 0, 1e5);
+        c.oneOf(`${path}.align`, o.align, ['left', 'center', 'right'] as const);
+        c.num(`${path}.lineHeight`, o.lineHeight, 0.3, 10);
+        if (c.obj(`${path}.font`, o.font)) {
+          const f = o.font;
+          if (f.kind === 'single-line') c.str(`${path}.font.fontId`, f.fontId, 64);
+          else if (f.kind === 'handwriting') {
+            c.id(`${path}.font.profileId`, f.profileId);
+            c.id(`${path}.font.styleId`, f.styleId);
+          } else c.fail(`${path}.font.kind`, 'expected single-line or handwriting');
+        }
+        if (c.obj(`${path}.variation`, o.variation)) {
+          c.oneOf(`${path}.variation.preset`, o.variation.preset, ['consistent', 'neat', 'natural', 'casual', 'varied'] as const);
+          c.num(`${path}.variation.intensity`, o.variation.intensity, 0, 2);
+          c.num(`${path}.variation.seed`, o.variation.seed, 0, 2 ** 32);
+        }
+        break;
+      case 'image':
+        if (c.str(`${path}.href`, o.href, 30_000_000) && !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]*$/.test(o.href))
+          c.fail(`${path}.href`, 'only PNG/JPEG data URLs are allowed');
+        c.num(`${path}.width`, o.width, 0, 1e5);
+        c.num(`${path}.height`, o.height, 0, 1e5);
+        break;
+      case 'group':
+        if (c.arr(`${path}.children`, o.children)) o.children.forEach((ch, i) => checkObject(`${path}.children[${i}]`, ch, depth + 1));
+        break;
+      default:
+        c.fail(`${path}.type`, `unknown object type ${String(o.type)}`);
+    }
+  };
+  if (c.arr('$.pages', d.pages, 2000)) {
+    if (d.pages.length === 0) c.fail('$.pages', 'at least one page is required');
+    d.pages.forEach((p, i) => {
+      const path = `$.pages[${i}]`;
+      if (!c.obj(path, p)) return;
+      c.id(`${path}.id`, p.id);
+      c.num(`${path}.width`, p.width, 10, MAX_PAGE_MM);
+      c.num(`${path}.height`, p.height, 10, MAX_PAGE_MM);
+      if (c.obj(`${path}.margins`, p.margins))
+        for (const k of ['top', 'right', 'bottom', 'left'] as const) c.num(`${path}.margins.${k}`, p.margins[k], 0, MAX_PAGE_MM / 2);
+      if (c.obj(`${path}.background`, p.background)) {
+        c.oneOf(`${path}.background.kind`, p.background.kind, ['none', 'grid', 'lines', 'dots'] as const);
+        c.num(`${path}.background.spacing`, p.background.spacing, 1, 100);
+      }
+      if (c.arr(`${path}.layers`, p.layers, 256)) {
+        if (p.layers.length === 0) c.fail(`${path}.layers`, 'at least one layer is required');
+        p.layers.forEach((l, j) => {
+          const lp = `${path}.layers[${j}]`;
+          if (!c.obj(lp, l)) return;
+          c.id(`${lp}.id`, l.id);
+          c.str(`${lp}.name`, l.name, 200);
+          c.bool(`${lp}.visible`, l.visible);
+          c.bool(`${lp}.locked`, l.locked);
+          if (l.penId !== undefined && (typeof l.penId !== 'string' || !penIds.has(l.penId))) c.fail(`${lp}.penId`, 'unknown pen');
+          if (c.arr(`${lp}.objects`, l.objects)) l.objects.forEach((o, k) => checkObject(`${lp}.objects[${k}]`, o, 0));
+        });
+      }
+    });
+  }
+  c.throwIfAny();
+  return data as InkDocument;
+}
+
+function checkFill(c: Checker, path: string, f: unknown): void {
+  if (f === undefined) return;
+  if (!c.obj(path, f)) return;
+  if (f.mode === 'none') return;
+  if (f.mode !== 'hatch') return c.fail(`${path}.mode`, 'expected none or hatch');
+  c.num(`${path}.spacing`, f.spacing, 0.1, 100);
+  c.num(`${path}.angle`, f.angle, -360, 360);
+  c.optBool(`${path}.crossHatch`, f.crossHatch);
+}
