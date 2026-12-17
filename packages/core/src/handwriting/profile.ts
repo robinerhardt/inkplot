@@ -186,6 +186,31 @@ function roundProfile(p: HandwritingProfile): HandwritingProfile {
   return { ...p, styles: p.styles.map(roundStyle) };
 }
 
+/**
+ * Combine two versions of a profile that were changed apart (two devices, one of them offline).
+ * Nothing either side captured is lost: styles, samples and collections are joined by id, and
+ * where both versions have the same one, `mine` wins. A sample deleted on only one side comes
+ * back, which is the price of never dropping a capture.
+ */
+export function mergeProfiles(mine: HandwritingProfile, theirs: HandwritingProfile): HandwritingProfile {
+  const join = <T extends { id: string }>(a: readonly T[], b: readonly T[]): T[] => {
+    const have = new Set(a.map((x) => x.id));
+    return [...a, ...b.filter((x) => !have.has(x.id))];
+  };
+  const theirStyles = new Map(theirs.styles.map((s) => [s.id, s]));
+  const styles = join(
+    mine.styles.map((s) => {
+      const other = theirStyles.get(s.id);
+      return other ? { ...s, samples: join(s.samples, other.samples) } : s;
+    }),
+    theirs.styles,
+  );
+  const collections = mine.collections || theirs.collections ? join(mine.collections ?? [], theirs.collections ?? []) : undefined;
+  const merged: HandwritingProfile = { ...mine, styles, updatedAt: mine.updatedAt > theirs.updatedAt ? mine.updatedAt : theirs.updatedAt };
+  if (collections) merged.collections = collections;
+  return merged;
+}
+
 export function summarizeProfile(p: HandwritingProfile): ProfileSummary {
   return {
     id: p.id,

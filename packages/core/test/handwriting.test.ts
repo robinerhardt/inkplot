@@ -7,6 +7,7 @@ import {
   exportStyle,
   handwritingProvider,
   layoutText,
+  mergeProfiles,
   normalizeCapture,
   qualityReport,
   segmentGraphemes,
@@ -188,6 +189,36 @@ describe('handwriting profiles', () => {
       expect((e as ValidationError).issues.join()).toMatch(/at least one stroke/);
     }
     expect(() => validateProfile({ ...createProfile('X', { confirmed: true }), id: '../../etc/passwd' })).toThrow(/invalid id/);
+  });
+
+  it('joins two versions of a profile changed apart without losing a capture', () => {
+    const base = createProfile('Alex Example', { confirmed: true, date: '2026-12-17' });
+    base.styles[0]!.samples.push(sample('a', 0));
+    const mine = structuredClone(base);
+    mine.name = 'Alex (iPad)';
+    mine.updatedAt = '2026-12-18T10:00:00.000Z';
+    mine.styles[0]!.samples.push(sample('b', 0), sample('a', 1));
+    mine.styles[0]!.samples[0]!.weight = 0.5;
+    const theirs = structuredClone(base);
+    theirs.updatedAt = '2026-12-19T10:00:00.000Z';
+    theirs.styles[0]!.samples.push(sample('c', 0), sample('a', 1, { weight: 2 }));
+    theirs.styles.push({ ...styleWith('x', 1), id: 'style_desk', name: 'Desk' });
+    theirs.collections = [{ id: 'col_names', name: 'Names', chars: ['A', 'B'] }];
+
+    const merged = mergeProfiles(mine, theirs);
+    expect(merged.name).toBe('Alex (iPad)');
+    expect(merged.updatedAt).toBe('2026-12-19T10:00:00.000Z');
+    expect(merged.styles.map((s) => s.id)).toEqual([base.styles[0]!.id, 'style_desk']);
+    const samples = merged.styles[0]!.samples;
+    expect(samples.map((s) => s.id)).toEqual([sample('a', 0).id, sample('b', 0).id, sample('a', 1).id, sample('c', 0).id]);
+    // Where both sides have a sample, this side's version stays.
+    expect(samples[0]!.weight).toBe(0.5);
+    expect(samples[2]!.weight).toBe(1);
+    expect(merged.collections).toEqual(theirs.collections);
+    expect(validateProfile(JSON.parse(exportProfile(merged)))).toEqual(merged);
+    // Nothing to join: the same profile back, and no collections field appears from nowhere.
+    expect(mergeProfiles(base, base)).toEqual(base);
+    expect('collections' in mergeProfiles(base, base)).toBe(false);
   });
 
   it('keeps pen tilt with pressure, and rejects tilt that is incomplete or out of range', () => {

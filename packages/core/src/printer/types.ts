@@ -23,6 +23,18 @@ export interface CalibrationRecord {
   note?: string;
 }
 
+/** What printer lists show. */
+export interface PrinterSummary {
+  id: string;
+  name: string;
+  firmware: Firmware;
+  updatedAt: string;
+}
+
+export function summarizePrinter(p: PrinterProfile): PrinterSummary {
+  return { id: p.id, name: p.name, firmware: p.firmware, updatedAt: p.updatedAt };
+}
+
 export interface PrinterProfile {
   format: typeof PRINTER_FORMAT;
   version: typeof PRINTER_VERSION;

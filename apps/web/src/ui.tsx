@@ -2,14 +2,17 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isComposing } from './keys';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
-import { useT } from './i18n';
+import { tNow, useT } from './i18n';
+import { ApiError } from './api';
+import { isUnreachable } from './offline';
 
 /* ---------------- Toasts ---------------- */
 
 interface Toast {
   id: number;
   text: string;
-  kind: 'info' | 'err';
+  /** 'warn': something the user should read (shown longer), such as a sync conflict. */
+  kind: 'info' | 'warn' | 'err';
 }
 
 const ToastContext = createContext<(text: string, kind?: Toast['kind']) => void>(() => undefined);
@@ -22,15 +25,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((text: string, kind: Toast['kind'] = 'info') => {
     const id = next.current++;
     setToasts((t) => [...t.slice(-3), { id, text, kind }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'err' ? 7000 : 3500);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), kind === 'warn' ? 12000 : kind === 'err' ? 7000 : 3500);
   }, []);
   return (
     <ToastContext.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className={`toast ${t.kind === 'err' ? 'err' : ''}`}>
-            {t.kind === 'err' ? <XCircle size={16} /> : <CheckCircle2 size={16} />}
+          <div key={t.id} className={`toast ${t.kind === 'info' ? '' : t.kind}`}>
+            {t.kind === 'err' ? <XCircle size={16} /> : t.kind === 'warn' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
             <span style={{ flex: 1 }}>{t.text}</span>
             <button className="icon-btn small" style={{ color: 'inherit' }} aria-label={tr('common.close')} onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>
               <X size={14} />
@@ -43,6 +46,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function errorMessage(e: unknown): string {
+  if (e instanceof ApiError && isUnreachable(e)) return tNow('error.unreachable');
+  if (e instanceof ApiError && e.status === 412) return tNow('error.changedElsewhere');
   if (e instanceof Error) return e.message;
   return String(e);
 }

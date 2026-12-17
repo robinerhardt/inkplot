@@ -39,6 +39,10 @@ passive pen holder; the pen is lifted with the Z axis.
 - **Printer studio**: profiles with an Artillery Sidewinder X1 template and an
   11-step calibration walkthrough with a test page.
 - **Server**: local file storage, backup and restore, no accounts, no telemetry.
+- **Tablets and offline use**: pen pressure and tilt where the browser reports them,
+  palm rejection, an installable app, and offline editing. Changes made offline are
+  synced later, and nothing is overwritten when the same item was changed elsewhere
+  ([docs/tablet.md](docs/tablet.md); not yet tried on a real iPad).
 - English, German and Japanese (日本語), light and dark themes.
 
 ## Run with Docker
@@ -85,6 +89,7 @@ npm run check
 - [docs/handwriting-format.md](docs/handwriting-format.md): the handwriting profile format
 - [docs/printer-calibration.md](docs/printer-calibration.md): calibrating a printer for plotting
 - [docs/security.md](docs/security.md): threat model, privacy and protections
+- [docs/tablet.md](docs/tablet.md): pens, palm rejection, installing the app and offline use
 - [docs/roadmap.md](docs/roadmap.md): status of every feature
 - [docs/ja/README.md](docs/ja/README.md): 日本語ユーザーガイド (user guide in Japanese)
 - [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md): how to work on InkPlot

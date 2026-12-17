@@ -115,7 +115,7 @@ export function HomePage() {
           </div>
         </header>
 
-        {app.online === false && <Notice kind="err">{t('home.serverUnavailable')}</Notice>}
+        {app.online === false && (app.sync.enabled ? <Notice kind="warn">{t('home.offline')}</Notice> : <Notice kind="err">{t('home.serverUnavailable')}</Notice>)}
 
         <section className="section" aria-labelledby="docs-h">
           <h2 id="docs-h">{t('home.documents')}</h2>

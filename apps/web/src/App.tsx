@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo } from 'react';
 import { FilePen, Home as HomeIcon, Mail, Printer, Settings as SettingsIcon, Signature, Waypoints } from 'lucide-react';
-import { I18nContext, makeT, useT } from './i18n';
+import { I18nContext, makeT, setCurrentLang, useT } from './i18n';
 import { AppProvider, routeHref, useApp, useApplyTheme, useRoute, type Route } from './store';
 import { ConfirmProvider, ToastProvider } from './ui';
 import { HomePage } from './pages/Home';
@@ -12,6 +12,7 @@ import { HandwritingPage } from './pages/Handwriting';
 import { LetterPage } from './pages/Letter';
 import { EditorPage } from './editor/Editor';
 import { Logo, Wordmark } from './components/Brand';
+import { SyncReports, SyncStatus } from './components/SyncStatus';
 
 function Shell() {
   const app = useApp();
@@ -83,19 +84,24 @@ function Shell() {
           </a>
         ))}
         <div className="nav-spacer" />
+        <SyncStatus />
         <a className="nav-item" href="#/settings" aria-current={route.name === 'settings' ? 'page' : undefined} title={t('nav.settings')}>
           <SettingsIcon size={18} />
           <span className="label">{t('nav.settings')}</span>
         </a>
       </nav>
       <main className="main">{page}</main>
+      <SyncReports />
     </div>
   );
 }
 
 function LocalizedApp() {
   const { settings } = useApp();
-  const i18n = useMemo(() => ({ t: makeT(settings.language), lang: settings.language }), [settings.language]);
+  const i18n = useMemo(() => {
+    setCurrentLang(settings.language);
+    return { t: makeT(settings.language), lang: settings.language };
+  }, [settings.language]);
   return (
     <I18nContext.Provider value={i18n}>
       <ToastProvider>

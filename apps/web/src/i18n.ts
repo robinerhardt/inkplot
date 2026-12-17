@@ -798,6 +798,38 @@ const en = {
   'settings.touch.pen': 'Only the pen draws',
   'settings.touch.any': 'Fingers always draw',
   'settings.touchHint': 'With a stylus such as Apple Pencil, “Only the pen draws” keeps a resting hand from drawing; fingers then pan and zoom in the editor. A hand that touches down while the pen writes is always ignored. This setting applies to this device only.',
+  'home.offline': 'The InkPlot server cannot be reached. You can keep working with what this device has kept: changes are saved here and sent when the server is back.',
+  'sync.offline': 'Offline',
+  'sync.offlineHint': 'The server cannot be reached. Changes are kept on this device. Select to try again.',
+  'sync.pending': '{n} changes waiting',
+  'sync.pending_one': '1 change waiting',
+  'sync.pendingHint': 'Changes made on this device that the server does not have yet. Select to send them now.',
+  'sync.syncing': 'Syncing…',
+  'sync.failed': '{n} changes not saved',
+  'sync.failed_one': '1 change not saved',
+  'sync.failedHint': 'The server refused changes made on this device. They stay here and are tried again. Select to try now.',
+  'sync.copyName': '{name} (other version, {date})',
+  'sync.copied': '“{name}” was also changed elsewhere. Your version stays; the other one was kept as “{copy}”.',
+  'sync.merged': 'The handwriting “{name}” was also changed elsewhere. Both were combined; no sample was lost.',
+  'sync.kept': '“{name}” was changed elsewhere after it was deleted on this device, so it was kept.',
+  'sync.refused': 'The server did not accept the change to “{name}” made on this device: {message}',
+  'error.unreachable': 'The InkPlot server cannot be reached.',
+  'error.changedElsewhere': 'This was changed elsewhere in the meantime. Reload the page and try again.',
+  'settings.offline': 'Offline on this device',
+  'settings.offlineText': 'So that you can keep working without the server, this browser keeps a copy of what you open (documents, templates, handwriting profiles, printers, signatures) on this device. Changes made without the server are sent when it is back; if something was also changed elsewhere, both versions are kept. Nothing leaves your devices and your server.',
+  'settings.offlineCopies': 'Copies on this device',
+  'settings.offlineOn': 'Keep',
+  'settings.offlineOff': 'Don’t keep',
+  'settings.offlineStatus': '{n} items are kept on this device.',
+  'settings.offlineStatus_one': '1 item is kept on this device.',
+  'settings.offlineOffStatus': 'Nothing is kept on this device; working needs the server.',
+  'settings.offlinePendingFirst': 'Changes on this device are still waiting for the server. Copies can be removed once they have been sent.',
+  'settings.offlineRemoveConfirm': 'Remove the copies from this device? Everything stays on the server.',
+  'settings.offlineRemove': 'Remove copies',
+  'settings.offlineRemoved': 'Copies removed from this device.',
+  'settings.offlinePending': '{n} changes are waiting for the server.',
+  'settings.offlinePending_one': '1 change is waiting for the server.',
+  'editor.savedHere': 'Saved on this device',
 };
 
 export type MessageKey = keyof typeof en;
@@ -1590,6 +1622,38 @@ const de: Record<MessageKey, string> = {
   'settings.touch.pen': 'Nur der Stift zeichnet',
   'settings.touch.any': 'Finger zeichnen immer',
   'settings.touchHint': 'Mit einem Stift wie dem Apple Pencil verhindert „Nur der Stift zeichnet“, dass die aufgelegte Hand zeichnet; Finger verschieben und zoomen dann im Editor. Eine Hand, die beim Schreiben mit dem Stift aufsetzt, wird immer ignoriert. Die Einstellung gilt nur für dieses Gerät.',
+  'home.offline': 'Der InkPlot-Server ist nicht erreichbar. Du kannst mit dem weiterarbeiten, was dieses Gerät gespeichert hat: Änderungen bleiben hier und werden gesendet, sobald der Server wieder da ist.',
+  'sync.offline': 'Offline',
+  'sync.offlineHint': 'Der Server ist nicht erreichbar. Änderungen bleiben auf diesem Gerät. Auswählen, um es erneut zu versuchen.',
+  'sync.pending': '{n} Änderungen warten',
+  'sync.pending_one': '1 Änderung wartet',
+  'sync.pendingHint': 'Änderungen auf diesem Gerät, die der Server noch nicht hat. Auswählen, um sie jetzt zu senden.',
+  'sync.syncing': 'Wird abgeglichen …',
+  'sync.failed': '{n} Änderungen nicht gespeichert',
+  'sync.failed_one': '1 Änderung nicht gespeichert',
+  'sync.failedHint': 'Der Server hat Änderungen von diesem Gerät abgelehnt. Sie bleiben hier und werden erneut versucht. Auswählen, um es jetzt zu versuchen.',
+  'sync.copyName': '{name} (andere Version, {date})',
+  'sync.copied': '„{name}“ wurde auch anderswo geändert. Deine Version bleibt; die andere wurde als „{copy}“ behalten.',
+  'sync.merged': 'Die Handschrift „{name}“ wurde auch anderswo geändert. Beides wurde zusammengeführt; keine Probe ging verloren.',
+  'sync.kept': '„{name}“ wurde anderswo geändert, nachdem es auf diesem Gerät gelöscht wurde, und bleibt deshalb erhalten.',
+  'sync.refused': 'Der Server hat die Änderung an „{name}“ von diesem Gerät nicht angenommen: {message}',
+  'error.unreachable': 'Der InkPlot-Server ist nicht erreichbar.',
+  'error.changedElsewhere': 'Das wurde inzwischen anderswo geändert. Lade die Seite neu und versuche es noch einmal.',
+  'settings.offline': 'Offline auf diesem Gerät',
+  'settings.offlineText': 'Damit du ohne Server weiterarbeiten kannst, behält dieser Browser eine Kopie dessen, was du öffnest (Dokumente, Vorlagen, Handschriften, Drucker, Unterschriften), auf diesem Gerät. Änderungen ohne Server werden gesendet, sobald er wieder da ist; wurde etwas auch anderswo geändert, bleiben beide Versionen erhalten. Nichts verlässt deine Geräte und deinen Server.',
+  'settings.offlineCopies': 'Kopien auf diesem Gerät',
+  'settings.offlineOn': 'Behalten',
+  'settings.offlineOff': 'Nicht behalten',
+  'settings.offlineStatus': '{n} Einträge sind auf diesem Gerät gespeichert.',
+  'settings.offlineStatus_one': '1 Eintrag ist auf diesem Gerät gespeichert.',
+  'settings.offlineOffStatus': 'Auf diesem Gerät wird nichts gespeichert; zum Arbeiten ist der Server nötig.',
+  'settings.offlinePendingFirst': 'Änderungen auf diesem Gerät warten noch auf den Server. Die Kopien lassen sich entfernen, sobald sie gesendet sind.',
+  'settings.offlineRemoveConfirm': 'Die Kopien von diesem Gerät entfernen? Auf dem Server bleibt alles erhalten.',
+  'settings.offlineRemove': 'Kopien entfernen',
+  'settings.offlineRemoved': 'Kopien von diesem Gerät entfernt.',
+  'settings.offlinePending': '{n} Änderungen warten auf den Server.',
+  'settings.offlinePending_one': '1 Änderung wartet auf den Server.',
+  'editor.savedHere': 'Auf diesem Gerät gespeichert',
 };
 
 // Japanese has no singular forms, so it leaves out the "<key>_one" entries.
@@ -2363,6 +2427,34 @@ const ja: Record<Exclude<MessageKey, PluralKey>, string> = {
   'settings.touch.pen': 'ペンだけで描く',
   'settings.touch.any': '指でも常に描く',
   'settings.touchHint': 'Apple Pencil などのペンを使うときは「ペンだけで描く」にすると、画面に置いた手で線が描かれません。エディターでは指で移動と拡大縮小ができます。ペンで書いている間に触れた手は、常に無視されます。この設定はこの端末だけに適用されます。',
+  'home.offline': 'InkPlotサーバーに接続できません。この端末に保存されている内容で作業を続けられます。変更はここに保存され、サーバーに再び接続したときに送信されます。',
+  'sync.offline': 'オフライン',
+  'sync.offlineHint': 'サーバーに接続できません。変更はこの端末に保存されています。選択すると再試行します。',
+  'sync.pending': '{n}件の変更が送信待ち',
+  'sync.pendingHint': 'この端末での変更で、まだサーバーに送信されていないものです。選択すると今すぐ送信します。',
+  'sync.syncing': '同期中…',
+  'sync.failed': '{n}件の変更を保存できません',
+  'sync.failedHint': 'この端末での変更がサーバーに拒否されました。変更はここに残り、再試行されます。選択すると今すぐ再試行します。',
+  'sync.copyName': '{name}（別のバージョン、{date}）',
+  'sync.copied': '「{name}」は別の場所でも変更されていました。この端末の版はそのまま残り、もう一方は「{copy}」として保存されました。',
+  'sync.merged': '手書き「{name}」は別の場所でも変更されていました。両方を統合しました。サンプルは失われていません。',
+  'sync.kept': '「{name}」はこの端末で削除された後に別の場所で変更されたため、残しました。',
+  'sync.refused': 'この端末での「{name}」の変更はサーバーに受け付けられませんでした：{message}',
+  'error.unreachable': 'InkPlotサーバーに接続できません。',
+  'error.changedElsewhere': 'その間に別の場所で変更されました。ページを再読み込みして、もう一度お試しください。',
+  'settings.offline': 'この端末でのオフライン利用',
+  'settings.offlineText': 'サーバーなしでも作業を続けられるように、このブラウザーは開いた内容（文書、テンプレート、手書きプロファイル、プリンター、署名）のコピーをこの端末に保存します。サーバーなしで行った変更は、再び接続したときに送信されます。別の場所でも変更されていた場合は、両方の版が残ります。データがあなたの端末とサーバーの外に出ることはありません。',
+  'settings.offlineCopies': 'この端末のコピー',
+  'settings.offlineOn': '保存する',
+  'settings.offlineOff': '保存しない',
+  'settings.offlineStatus': 'この端末に{n}件を保存しています。',
+  'settings.offlineOffStatus': 'この端末には何も保存しません。作業にはサーバーへの接続が必要です。',
+  'settings.offlinePendingFirst': 'この端末の変更がまだサーバーへの送信を待っています。送信が終わるとコピーを削除できます。',
+  'settings.offlineRemoveConfirm': 'この端末からコピーを削除しますか？サーバー上のデータはすべて残ります。',
+  'settings.offlineRemove': 'コピーを削除',
+  'settings.offlineRemoved': 'この端末からコピーを削除しました。',
+  'settings.offlinePending': '{n}件の変更がサーバーへの送信を待っています。',
+  'editor.savedHere': 'この端末に保存済み',
 };
 
 export type Lang = 'en' | 'de' | 'ja';
@@ -2408,6 +2500,13 @@ export function makeT(lang: Lang): TFunc {
 }
 
 export const I18nContext = createContext<{ t: TFunc; lang: Lang }>({ t: makeT('en'), lang: 'en' });
+
+let currentT: TFunc = makeT('en');
+/** The interface language's translator, for code outside components (such as error messages). */
+export const tNow: TFunc = (key, vars) => currentT(key, vars);
+export function setCurrentLang(lang: Lang): void {
+  currentT = makeT(lang);
+}
 export const useT = () => useContext(I18nContext).t;
 export const useLang = () => useContext(I18nContext).lang;
 

@@ -121,13 +121,13 @@ need the writer's own samples.
 | --- | --- | --- |
 | Desktop, tablet and mobile layouts | Partial | Desktop and 768 px tablet checked; phones not |
 | Stylus input through Pointer Events | Implemented | Capture pad, editor pen, signature pad. Simulated pen events only; not tried with a real stylus |
-| Pressure, timing and tilt | Tested | Tilt from `tiltX`/`tiltY` or altitude and azimuth, stored per point when the browser reports it; not used by the generator yet. Not tried with a real pen |
+| Pressure, timing and tilt | Tested | Tilt from `tiltX`/`tiltY` or altitude and azimuth, stored per point when the browser reports it ([tablet.md](tablet.md)); not used by the generator yet. Not tried with a real pen |
 | Distinguish stylus from touch | Tested | Settings → Touch and pen, per device: fingers draw until a pen is used (default), never, or always |
 | Palm rejection | Tested | All three writing surfaces: touches during a pen stroke are ignored; a finger stroke in progress is dropped when the pen lands. Simulated events only |
 | Pinch-to-zoom and panning | Verified in browser | Mouse emulation only |
-| Installable PWA | Missing | |
-| Offline editing and capture with sync and conflict handling | Missing | |
-| Documented browser limitations | Missing | |
+| Installable PWA | Verified in browser | Manifest, PNG and maskable icons (`npm run brand`), service worker that keeps the app and never API answers. Chromium on macOS: worker active, app opens with the server stopped. Needs HTTPS or localhost. Not tried on iPad |
+| Offline editing and capture with sync and conflict handling | Tested | Copies in IndexedDB, waiting changes, sync on reconnect; ETag/If-Match on the server (412 on conflict). Conflicts keep both versions (profiles are joined). Unit and server tests; verified in browser with a stopped server and with a second origin as the other device. Per-device off switch |
+| Documented browser limitations | Implemented | [tablet.md](tablet.md): what web pages cannot get from Apple Pencil, HTTPS for offline use, conflict rules |
 
 ## Phase 5 — Advanced plotting
 

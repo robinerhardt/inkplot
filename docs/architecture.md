@@ -141,6 +141,20 @@ trivially backed up through a bind mount. Writes are atomic (temp file + rename)
 If search or indexing needs grow, SQLite (`node:sqlite`) can be added as an
 index *beside* the files without changing the formats.
 
+**Versions:** an item's ETag is a hash of its file. `GET /api/<collection>/<id>` sends it;
+`PUT` and `DELETE` with `If-Match` only write when the stored item is still that
+version and answer `412` otherwise. Writes to one id run one at a time. A `PUT` to an
+item that no longer exists writes it, so changes to something deleted elsewhere come
+back instead of being lost.
+
+**Offline copies (browser):** `apps/web/src/offline.ts` sits behind the API client. It
+keeps what the app loads in IndexedDB (`inkplot-offline`: items with their ETag, the
+last lists), keeps changes made without the server as *pending*, and sends them
+oldest first when the server is back. On a `412` it settles the conflict (documents
+and the rest: this device's version stays, the server's becomes a copy; profiles:
+`mergeProfiles`) and reports it to the UI. The tests run it against a simulated
+server (`offline.test.ts`). User-facing rules: [tablet.md](tablet.md).
+
 ## Web app
 
 - React 19 + TypeScript + Vite. State lives in small stores with explicit actions.
@@ -150,7 +164,12 @@ index *beside* the files without changing the formats.
   and pan are a view transform. The same `collectPlotPaths()` output is drawn in
   "plot view", so the user sees exactly what the pen will do.
 - Pointer Events are used for every input device, with `getCoalescedEvents()` for
-  full-rate Apple Pencil samples. Pressure and timestamps are kept.
+  full-rate Apple Pencil samples. Pressure, timestamps and tilt are kept; palm rejection
+  and the per-device touch mode live in `pen.ts` ([tablet.md](tablet.md)).
+- Installable app: `public/manifest.webmanifest`, icons from `npm run brand`, and a
+  service worker (`sw/service-worker.js`) that the build fills with its file list. It
+  keeps the app's files, never `/api/` answers. A new version waits until no page of
+  the old one is open.
 - i18n: typed dictionaries (en, de, ja) with a fallback to English; `<key>_one` holds a
   singular form (Japanese has none). Core messages that users see carry a key and
   parameters (`SafetyIssue.key`, `params`), so the app shows them in its language.
@@ -163,8 +182,9 @@ index *beside* the files without changing the formats.
 
 ## Server
 
-Fastify serves the built SPA and a small JSON API (`/api/documents`, `/api/profiles`,
-`/api/printers`, `/api/settings`, `/api/backup`, `/api/health`). Body size limits,
+Fastify serves the built SPA and a small JSON API (`/api/documents`, `/api/templates`,
+`/api/profiles`, `/api/signatures`, `/api/printers`, `/api/settings`, `/api/kanjivg`,
+`/api/backup`, `/api/restore`, `/api/health`). Items carry ETags (see Persistence). Body size limits,
 id validation (`^[a-zA-Z0-9_-]{1,64}$`) and JSON schema checks protect the store.
 The server has no printer access. Direct printer control (OctoPrint, Moonraker,
 Web Serial) is a later, opt-in feature.

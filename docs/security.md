@@ -24,6 +24,13 @@ do not open a public issue.
   browser to the InkPlot server itself (`connect-src 'self'`).
 - Handwriting profiles record the subject's consent (date and optional note). A
   profile cannot be created without confirming consent.
+- **Copies in the browser:** for offline use, the web app keeps what it loads
+  (documents, templates, handwriting profiles, printers, signatures, settings, the
+  KanjiVG import) in the browser's IndexedDB on each device that opens it, until they
+  are removed. Settings → *Offline on this device* switches this off per device and
+  removes the copies; clearing the site's data does the same. The copies are only ever
+  sent to the InkPlot server. The service worker keeps the app's own files only,
+  never API answers. See [tablet.md](tablet.md).
 - Deleted documents, templates, profiles and printers go to a trash folder inside the
   data directory rather than being erased immediately. Signatures are the exception:
   deleting one removes the file at once.

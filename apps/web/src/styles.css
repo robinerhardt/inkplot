@@ -239,6 +239,15 @@ input[type='range'] { accent-color: var(--accent); width: 100%; }
 .toasts { position: fixed; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 300; max-width: min(420px, calc(100vw - 32px)); }
 .toast { background: var(--text); color: var(--bg); padding: 10px 14px; border-radius: var(--radius); box-shadow: var(--shadow-pop); display: flex; gap: 10px; align-items: flex-start; }
 .toast.err { background: var(--danger); color: #fff; }
+.toast.warn { background: var(--warning-soft); color: var(--text); border: 1px solid var(--warning); }
+.toast.warn > svg:first-child { color: var(--warning); }
+
+/* Connection and sync state in the sidebar (shown only when something is not in sync). */
+.sync-status { font: inherit; }
+.sync-status[data-kind='offline'], .sync-status[data-kind='failed'] { color: var(--warning); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 
 /* ---------- Editor ---------- */
 .editor { display: grid; grid-template-columns: var(--panel-w) 1fr var(--panel-w); grid-template-rows: auto 1fr; height: 100%; min-height: 0; }

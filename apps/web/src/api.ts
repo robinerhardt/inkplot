@@ -1,13 +1,26 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { DocumentSummary, HandwritingProfile, InkDocument, KanjiVgFont, PrinterProfile, ProfileSummary, SignatureRecord, SignatureSummary } from '@inkplot/core';
+import {
+  copyDocument,
+  mergeProfiles,
+  newId,
+  summarizeDocument,
+  summarizePrinter,
+  summarizeProfile,
+  summarizeSignature,
+  type DocumentSummary,
+  type HandwritingProfile,
+  type InkDocument,
+  type KanjiVgFont,
+  type PrinterProfile,
+  type PrinterSummary,
+  type ProfileSummary,
+  type SignatureRecord,
+  type SignatureSummary,
+} from '@inkplot/core';
 import type { Lang } from './i18n';
+import { indexedDbStore, memoryStore, Offline, type Collection, type CollectionPolicy } from './offline';
 
-export interface PrinterSummary {
-  id: string;
-  name: string;
-  firmware: string;
-  updatedAt: string;
-}
+export type { PrinterSummary };
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark';
@@ -26,8 +39,15 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
-  const init: RequestInit = { method, headers: {} };
+interface Sent<T> {
+  data: T;
+  etag: string | null;
+  status: number;
+}
+
+/** One request; 304 Not Modified comes back as a result (with no data), other non-2xx throw. */
+async function send<T>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}, contentType = 'application/json'): Promise<Sent<T>> {
+  const init: RequestInit = { method, headers: { ...headers }, cache: 'no-store' };
   if (body !== undefined) {
     (init.headers as Record<string, string>)['content-type'] = contentType;
     init.body = contentType === 'application/json' ? JSON.stringify(body) : (body as BodyInit);
@@ -36,8 +56,13 @@ async function request<T>(method: string, url: string, body?: unknown, contentTy
   try {
     res = await fetch(url, init);
   } catch {
+    offline.reached(false);
     throw new ApiError(0, 'The InkPlot server cannot be reached.');
   }
+  // A reverse proxy answers these while InkPlot itself is down.
+  offline.reached(res.status !== 502 && res.status !== 503 && res.status !== 504);
+  const etag = res.headers.get('etag');
+  if (res.status === 304) return { data: null as T, etag, status: 304 };
   const text = await res.text();
   let data: unknown = null;
   if (text) {
@@ -51,17 +76,111 @@ async function request<T>(method: string, url: string, body?: unknown, contentTy
     const d = data as { message?: string; issues?: unknown } | null;
     throw new ApiError(res.status, d?.message ?? `Request failed (${res.status})`, d?.issues);
   }
-  return data as T;
+  return { data: data as T, etag, status: res.status };
 }
 
-type Collection = 'documents' | 'templates' | 'profiles' | 'printers' | 'signatures';
+async function request<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
+  return (await send<T>(method, url, body, {}, contentType)).data;
+}
+
+const itemUrl = (c: Collection, id: string) => `api/${c}/${encodeURIComponent(id)}`;
+const ifMatch = (etag: string | null): Record<string, string> => (etag ? { 'if-match': etag } : {});
+const now = () => new Date().toISOString();
+
+const documentPolicy = (prefix: string): CollectionPolicy => ({
+  summarize: (d) => summarizeDocument(d as InkDocument),
+  idOf: (d) => (d as InkDocument).id,
+  nameOf: (d) => (d as InkDocument).name,
+  copy: (d, name) => copyDocument(d as InkDocument, newId(prefix), name),
+});
+const renamed = <T extends { id: string; name: string; updatedAt: string }>(item: T, prefix: string, name: string): T => ({ ...structuredClone(item), id: newId(prefix), name, updatedAt: now() });
+
+const policies: Record<Collection, CollectionPolicy> = {
+  documents: documentPolicy('doc'),
+  templates: documentPolicy('tpl'),
+  profiles: {
+    summarize: (p) => summarizeProfile(p as HandwritingProfile),
+    idOf: (p) => (p as HandwritingProfile).id,
+    nameOf: (p) => (p as HandwritingProfile).name,
+    merge: (mine, theirs) => mergeProfiles(mine as HandwritingProfile, theirs as HandwritingProfile),
+    copy: (p, name) => renamed(p as HandwritingProfile, 'prof', name),
+  },
+  printers: {
+    summarize: (p) => summarizePrinter(p as PrinterProfile),
+    idOf: (p) => (p as PrinterProfile).id,
+    nameOf: (p) => (p as PrinterProfile).name,
+    copy: (p, name) => renamed(p as PrinterProfile, 'printer', name),
+  },
+  signatures: {
+    summarize: (s) => summarizeSignature(s as SignatureRecord),
+    idOf: (s) => (s as SignatureRecord).id,
+    nameOf: (s) => (s as SignatureRecord).name,
+    copy: (s, name) => renamed(s as SignatureRecord, 'sig', name),
+  },
+};
+
+const OFFLINE_KEY = 'inkplot.offline';
+/** Whether this device keeps copies for offline use (Settings; on unless switched off). */
+export const offlineCopiesEnabled = (): boolean => {
+  try {
+    return localStorage.getItem(OFFLINE_KEY) !== 'off';
+  } catch {
+    return false;
+  }
+};
+
+/** Offline copies and sync for everything below (see offline.ts). */
+export const offline = new Offline(
+  offlineCopiesEnabled() ? indexedDbStore() : memoryStore(),
+  {
+    list: (c) => request<unknown[]>('GET', `api/${c}`),
+    get: async (c, id) => {
+      const r = await send<unknown>('GET', itemUrl(c, id));
+      return { data: r.data, etag: r.etag };
+    },
+    put: async (c, id, data, base) => ({ etag: (await send<unknown>('PUT', itemUrl(c, id), data, ifMatch(base))).etag }),
+    remove: async (c, id, base) => void (await send<unknown>('DELETE', itemUrl(c, id), undefined, ifMatch(base))),
+    putSettings: (s) => request('PUT', 'api/settings', s),
+    notFound: (c, id) => new ApiError(404, `${c}/${id} not found`),
+  },
+  policies,
+  offlineCopiesEnabled(),
+);
+
+/** Switch this device's offline copies on, or off (which removes them; refused while changes wait). */
+export async function setOfflineCopies(on: boolean): Promise<void> {
+  await offline.setEnabled(on, indexedDbStore);
+  try {
+    if (on) localStorage.removeItem(OFFLINE_KEY);
+    else localStorage.setItem(OFFLINE_KEY, 'off');
+  } catch {
+    // Storage unavailable: the choice lasts until the page is reloaded.
+  }
+}
 
 const crud = <Full, Summary>(name: Collection) => ({
-  list: () => request<Summary[]>('GET', `api/${name}`),
-  get: (id: string) => request<Full>('GET', `api/${name}/${encodeURIComponent(id)}`),
-  put: (id: string, data: Full) => request<{ ok: true }>('PUT', `api/${name}/${encodeURIComponent(id)}`, data),
-  remove: (id: string) => request<{ ok: true }>('DELETE', `api/${name}/${encodeURIComponent(id)}`),
+  list: () => offline.list(name) as Promise<Summary[]>,
+  get: (id: string) => offline.get(name, id) as Promise<Full>,
+  put: (id: string, data: Full) => offline.put(name, id, data),
+  remove: (id: string) => offline.remove(name, id),
 });
+
+const KANJIVG_COPY = 'kanjivg';
+
+/** The KanjiVG import: revalidated with its version tag, from this device's copy when offline. */
+async function getKanjiVg(): Promise<KanjiVgFont> {
+  const copy = await offline.getMeta<{ etag: string | null; data: KanjiVgFont }>(KANJIVG_COPY);
+  try {
+    const r = await send<KanjiVgFont>('GET', 'api/kanjivg', undefined, copy?.etag ? { 'if-none-match': copy.etag } : {});
+    if (r.status === 304 && copy) return copy.data;
+    await offline.setMeta(KANJIVG_COPY, { etag: r.etag, data: r.data });
+    return r.data;
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) await offline.setMeta(KANJIVG_COPY, undefined);
+    else if (e instanceof ApiError && e.status === 0 && copy) return copy.data;
+    throw e;
+  }
+}
 
 export const api = {
   health: () => request<{ ok: boolean; version: string }>('GET', 'api/health'),
@@ -72,12 +191,16 @@ export const api = {
   printers: crud<PrinterProfile, PrinterSummary>('printers'),
   /** The user's own KanjiVG copy (kanji fallback and stroke order), if imported. */
   kanjiVg: {
-    get: () => request<KanjiVgFont>('GET', 'api/kanjivg'),
+    get: getKanjiVg,
     put: (font: KanjiVgFont) => request<{ ok: true; characters: number }>('PUT', 'api/kanjivg', font),
-    remove: () => request<{ ok: true }>('DELETE', 'api/kanjivg'),
+    remove: async () => {
+      await request<{ ok: true }>('DELETE', 'api/kanjivg');
+      await offline.setMeta(KANJIVG_COPY, undefined);
+    },
   },
   getSettings: () => request<Settings>('GET', 'api/settings'),
-  putSettings: (s: Settings) => request<Settings>('PUT', 'api/settings', s),
+  /** Saved on this device until the server is back, if it cannot be reached. */
+  putSettings: (s: Settings) => offline.putSettings(s),
   backupUrl: 'api/backup',
   restore: (zip: Blob) => request<{ ok: true; restored: number; skipped: string[] }>('POST', 'api/restore', zip, 'application/zip'),
 };

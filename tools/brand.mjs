@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Writes the brand assets (docs/assets/brand, the web favicon) from apps/web/src/brand.ts.
+// Writes the brand assets (docs/assets/brand, the web favicon and app icons) from apps/web/src/brand.ts.
 // Usage: npm run brand   (Node ≥ 22.18 strips the TypeScript types itself.)
+// The PNG app icons are rendered with @napi-rs/canvas (MIT, installed with pdf.js's optional
+// dependencies); without it, only the SVG files are written.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,4 +61,32 @@ for (const [rel, content] of Object.entries(files)) {
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, content);
   console.log(`wrote ${rel}`);
+}
+
+/** The mark on a full square: systems that cut their own shape (iOS, maskable icons) need no corners. */
+const fullBleed = (scale) =>
+  `<rect width="${MARK.size}" height="${MARK.size}" fill="${BRAND_COLORS.ink}"/><g transform="translate(${MARK.size / 2} ${MARK.size / 2}) scale(${scale}) translate(${-MARK.size / 2} ${-MARK.size / 2})">${mark('#fff')}</g>`;
+const pngs = {
+  'apps/web/public/icons/icon-192.png': [192, tile()],
+  'apps/web/public/icons/icon-512.png': [512, tile()],
+  // Maskable icons keep their content in the central circle of 80 % diameter.
+  'apps/web/public/icons/maskable-512.png': [512, fullBleed(0.8)],
+  'apps/web/public/icons/apple-touch-icon.png': [180, fullBleed(1)],
+};
+let canvas = null;
+try {
+  canvas = await import('@napi-rs/canvas');
+} catch {
+  console.warn('PNG app icons skipped: @napi-rs/canvas is not installed');
+}
+if (canvas) {
+  for (const [rel, [size, body]] of Object.entries(pngs)) {
+    const img = await canvas.loadImage(Buffer.from(svg(`0 0 ${MARK.size} ${MARK.size}`, size, size, 'InkPlot', body)));
+    const c = canvas.createCanvas(size, size);
+    c.getContext('2d').drawImage(img, 0, 0, size, size);
+    const out = join(root, rel);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, await c.encode('png'));
+    console.log(`wrote ${rel}`);
+  }
 }

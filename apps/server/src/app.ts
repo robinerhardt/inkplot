@@ -6,6 +6,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
+  summarizeDocument,
+  summarizePrinter,
   summarizeProfile,
   summarizeSignature,
   validateDocument,
@@ -18,11 +20,12 @@ import {
   type HandwritingProfile,
   type InkDocument,
   type PrinterProfile,
+  type PrinterSummary,
   type ProfileSummary,
   type SignatureRecord,
   type SignatureSummary,
 } from '@inkplot/core';
-import { BadRequestError, JsonCollection, NotFoundError, writeFileAtomic } from './store.js';
+import { BadRequestError, ConflictError, etagOf, JsonCollection, NotFoundError, writeFileAtomic } from './store.js';
 
 export interface AppConfig {
   dataDir: string;
@@ -84,7 +87,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     name: 'documents',
     validate: validateDocument,
     idOf: (d) => d.id,
-    summarize: (d) => ({ id: d.id, name: d.name, updatedAt: d.updatedAt, pageCount: d.pages.length, firstPage: d.pages[0] ? { width: d.pages[0].width, height: d.pages[0].height } : undefined }),
+    summarize: summarizeDocument,
   });
   const profiles = new JsonCollection<HandwritingProfile, ProfileSummary>(config.dataDir, {
     name: 'profiles',
@@ -92,18 +95,18 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     idOf: (p) => p.id,
     summarize: summarizeProfile,
   });
-  const printers = new JsonCollection<PrinterProfile, { id: string; name: string; firmware: string; updatedAt: string }>(config.dataDir, {
+  const printers = new JsonCollection<PrinterProfile, PrinterSummary>(config.dataDir, {
     name: 'printers',
     validate: validatePrinterProfile,
     idOf: (p) => p.id,
-    summarize: (p) => ({ id: p.id, name: p.name, firmware: p.firmware, updatedAt: p.updatedAt }),
+    summarize: summarizePrinter,
   });
   // Reusable documents; "new from template" copies one into documents.
   const templates = new JsonCollection<InkDocument, DocumentSummary>(config.dataDir, {
     name: 'templates',
     validate: validateDocument,
     idOf: (d) => d.id,
-    summarize: (d) => ({ id: d.id, name: d.name, updatedAt: d.updatedAt, pageCount: d.pages.length, firstPage: d.pages[0] ? { width: d.pages[0].width, height: d.pages[0].height } : undefined }),
+    summarize: summarizeDocument,
   });
   // Signatures are deleted for good, never kept in the trash.
   const signatures = new JsonCollection<SignatureRecord, SignatureSummary>(config.dataDir, {
@@ -133,6 +136,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof NotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
+    if (err instanceof ConflictError) return reply.code(412).header('ETag', err.etag).send({ error: 'conflict', message: err.message, etag: err.etag });
     if (err instanceof BadRequestError) return reply.code(400).send({ error: 'bad_request', message: err.message });
     if (err instanceof ValidationError) return reply.code(422).send({ error: 'invalid', message: 'Validation failed', issues: err.issues.slice(0, 50) });
     if (err instanceof SyntaxError) return reply.code(400).send({ error: 'bad_json', message: 'Malformed JSON' });
@@ -153,16 +157,18 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     const c = col as JsonCollection<unknown, unknown>;
     app.get(`/api/${name}`, async () => c.list());
     app.get<{ Params: { id: string } }>(`/api/${name}/:id`, async (req, reply) => {
-      reply.type('application/json');
-      return c.getRaw(req.params.id);
+      const raw = await c.getRaw(req.params.id);
+      reply.type('application/json').header('ETag', etagOf(raw)).header('Cache-Control', 'no-store');
+      return raw;
     });
-    app.put<{ Params: { id: string } }>(`/api/${name}/:id`, async (req) => {
-      await c.put(req.params.id, req.body);
-      return { ok: true };
+    app.put<{ Params: { id: string } }>(`/api/${name}/:id`, async (req, reply) => {
+      const { etag } = await c.put(req.params.id, req.body, req.headers['if-match']);
+      reply.header('ETag', etag);
+      return { ok: true, etag };
     });
     // Soft delete: the file is moved to .trash/<collection>/ and can be recovered by hand.
     app.delete<{ Params: { id: string } }>(`/api/${name}/:id`, async (req) => {
-      await c.remove(req.params.id);
+      await c.remove(req.params.id, req.headers['if-match']);
       return { ok: true };
     });
   }

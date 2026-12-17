@@ -466,7 +466,9 @@ function EditorView({ initial }: { initial: InkDocument }) {
     { tool: 'text', icon: <Type size={17} />, label: t('editor.tool.text') },
   ];
 
-  const saveLabel = { saved: t('editor.saved'), dirty: t('editor.unsaved'), saving: t('editor.saving'), error: t('editor.saveError') }[saveState];
+  // Without the server, saving keeps the document on this device until it is back (offline.ts).
+  const savedLabel = app.sync.reachable === false && app.sync.pending ? t('editor.savedHere') : t('editor.saved');
+  const saveLabel = { saved: savedLabel, dirty: t('editor.unsaved'), saving: t('editor.saving'), error: t('editor.saveError') }[saveState];
 
   return (
     <div

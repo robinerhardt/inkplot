@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Trash2, Upload } from 'lucide-react';
 import { KanjiVgLimitError, kanjiVgFont, readKanjiVgFile } from '@inkplot/core';
-import { api } from '../api';
+import { api, offline, setOfflineCopies } from '../api';
 import { Logo, Wordmark } from '../components/Brand';
 import { formatDay, formatNumber, LANGUAGES, useLang, useT, type MessageKey } from '../i18n';
 import { getTouchMode, setTouchMode, type TouchMode } from '../pen';
@@ -36,6 +36,30 @@ export function SettingsPage() {
   const [about, setAbout] = useState<{ version: string; license?: string; sourceUrl?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [touchMode, setTouchState] = useState<TouchMode>(getTouchMode);
+  const [kept, setKept] = useState<number | null>(null);
+  const { sync, refreshDocuments, refreshPrinters, refreshProfiles, documents, printers, profiles } = app;
+  // Counted again whenever what the app has loaded changes (loading is what fills the copies).
+  useEffect(() => {
+    let live = true;
+    void offline.count().then((n) => live && setKept(n));
+    return () => {
+      live = false;
+    };
+  }, [sync, documents, printers, profiles]);
+
+  const switchOffline = async (on: boolean) => {
+    if (!on) {
+      if (sync.pending) return toast(t('settings.offlinePendingFirst'), 'err');
+      if (!(await confirm(t('settings.offlineRemoveConfirm'), { confirmLabel: t('settings.offlineRemove'), danger: true }))) return;
+    }
+    try {
+      await setOfflineCopies(on);
+      if (on) await Promise.allSettled([refreshDocuments(), refreshPrinters(), refreshProfiles()]);
+      else toast(t('settings.offlineRemoved'));
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    }
+  };
   const s = app.settings;
 
   useEffect(() => {
@@ -144,6 +168,27 @@ export function SettingsPage() {
             />
           </div>
           <p className="muted">{t('settings.touchHint')}</p>
+        </section>
+
+        <section className="card section" aria-labelledby="offline-h">
+          <h2 id="offline-h">{t('settings.offline')}</h2>
+          <p className="muted">{t('settings.offlineText')}</p>
+          <div className="field">
+            <span>{t('settings.offlineCopies')}</span>
+            <Seg
+              value={sync.enabled ? 'on' : 'off'}
+              label={t('settings.offlineCopies')}
+              onChange={(v) => void switchOffline(v === 'on')}
+              options={[
+                { value: 'on', label: t('settings.offlineOn') },
+                { value: 'off', label: t('settings.offlineOff') },
+              ]}
+            />
+          </div>
+          <p className="muted" data-testid="offline-status">
+            {sync.enabled ? (kept === null ? '' : t('settings.offlineStatus', { n: kept })) : t('settings.offlineOffStatus')}
+          </p>
+          {sync.pending > 0 && <p className="muted">{t('settings.offlinePending', { n: sync.pending })}</p>}
         </section>
 
         <section className="card section" aria-labelledby="data-h">

@@ -219,7 +219,8 @@ Input: text, style, box width, target x-height (mm), a variation preset and a se
 13. **Timing and pressure:** captured timing is carried into one timeline for the whole
     text, and pressure is kept per point. The studio uses them to play the writing back
     and to show pressure as line width. Neither is sent to the printer: a pen plotter
-    with a passive pen holder cannot vary pressure.
+    with a passive pen holder cannot vary pressure. Pen tilt is stored when the browser
+    reports it ([tablet.md](tablet.md)) but not used by the generator yet.
 
 Presets: `exact` (no variation, no random choice: the seed has no effect),
 `consistent` (no geometric variation; variants still alternate), `neat`, `natural`

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { kanjiVgProvider, type DocumentSummary, type HandwritingProfile, type KanjiVgFont, type ResourceResolver } from '@inkplot/core';
-import { api, ApiError, type PrinterSummary, type Settings } from './api';
+import { api, ApiError, offline, type PrinterSummary, type Settings } from './api';
 import { detectLang } from './i18n';
+import { isUnreachable, type OfflineStatus } from './offline';
 
 /* ---------------- Routing (hash based, works behind any reverse proxy path) ---------------- */
 
@@ -56,7 +57,10 @@ export function useRoute(): Route {
 /* ---------------- Shared data ---------------- */
 
 interface AppData {
+  /** Whether the server answered the last request; null before the first. */
   online: boolean | null;
+  /** Offline copies and changes waiting for the server. */
+  sync: OfflineStatus;
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
   documents: DocumentSummary[];
@@ -89,7 +93,10 @@ export function useApp(): AppData {
 const LAST_DOC_KEY = 'inkplot.lastDocument';
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [online, setOnline] = useState<boolean | null>(null);
+  const [sync, setSync] = useState<OfflineStatus>(() => offline.state);
+  useEffect(() => offline.subscribe(setSync), []);
+  useEffect(() => offline.start(), []);
+  const online = sync.reachable;
   const [settings, setSettings] = useState<Settings>(() => {
     try {
       const cached = localStorage.getItem('inkplot.settings');
@@ -117,26 +124,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshPrinters = useCallback(async () => setPrinters(await api.printers.list()), []);
   const refreshProfiles = useCallback(async () => {
     const list = await api.profiles.list();
-    const full = await Promise.all(list.map((p) => api.profiles.get(p.id)));
-    setProfiles(full);
+    // Offline, only profiles this device has kept can load; the others are left out until the server is back.
+    const full = await Promise.allSettled(list.map((p) => api.profiles.get(p.id)));
+    setProfiles(full.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])));
   }, []);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      try {
-        const s = await api.getSettings();
-        if (cancelled) return;
+      // Without the server, the last settings seen here stay (they are kept in localStorage).
+      const s = await api.getSettings().catch((e: unknown) => (isUnreachable(e) ? null : Promise.reject(e)));
+      if (cancelled) return;
+      if (s) {
         setSettings(s);
         localStorage.setItem('inkplot.settings', JSON.stringify(s));
-        await Promise.all([refreshDocuments(), refreshPrinters(), refreshProfiles()]);
-        if (!cancelled) setOnline(true);
-        // Several megabytes when present; loaded after everything else.
-        await refreshKanjiVg().catch(() => undefined);
-      } catch {
-        if (!cancelled) setOnline(false);
       }
-    })();
+      // Each from the server, or from this device's copies while it cannot be reached.
+      await Promise.allSettled([refreshDocuments(), refreshPrinters(), refreshProfiles()]);
+      // Several megabytes when present; loaded after everything else.
+      await refreshKanjiVg().catch(() => undefined);
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
     };
@@ -184,6 +191,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppData>(
     () => ({
       online,
+      sync,
       settings,
       updateSettings,
       documents,
@@ -200,7 +208,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lastDocumentId,
       setLastDocumentId,
     }),
-    [online, settings, updateSettings, documents, printers, profiles, resolver, kanjiVg, refreshKanjiVg, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
+    [online, sync, settings, updateSettings, documents, printers, profiles, resolver, kanjiVg, refreshKanjiVg, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

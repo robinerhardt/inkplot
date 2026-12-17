@@ -40,6 +40,44 @@ describe('storage API', () => {
     expect(fs.readdirSync(path.join(dir, '.trash', 'documents'))).toHaveLength(1);
   });
 
+  it('tags versions and refuses writes based on an outdated one', async () => {
+    const doc = createDocument('Brief');
+    const first = await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc });
+    const v1 = first.headers.etag as string;
+    expect(v1).toMatch(/^"[\w-]{22}"$/);
+    expect(first.json()).toEqual({ ok: true, etag: v1 });
+    const got = await app.inject(`/api/documents/${doc.id}`);
+    expect(got.headers.etag).toBe(v1);
+    expect(got.headers['cache-control']).toBe('no-store');
+
+    // Another device saves first; a save based on v1 is then refused and changes nothing.
+    const v2 = (await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, headers: { 'if-match': v1 }, payload: { ...doc, name: 'Brief (iPad)' } })).headers.etag as string;
+    expect(v2).not.toBe(v1);
+    const stale = await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, headers: { 'if-match': v1 }, payload: { ...doc, name: 'Brief (Mac)' } });
+    expect(stale.statusCode).toBe(412);
+    expect(stale.json()).toMatchObject({ error: 'conflict', etag: v2 });
+    expect((await app.inject(`/api/documents/${doc.id}`)).json().name).toBe('Brief (iPad)');
+    expect((await app.inject({ method: 'DELETE', url: `/api/documents/${doc.id}`, headers: { 'if-match': v1 } })).statusCode).toBe(412);
+    expect((await app.inject(`/api/documents/${doc.id}`)).statusCode).toBe(200);
+    // Weak and listed tags match too.
+    expect((await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, headers: { 'if-match': `"x", W/${v2}` }, payload: doc })).statusCode).toBe(200);
+
+    // Changes to an item deleted elsewhere bring it back instead of being lost.
+    const v3 = (await app.inject(`/api/documents/${doc.id}`)).headers.etag as string;
+    expect((await app.inject({ method: 'DELETE', url: `/api/documents/${doc.id}`, headers: { 'if-match': v3 } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, headers: { 'if-match': v3 }, payload: doc })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'DELETE', url: '/api/documents/doc_missing', headers: { 'if-match': v3 } })).statusCode).toBe(404);
+  });
+
+  it('runs concurrent conditional writes to one item one at a time', async () => {
+    const doc = createDocument('Brief');
+    const v1 = (await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc })).headers.etag as string;
+    const results = await Promise.all(
+      ['A', 'B', 'C'].map((n) => app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, headers: { 'if-match': v1 }, payload: { ...doc, name: n } })),
+    );
+    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 412, 412]);
+  });
+
   it('validates bodies and ids', async () => {
     const doc = createDocument();
     const bad = await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: { ...doc, pages: [] } });

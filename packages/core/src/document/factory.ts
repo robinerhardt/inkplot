@@ -5,6 +5,7 @@ import {
   DOCUMENT_FORMAT,
   DOCUMENT_VERSION,
   type DocObject,
+  type DocumentSummary,
   type InkDocument,
   type Layer,
   type Margins,
@@ -103,6 +104,12 @@ export function createPage(width = 210, height = 297, margins: Margins = DEFAULT
     background: { kind: 'none', spacing: 5 },
     layers: [createLayer(layerName)],
   };
+}
+
+/** What document lists show; the server and the app's offline copies make it the same way. */
+export function summarizeDocument(d: InkDocument): DocumentSummary {
+  const first = d.pages[0];
+  return { id: d.id, name: d.name, updatedAt: d.updatedAt, pageCount: d.pages.length, firstPage: first ? { width: first.width, height: first.height } : undefined };
 }
 
 /** A deep copy under a new id and name: duplicates, templates and documents made from templates. */
