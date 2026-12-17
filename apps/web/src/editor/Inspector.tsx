@@ -22,6 +22,7 @@ import {
   type DocObject,
   type FillStyle,
   type FontRef,
+  type GeometryWarning,
   type HandwritingProfile,
   type InkDocument,
   type Page,
@@ -42,7 +43,7 @@ interface Props {
   textFocus: { id: string; n: number } | null;
 }
 
-export const PRESETS: VariationPreset[] = ['consistent', 'neat', 'natural', 'casual', 'varied'];
+export const PRESETS: VariationPreset[] = ['exact', 'consistent', 'neat', 'natural', 'casual', 'varied'];
 
 export function fontKey(f: FontRef): string {
   return f.kind === 'single-line' ? `sl:${f.fontId}` : `hw:${f.profileId}:${f.styleId}`;
@@ -340,7 +341,7 @@ function TextSection({
   }, [focus]);
   const upd = (patch: Partial<TextObject>, key?: string) => set((o) => (o.type === 'text' ? { ...o, ...patch } : o), key);
   const warnings = objectGeometry(obj, resolver).warnings;
-  const missing = warnings.find((w) => w.code === 'missing-glyphs' || w.code === 'fallback-font');
+  const chars = (code: GeometryWarning['code']) => warnings.find((w) => w.code === code)?.detail ?? '';
   return (
     <div className="panel-section">
       <label className="field">
@@ -361,7 +362,9 @@ function TextSection({
         <FontSelect value={obj.font} profiles={profiles} disabled={locked} onChange={(f) => upd({ font: f })} />
       </label>
       {warnings.some((w) => w.code === 'missing-style') && <Notice kind="err">{t('editor.missingStyle')}</Notice>}
-      {missing && <Notice kind="warn">{t('editor.missingGlyphs', { chars: [...new Set(missing.detail ?? '')].join(' ') })}</Notice>}
+      {chars('missing-glyphs') && <Notice kind="warn">{t('editor.skippedGlyphs', { chars: chars('missing-glyphs') })}</Notice>}
+      {chars('fallback-font') && <Notice kind="warn">{t('editor.missingGlyphs', { chars: chars('fallback-font') })}</Notice>}
+      {chars('composed-glyphs') && <Notice kind="info">{t('editor.composedGlyphs', { chars: chars('composed-glyphs') })}</Notice>}
       {warnings.some((w) => w.code === 'text-overflow') && <Notice kind="warn">{t('editor.overflow')}</Notice>}
       <div className="grid2">
         <label className="field">
@@ -405,17 +408,24 @@ function TextSection({
           max={2}
           step={0.05}
           value={obj.variation.intensity}
-          disabled={locked}
+          disabled={locked || obj.variation.preset === 'exact'}
           onChange={(e) => upd({ variation: { ...obj.variation, intensity: Number(e.currentTarget.value) } }, `int:${obj.id}`)}
         />
       </label>
       <div className="btn-row">
         <span className="field-label">{t('editor.seed')}</span>
         <span className="mono">{obj.variation.seed}</span>
-        <button className="icon-btn small" disabled={locked} title={t('editor.newSeed')} aria-label={t('editor.newSeed')} onClick={() => upd({ variation: { ...obj.variation, seed: Math.floor(Math.random() * 1e9) } })}>
+        <button className="icon-btn small" disabled={locked || obj.variation.preset === 'exact'} title={t('editor.newSeed')} aria-label={t('editor.newSeed')} onClick={() => upd({ variation: { ...obj.variation, seed: Math.floor(Math.random() * 1e9) } })}>
           <Dices size={15} />
         </button>
       </div>
+      {obj.variation.preset === 'exact' && <p className="hint">{t('editor.exactHint')}</p>}
+      {obj.font.kind === 'handwriting' && (
+        <label className="check" title={t('editor.connectHint')}>
+          <input type="checkbox" checked={!!obj.variation.connect} disabled={locked} onChange={(e) => upd({ variation: { ...obj.variation, connect: e.currentTarget.checked } })} />
+          {t('editor.connect')}
+        </label>
+      )}
     </div>
   );
 }

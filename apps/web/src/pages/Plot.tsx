@@ -271,16 +271,21 @@ export function PlotPage({ id }: { id?: string }) {
 }
 
 function summarizeWarnings(ws: GeometryWarning[], t: ReturnType<typeof useT>): string[] {
-  const missing = new Set<string>();
+  const chars = { 'missing-glyphs': new Set<string>(), 'fallback-font': new Set<string>(), 'composed-glyphs': new Set<string>() };
   const out = new Set<string>();
   for (const w of ws) {
-    if ((w.code === 'missing-glyphs' || w.code === 'fallback-font') && w.detail) for (const ch of w.detail) missing.add(ch);
+    if (w.code === 'missing-glyphs' || w.code === 'fallback-font' || w.code === 'composed-glyphs') {
+      for (const ch of (w.detail ?? '').split(' ')) if (ch) chars[w.code].add(ch);
+    }
     else if (w.code === 'missing-style') out.add(t('plot.w.missingStyle'));
     else if (w.code === 'image-not-plotted') out.add(t('plot.w.image'));
     else if (w.code === 'text-overflow') out.add(t('plot.w.overflow'));
     else if (w.code === 'invalid-path') out.add(t('plot.w.invalidPath', { detail: w.detail ?? '' }));
   }
-  if (missing.size) out.add(t('plot.w.fallback', { chars: [...missing].join(' ') }));
+  const list = (s: Set<string>) => [...s].join(' ');
+  if (chars['missing-glyphs'].size) out.add(t('plot.w.missing', { chars: list(chars['missing-glyphs']) }));
+  if (chars['fallback-font'].size) out.add(t('plot.w.fallback', { chars: list(chars['fallback-font']) }));
+  if (chars['composed-glyphs'].size) out.add(t('plot.w.composed', { chars: list(chars['composed-glyphs']) }));
   return [...out];
 }
 

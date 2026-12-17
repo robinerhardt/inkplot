@@ -26,7 +26,8 @@ export interface GeometryPath {
 
 export interface GeometryWarning {
   objectId: string;
-  code: 'image-not-plotted' | 'missing-glyphs' | 'missing-style' | 'text-overflow' | 'fallback-font' | 'invalid-path';
+  code: 'image-not-plotted' | 'missing-glyphs' | 'missing-style' | 'text-overflow' | 'fallback-font' | 'composed-glyphs' | 'invalid-path';
+  /** For the glyph codes: the characters concerned, separated by spaces. */
   detail?: string;
 }
 
@@ -67,6 +68,7 @@ export function textLayoutFor(obj: TextObject, resources: ResourceResolver): Tex
     intensity: obj.variation.intensity,
     seed: obj.variation.seed,
     fallback: p.provider.kind === 'handwriting' ? fallbackProvider : undefined,
+    connect: obj.variation.connect ?? false,
   });
   if (layoutCache.size >= LAYOUT_CACHE_MAX) layoutCache.delete(layoutCache.keys().next().value!);
   layoutCache.set(key, layout);
@@ -142,8 +144,9 @@ export function localGeometry(obj: DocObject, resources: ResourceResolver, toler
         break;
       }
       for (const s of layout.strokes) paths.push({ points: s, closed: false, preserveDirection: true, sourceId: id, role: 'text' });
-      if (layout.missing.length) warnings.push({ objectId: id, code: 'missing-glyphs', detail: layout.missing.join('') });
-      if (layout.fallbackUsed.length) warnings.push({ objectId: id, code: 'fallback-font', detail: layout.fallbackUsed.join('') });
+      if (layout.missing.length) warnings.push({ objectId: id, code: 'missing-glyphs', detail: layout.missing.join(' ') });
+      if (layout.fallbackUsed.length) warnings.push({ objectId: id, code: 'fallback-font', detail: layout.fallbackUsed.join(' ') });
+      if (layout.composed.length) warnings.push({ objectId: id, code: 'composed-glyphs', detail: layout.composed.join(' ') });
       if (layout.overflow) warnings.push({ objectId: id, code: 'text-overflow' });
       break;
     }

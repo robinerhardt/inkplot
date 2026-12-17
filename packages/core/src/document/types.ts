@@ -53,7 +53,8 @@ export type FontRef =
   | { kind: 'single-line'; fontId: string }
   | { kind: 'handwriting'; profileId: string; styleId: string };
 
-export type VariationPreset = 'consistent' | 'neat' | 'natural' | 'casual' | 'varied';
+/** `exact`: no variation and no random choices; the seed has no effect. */
+export type VariationPreset = 'exact' | 'consistent' | 'neat' | 'natural' | 'casual' | 'varied';
 
 export interface ObjectBase {
   id: string;
@@ -112,7 +113,8 @@ export interface TextObject extends ObjectBase {
   align: 'left' | 'center' | 'right';
   /** Line height as a multiple of the font's natural line height. */
   lineHeight: number;
-  variation: { preset: VariationPreset; intensity: number; seed: number };
+  /** `connect`: join letters within words where the samples have lead-in / lead-out strokes. */
+  variation: { preset: VariationPreset; intensity: number; seed: number; connect?: boolean };
 }
 
 export interface ImageObject extends ObjectBase {

@@ -44,16 +44,16 @@ section lists the foundation they build on.
 | Requirement | Status | Notes |
 | --- | --- | --- |
 | Multiple captured variants per character | Tested | Weighted choice, no repeat within a sliding window |
-| Variation of letter / word spacing, baseline, size, slant | Partial | Independent per glyph; no word- or line-level correlation, no slow drift of slant or size |
-| Configurable intensity, completely deterministic mode | Partial | Intensity 0–2 and a "consistent" preset; that preset still rotates variants, so output depends on the seed |
-| Reproducible seeded variation | Tested | |
-| Context-aware glyph selection | Partial | Positional variants and longest-match ligatures only; neighbours are not considered |
-| Cursive connections and ligatures from captured handwriting | Partial | Ligature samples are used. Joins draw a straight synthetic connector between almost any two glyphs, also in print writing |
-| Preserve stroke direction and order | Tested | Optimiser never reverses or reorders handwriting strokes |
-| Use captured pressure and timing | Partial | Captured and stored losslessly; not used when generating |
-| Missing-character detection and fallback reporting | Partial | Missing and fallback lists exist; no counts, positions, composition from captured parts or capture suggestions |
-| Live comparison of samples and generated writing | Missing | |
-| Variation never compromises legibility or plotter safety | Partial | Presets are moderate, but nothing clamps extreme intensities or prevents glyph collisions |
+| Variation of letter / word spacing, baseline, size, slant | Tested | Line, word and glyph levels plus slow drift of size and slant |
+| Configurable intensity, completely deterministic mode | Tested | Intensity 0–2; preset "Uniform" (`exact`) ignores the seed and always uses the same variant per context |
+| Reproducible seeded variation | Tested | Variant choice is independent of the intensity |
+| Context-aware glyph selection | Tested | Position in the word, captured neighbours (`context`), join fit. Samples get `context` once segmentation exists (Phase 2) |
+| Cursive connections and ligatures from captured handwriting | Tested | Opt-in per text. Joins only between detected lead-out / lead-in strokes, with manual override per sample; captured ligature and word samples are used first |
+| Preserve stroke direction and order | Tested | |
+| Use captured pressure and timing | Tested | Kept through layout; used for playback and pressure display in the studio. Not sent to printers |
+| Missing-character detection and fallback reporting | Tested | Counts and positions per character: equivalent, composed (ä, が), fallback font or missing; "Capture" shortcut in the studio |
+| Live comparison of samples and generated writing | Verified in browser | Studio → Test: captured variants next to generated ones, writing playback |
+| Variation never compromises legibility or plotter safety | Tested | Hard limits at any intensity, tighter for kanji and kana; no glyph collisions; finite coordinates |
 
 ## Phase 2 — Handwriting training
 
@@ -65,7 +65,7 @@ section lists the foundation they build on.
 | Goodnotes import and sample assignment | Partial | Manual stroke assignment dialog in the editor |
 | German, English, Japanese (kana, user-defined kanji) | Partial | German and English character sets only |
 | Japanese without capturing thousands of characters | Missing | |
-| Grapheme clusters, Japanese punctuation and layout | Partial | Grapheme clusters tested; no Japanese line breaking or punctuation handling |
+| Grapheme clusters, Japanese punctuation and layout | Partial | Grapheme clusters, kinsoku line breaking, hanging 、。, full-width forms tested; vertical writing missing |
 | Import, export, duplicate, manage profiles | Partial | Export, style duplicate and JSON import exist; profile duplicate only used on import conflicts |
 | Profile quality metrics and visual comparisons | Partial | Coverage, counts, duplicates; no consistency metrics or visual comparison |
 | Handwriting data stays local | Tested | No external requests; CSP `connect-src 'self'` |

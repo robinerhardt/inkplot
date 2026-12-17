@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Character classes and line-breaking rules for mixed Latin and Japanese text.
+ * The kinsoku sets follow common Japanese typesetting practice (JIS X 4051).
+ */
+
+export type CharClass =
+  /** Latin, digits and other space-separated scripts: break only at spaces. */
+  | 'latin'
+  /** Kanji (CJK ideographs, including 々 〆 〇). */
+  | 'han'
+  /** Hiragana, katakana (also half-width), ー and ・. */
+  | 'kana'
+  /** CJK symbols and punctuation (、。「」 and the like). */
+  | 'cjk-punct'
+  /** Full-width forms of ASCII characters and brackets (Ａ１！（）). */
+  | 'fullwidth'
+  /** U+3000, a blank the width of one character cell. */
+  | 'ideographic-space';
+
+const RE_HAN = /^\p{Script=Han}/u;
+const RE_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+export function charClass(g: string): CharClass {
+  const cp = g.codePointAt(0) ?? 0;
+  if (cp === 0x3000) return 'ideographic-space';
+  if (RE_HAN.test(g) || cp === 0x3006) return 'han';
+  if (RE_KANA.test(g) || cp === 0x30fc || cp === 0x30fb || cp === 0x309b || cp === 0x309c) return 'kana';
+  if ((cp >= 0x3000 && cp <= 0x303f) || (cp >= 0xfe30 && cp <= 0xfe4f)) return 'cjk-punct';
+  if (cp >= 0xff01 && cp <= 0xff60) return 'fullwidth';
+  if (cp >= 0xff61 && cp <= 0xff9f) return 'kana';
+  return 'latin';
+}
+
+/** Characters that are laid out in square cells and can break anywhere (subject to kinsoku). */
+export function isCellClass(c: CharClass): boolean {
+  return c !== 'latin';
+}
+
+/** Japanese small kana (捨て仮名). */
+export const SMALL_KANA = new Set([...'ぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶㇰㇱㇲㇳㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ']);
+
+/** Must not start a line (行頭禁則). */
+export const NO_LINE_START = new Set([
+  ...'）〕］｝〉》」』】〙〗〟’”｠»)]}',
+  ...'‐゠–〜～',
+  ...'？！‼⁇⁈⁉?!',
+  ...'・：；:;',
+  ...'。．、，.,',
+  ...'ヽヾゝゞ々〻',
+  'ー',
+  ...SMALL_KANA,
+]);
+
+/** Must not end a line (行末禁則). */
+export const NO_LINE_END = new Set([...'（〔［｛〈《「『【〘〖〝‘“｟«([{']);
+
+/** May hang past the line end instead of being pushed to the next line (ぶら下げ). */
+export const HANGING = new Set([...'、。，．,.']);
+
+/** Pairs of these must not be split (……, ——). */
+const INSEPARABLE = new Set([...'…‥—―']);
+
+/**
+ * Whether a line may break between two adjacent graphemes that have no whitespace
+ * between them. Latin words never break inside; cell characters break anywhere except
+ * where kinsoku rules forbid it.
+ */
+export function canBreakBetween(a: string, b: string): boolean {
+  if (!isCellClass(charClass(a)) && !isCellClass(charClass(b))) return false;
+  if (NO_LINE_START.has(b) || NO_LINE_END.has(a)) return false;
+  if (INSEPARABLE.has(a) && a === b) return false;
+  return true;
+}
+
+/** Typographic forms that a plain captured character may stand in for (reported as equivalent). */
+const TYPOGRAPHIC: Record<string, string> = {
+  '’': "'",
+  '‘': "'",
+  '‚': "'",
+  '′': "'",
+  '“': '"',
+  '”': '"',
+  '„': '"',
+  '″': '"',
+  '–': '-',
+  '—': '-',
+  '―': '-',
+  '‐': '-',
+  '‑': '-',
+  '−': '-',
+};
+
+/** Characters that may stand in for `g`, best first: the other width, then the plain typographic form. */
+export function equivalents(g: string): string[] {
+  const out: string[] = [];
+  const w = widthVariant(g);
+  if (w) out.push(w);
+  const plain = TYPOGRAPHIC[g];
+  if (plain) {
+    out.push(plain);
+    const pw = widthVariant(plain);
+    if (pw) out.push(pw);
+  }
+  return out;
+}
+
+/** Full-width ⇄ ASCII equivalent of a character (Ａ ⇄ A, ！ ⇄ !), or null. Same character, other width. */
+export function widthVariant(g: string): string | null {
+  if ([...g].length !== 1) return null;
+  const cp = g.codePointAt(0)!;
+  if (cp >= 0xff01 && cp <= 0xff5e) return String.fromCodePoint(cp - 0xfee0);
+  if (cp >= 0x21 && cp <= 0x7e) return String.fromCodePoint(cp + 0xfee0);
+  if (cp === 0x3000) return null;
+  if (cp >= 0xff61 && cp <= 0xff9f) {
+    const n = g.normalize('NFKC');
+    return n !== g ? n : null;
+  }
+  return null;
+}

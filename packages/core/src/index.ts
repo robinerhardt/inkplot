@@ -11,6 +11,9 @@ export * from './document/validate.js';
 export * from './fonts/index.js';
 export * from './text/graphemes.js';
 export * from './text/layout.js';
+export * from './text/script.js';
+export * from './text/compose.js';
+export * from './text/variation.js';
 
 export * from './handwriting/types.js';
 export * from './handwriting/profile.js';

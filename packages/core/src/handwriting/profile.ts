@@ -77,6 +77,7 @@ function checkStyle(c: Checker, path: string, s: unknown): void {
     c.num(`${path}.metrics.xHeight`, m.xHeight, 0.05, 1000);
     for (const k of ['capHeight', 'ascender', 'descender', 'wordSpacing', 'letterSpacing', 'lineHeight'] as const)
       c.num(`${path}.metrics.${k}`, m[k], -1000, 1000);
+    if (m.cellSize !== undefined) c.num(`${path}.metrics.cellSize`, m.cellSize, 0.05, 1000);
   }
   if (c.arr(`${path}.samples`, s.samples, 100_000)) {
     const ids = new Set<string>();
@@ -98,6 +99,10 @@ function checkStyle(c: Checker, path: string, s: unknown): void {
         if (v !== undefined && !(Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n))))
           c.fail(`${sp}.${k}`, 'expected [x, y]');
       }
+      if (smp.context !== undefined && c.obj(`${sp}.context`, smp.context))
+        for (const k of ['before', 'after'] as const) if (smp.context[k] !== undefined) c.str(`${sp}.context.${k}`, smp.context[k], 64);
+      if (smp.joins !== undefined && c.obj(`${sp}.joins`, smp.joins))
+        for (const k of ['entry', 'exit'] as const) if (smp.joins[k] !== undefined) c.bool(`${sp}.joins.${k}`, smp.joins[k]);
       if (c.obj(`${sp}.source`, smp.source)) {
         c.oneOf(`${sp}.source.type`, smp.source.type, SOURCES);
         c.bool(`${sp}.source.exact`, smp.source.exact);

@@ -114,9 +114,10 @@ export function validateDocument(data: unknown): InkDocument {
           } else c.fail(`${path}.font.kind`, 'expected single-line or handwriting');
         }
         if (c.obj(`${path}.variation`, o.variation)) {
-          c.oneOf(`${path}.variation.preset`, o.variation.preset, ['consistent', 'neat', 'natural', 'casual', 'varied'] as const);
+          c.oneOf(`${path}.variation.preset`, o.variation.preset, ['exact', 'consistent', 'neat', 'natural', 'casual', 'varied'] as const);
           c.num(`${path}.variation.intensity`, o.variation.intensity, 0, 2);
           c.num(`${path}.variation.seed`, o.variation.seed, 0, 2 ** 32);
+          if (o.variation.connect !== undefined) c.bool(`${path}.variation.connect`, o.variation.connect);
         }
         break;
       case 'image':

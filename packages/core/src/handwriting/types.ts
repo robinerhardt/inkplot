@@ -27,6 +27,10 @@ export interface HandwritingSample {
   position: SamplePosition;
   weight: number;
   source: { type: SampleSourceType; exact: boolean; ref?: string };
+  /** Neighbouring graphemes when the sample was cut from a word; preferred in the same context. */
+  context?: { before?: string; after?: string };
+  /** Manual override of the detected joins: does the entry / exit stroke connect to a neighbour? */
+  joins?: { entry?: boolean; exit?: boolean };
   createdAt: string;
   extra?: Record<string, unknown>;
 }
@@ -39,6 +43,8 @@ export interface StyleMetrics {
   wordSpacing: number;
   letterSpacing: number;
   lineHeight: number;
+  /** Size of the square writing cell for kanji and kana (default 2.1 × x-height). */
+  cellSize?: number;
 }
 
 export interface HandwritingStyle {

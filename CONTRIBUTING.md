@@ -23,6 +23,15 @@ Run the web app with hot reload (port 5173, proxies `/api` to the server):
 npm run dev
 ```
 
+To try the handwriting features without writing samples yourself, load a synthetic
+demo profile into the running server. It is generated from the bundled Hershey script
+font with small random deformations and synthetic timing and pressure, so it is
+nobody's handwriting:
+
+```bash
+npm run demo:seed
+```
+
 Before opening a pull request:
 
 ```bash

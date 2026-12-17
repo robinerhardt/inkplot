@@ -1,37 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, CheckCircle2, Copy, Dices, Download, Eraser, FilePlus2, Plus, RotateCcw, Signature, SkipForward, Trash2, Undo2 } from 'lucide-react';
+import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, Eraser, Plus, RotateCcw, Signature, SkipForward, Trash2, Undo2 } from 'lucide-react';
 import {
-  BUILTIN_FONTS,
   CHARACTER_SETS,
-  createDocument,
   createProfile,
   createStyle,
-  DEFAULT_FONT_ID,
+  detectJoins,
   duplicateStyle,
   exportProfile,
   exportStyle,
-  handwritingProvider,
-  identityTransform,
-  layoutText,
-  newId,
   normalizeCapture,
   qualityReport,
-  segmentGraphemes,
-  singleLineProvider,
   type CharacterSetId,
   type HandwritingProfile,
   type HandwritingSample,
   type HandwritingStyle,
   type StyleMetrics,
-  type VariationPreset,
 } from '@inkplot/core';
-import { api, downloadBlob, safeFilename } from '../api';
+import { downloadBlob, safeFilename } from '../api';
 import { useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
 import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
-import { PRESETS } from '../editor/Inspector';
+import { TestView } from './HandwritingTest';
 
 const EXTRA_SETS = {
   combos: ['th', 'he', 'in', 'er', 'an', 'en', 'ch', 'sch', 'ie', 'ei', 'st', 'nd', 'ck', 'll', 'ss', 'tt'],
@@ -150,6 +141,7 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
   const confirm = useConfirm();
   const [styleId, setStyleId] = useState(profile.styles[0]?.id ?? '');
   const [tab, setTab] = useState<Tab>('capture');
+  const [captureRequest, setCaptureRequest] = useState<{ g: string; n: number } | null>(null);
   const style = profile.styles.find((s) => s.id === styleId) ?? profile.styles[0];
 
   const save = (p: HandwritingProfile) => app.saveProfile(p).catch((e) => toast(errorMessage(e), 'err'));
@@ -254,10 +246,19 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
           options={(['capture', 'samples', 'quality', 'test', 'metrics'] as Tab[]).map((x) => ({ value: x, label: t(`hw.${x}` as MessageKey) }))}
         />
       </div>
-      {style && tab === 'capture' && <CaptureView style={style} onSave={saveStyle} />}
+      {style && tab === 'capture' && <CaptureView key={captureRequest?.n ?? 0} initialCustom={captureRequest?.g} style={style} onSave={saveStyle} />}
       {style && tab === 'samples' && <SamplesView style={style} onSave={saveStyle} />}
       {style && tab === 'quality' && <QualityView style={style} />}
-      {style && tab === 'test' && <TestView profile={profile} style={style} />}
+      {style && tab === 'test' && (
+        <TestView
+          profile={profile}
+          style={style}
+          onCapture={(g) => {
+            setCaptureRequest((r) => ({ g, n: (r?.n ?? 0) + 1 }));
+            setTab('capture');
+          }}
+        />
+      )}
       {style && tab === 'metrics' && <MetricsView style={style} onSave={saveStyle} />}
     </div>
   );
@@ -265,13 +266,13 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
 
 /* ---------------- Capture ---------------- */
 
-function CaptureView({ style, onSave }: { style: HandwritingStyle; onSave: (s: HandwritingStyle) => Promise<unknown> }) {
+function CaptureView({ style, onSave, initialCustom }: { style: HandwritingStyle; onSave: (s: HandwritingStyle) => Promise<unknown>; initialCustom?: string }) {
   const t = useT();
   const toast = useToast();
   const [setId, setSetId] = useState<SetId>('lowercase');
   const chars = setChars(setId);
   const [target, setTarget] = useState(chars[0] ?? 'a');
-  const [custom, setCustom] = useState('');
+  const [custom, setCustom] = useState(initialCustom ?? '');
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [strokes, setStrokes] = useState<number[][][]>([]);
   const [hasPressure, setHasPressure] = useState(false);
@@ -487,6 +488,27 @@ function SampleThumb({ s, metrics }: { s: HandwritingSample; metrics: StyleMetri
   );
 }
 
+/** Lead-in / lead-out switches: show the detected join state and let the user override it. */
+function JoinToggles({ s, xHeight, onChange }: { s: HandwritingSample; xHeight: number; onChange: (joins: HandwritingSample['joins']) => void }) {
+  const t = useT();
+  const auto = useMemo(() => detectJoins(s.strokes.map((st) => st.points.map((p) => [p[0], p[1]] as const)), s.advance, xHeight), [s.strokes, s.advance, xHeight]);
+  if (s.kind !== 'glyph' && s.kind !== 'ligature') return null;
+  const state = { entry: s.joins?.entry ?? auto.entry, exit: s.joins?.exit ?? auto.exit };
+  const toggle = (k: 'entry' | 'exit') => onChange({ ...s.joins, [k]: !state[k] });
+  return (
+    <>
+      {(['entry', 'exit'] as const).map((k) => {
+        const label = `${t(k === 'entry' ? 'hw.joinIn' : 'hw.joinOut')}${s.joins?.[k] === undefined ? ` ${t('hw.joinAuto')}` : ''}`;
+        return (
+          <button key={k} className={`icon-btn small join-toggle${state[k] ? ' on' : ''}`} aria-pressed={state[k]} title={label} aria-label={label} onClick={() => toggle(k)}>
+            {k === 'entry' ? <CornerRightUp size={13} /> : <CornerUpRight size={13} />}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
 function SamplesView({ style, onSave }: { style: HandwritingStyle; onSave: (s: HandwritingStyle) => Promise<unknown> }) {
   const t = useT();
   const graphemes = useMemo(() => [...new Set(style.samples.map((s) => s.grapheme))].sort((a, b) => a.localeCompare(b)), [style.samples]);
@@ -518,6 +540,7 @@ function SamplesView({ style, onSave }: { style: HandwritingStyle; onSave: (s: H
                 {!s.source.exact && ` · ${t('hw.approx')}`}
               </span>
               <div className="actions">
+                <JoinToggles s={s} xHeight={style.metrics.xHeight} onChange={(joins) => update(s.id, (x) => ({ ...x, joins }))} />
                 <button className="icon-btn small" title={s.weight === 0 ? t('hw.enable') : t('hw.disable')} aria-label={s.weight === 0 ? t('hw.enable') : t('hw.disable')} onClick={() => update(s.id, (x) => ({ ...x, weight: x.weight === 0 ? 1 : 0 }))}>
                   {s.weight === 0 ? <RotateCcw size={13} /> : <Ban size={13} />}
                 </button>
@@ -596,105 +619,6 @@ function QualityView({ style }: { style: HandwritingStyle }) {
   );
 }
 
-/* ---------------- Test ---------------- */
-
-function TestView({ profile, style }: { profile: HandwritingProfile; style: HandwritingStyle }) {
-  const t = useT();
-  const app = useApp();
-  const toast = useToast();
-  const [text, setText] = useState(t('hw.testDefault'));
-  const [preset, setPreset] = useState<VariationPreset>('natural');
-  const [intensity, setIntensity] = useState(1);
-  const [seed, setSeed] = useState(1);
-  const [xHeight, setXHeight] = useState(3);
-  const width = 170;
-  const layout = useMemo(
-    () =>
-      layoutText(text, handwritingProvider(style), {
-        xHeight,
-        width,
-        preset,
-        intensity,
-        seed,
-        fallback: singleLineProvider(BUILTIN_FONTS[DEFAULT_FONT_ID]!),
-      }),
-    [text, style, preset, intensity, seed, xHeight],
-  );
-  const missing = [...new Set(layout.missing.concat(layout.fallbackUsed))];
-  const h = Math.max(20, layout.height + xHeight * 3);
-  const fallbackSet = new Set(layout.glyphs.map((g, i) => (g.fallback ? i : -1)).filter((i) => i >= 0));
-  const own = layout.strokes.filter((_, i) => !fallbackSet.has(layout.strokeGlyph[i]!));
-  const fb = layout.strokes.filter((_, i) => fallbackSet.has(layout.strokeGlyph[i]!));
-  return (
-    <div className="card section">
-      <label className="field">
-        <span>{t('hw.testText')}</span>
-        <textarea className="input" rows={3} value={text} maxLength={4000} onChange={(e) => setText(e.currentTarget.value)} />
-      </label>
-      <div className="btn-row">
-        <select className="input small" style={{ width: 160 }} value={preset} onChange={(e) => setPreset(e.currentTarget.value as VariationPreset)} aria-label={t('hw.preset')}>
-          {PRESETS.map((p) => (
-            <option key={p} value={p}>
-              {t(`hw.preset.${p}` as MessageKey)}
-            </option>
-          ))}
-        </select>
-        <label className="field" style={{ width: 160 }}>
-          <span>
-            {t('editor.intensity')} {intensity.toFixed(2)}
-          </span>
-          <input type="range" min={0} max={2} step={0.05} value={intensity} onChange={(e) => setIntensity(Number(e.currentTarget.value))} />
-        </label>
-        <div style={{ width: 130 }}>
-          <NumField label="x" title={t('editor.xHeight')} value={xHeight} min={1} max={20} step={0.5} suffix="mm" onChange={(v) => v !== null && setXHeight(v)} />
-        </div>
-        <button className="btn small" onClick={() => setSeed(Math.floor(Math.random() * 1e9))}>
-          <Dices size={14} /> {t('editor.newSeed')}
-        </button>
-        <button
-          className="btn small"
-          onClick={async () => {
-            const doc = createDocument(`${profile.name} — ${style.name}`);
-            const pg = doc.pages[0]!;
-            pg.layers[0]!.objects.push({
-              id: newId('txt'),
-              type: 'text',
-              text,
-              font: { kind: 'handwriting', profileId: profile.id, styleId: style.id },
-              xHeight,
-              width: pg.width - pg.margins.left - pg.margins.right,
-              align: 'left',
-              lineHeight: 1,
-              variation: { preset, intensity, seed },
-              transform: identityTransform(pg.margins.left, pg.margins.top),
-            });
-            try {
-              await api.documents.put(doc.id, doc);
-              await app.refreshDocuments();
-              navigate({ name: 'editor', id: doc.id });
-            } catch (e) {
-              toast(errorMessage(e), 'err');
-            }
-          }}
-        >
-          <FilePlus2 size={14} /> {t('home.newDocument')}
-        </button>
-      </div>
-      {missing.length > 0 && <Notice kind="warn">{t('editor.missingGlyphs', { chars: missing.join(' ') })}</Notice>}
-      <div className="preview-paper" style={{ padding: 8 }}>
-        <svg viewBox={`-4 -4 ${width + 8} ${h + 8}`} style={{ width: '100%', display: 'block' }} aria-label={text}>
-          <path d={polylinesToD(own)} fill="none" stroke="#1b1f27" strokeWidth={0.35} strokeLinecap="round" strokeLinejoin="round" />
-          <path d={polylinesToD(fb)} fill="none" stroke="#c43d3d" strokeWidth={0.35} strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </div>
-      <p className="faint" style={{ fontSize: 12 }}>
-        {t('hw.testStats', { g: segmentGraphemes(text).length, l: layout.lineCount, s: seed })}
-        {fb.length > 0 ? ` · ${t('hw.fallbackRed')}` : ''}
-      </p>
-    </div>
-  );
-}
-
 /* ---------------- Metrics ---------------- */
 
 function MetricsView({ style, onSave }: { style: HandwritingStyle; onSave: (s: HandwritingStyle) => Promise<unknown> }) {
@@ -705,10 +629,10 @@ function MetricsView({ style, onSave }: { style: HandwritingStyle; onSave: (s: H
     <div className="card section" style={{ maxWidth: 520 }}>
       <p className="muted">{t('hw.metricsHelp')}</p>
       <div className="grid2">
-        {(['xHeight', 'capHeight', 'ascender', 'descender', 'wordSpacing', 'letterSpacing', 'lineHeight'] as (keyof StyleMetrics)[]).map((k) => (
+        {(['xHeight', 'capHeight', 'ascender', 'descender', 'wordSpacing', 'letterSpacing', 'lineHeight', 'cellSize'] as const).map((k) => (
           <label key={k} className="field">
-            <span>{k}</span>
-            <NumField value={m[k]} min={k === 'letterSpacing' ? -10 : 0.1} max={200} step={0.1} onChange={(v) => set(k, v)} />
+            <span>{t(`hw.m.${k}`)}</span>
+            <NumField value={m[k] ?? m.xHeight * 2.1} min={k === 'letterSpacing' ? -10 : 0.1} max={200} step={0.1} onChange={(v) => set(k, v)} />
           </label>
         ))}
       </div>

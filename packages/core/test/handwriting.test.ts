@@ -123,11 +123,15 @@ describe('text layout engine', () => {
     expect(r.glyphs[0]!.unit).toBe('ä');
   });
 
-  it('joins glyphs inside a word when exit/entry points meet', () => {
-    const r = layoutText('ab', provider, { xHeight: 3, width: 0, preset: 'consistent', seed: 1 });
+  it('joins glyphs inside a word only when asked and when the samples mark joins', () => {
+    const joined = styleWith('ab', 2).samples.map((smp) => ({ ...smp, joins: { entry: true, exit: true } }));
+    const p = handwritingProvider({ ...styleWith('', 0), samples: joined });
+    const r = layoutText('ab', p, { xHeight: 3, width: 0, preset: 'consistent', seed: 1, connect: true });
     expect(r.strokes).toHaveLength(1); // both glyphs drawn without a pen lift
-    const r2 = layoutText('a b', provider, { xHeight: 3, width: 0, preset: 'consistent', seed: 1 });
-    expect(r2.strokes).toHaveLength(2); // never across words
+    expect(r.glyphs[1]!.joined).toBe(true);
+    expect(layoutText('a b', p, { xHeight: 3, width: 0, preset: 'consistent', seed: 1, connect: true }).strokes).toHaveLength(2); // never across words
+    expect(layoutText('ab', p, { xHeight: 3, width: 0, preset: 'consistent', seed: 1 }).strokes).toHaveLength(2); // off by default
+    expect(layoutText('ab', provider, { xHeight: 3, width: 0, preset: 'consistent', seed: 1, connect: true }).strokes).toHaveLength(2); // zig-zags end on a downstroke
   });
 
   it('scales glyphs to the requested x-height', () => {
