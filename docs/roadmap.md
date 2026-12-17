@@ -42,7 +42,7 @@ updated with every change that affects a feature. Labels:
 | --- | --- | --- |
 | SVG import with sanitising (scripts, handlers, external refs removed) | Tested | Also verified in browser |
 | SVG fill strategies: outline / hatch / skip | Tested | |
-| Native Goodnotes import: stroke extraction | Tested | Verified against one real notebook (719 strokes); synthetic fixtures in tests |
+| Native Goodnotes import: stroke extraction | Tested | Verified against one real notebook (717 visible strokes); synthetic fixtures in tests |
 | Goodnotes: pen colour and width, highlighters skipped and reported | Tested | Highlighters are counted, not imported |
 | Goodnotes: text boxes, images, shapes, PDF backgrounds | Planned | Not decoded yet |
 | Goodnotes: manual stroke → character assignment | Verified in browser | "Add to handwriting profile" in the editor |

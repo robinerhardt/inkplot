@@ -54,7 +54,7 @@ describe('storage API', () => {
   });
 
   it('stores profiles and printers', async () => {
-    const p = createProfile('Robin', { confirmed: true });
+    const p = createProfile('Alex Example', { confirmed: true });
     expect((await app.inject({ method: 'PUT', url: `/api/profiles/${p.id}`, payload: p })).statusCode).toBe(200);
     expect((await app.inject('/api/profiles')).json()[0].styles[0].sampleCount).toBe(0);
     const pr = sidewinderX1Template();

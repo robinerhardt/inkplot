@@ -22,7 +22,23 @@ const config = {
   sourceUrl: process.env.INKPLOT_SOURCE_URL || undefined,
 };
 
-const app = await buildApp({ dataDir: config.dataDir, webDir: config.webDir, bodyLimit: config.bodyLimit, sourceUrl: config.sourceUrl, logger: process.env.INKPLOT_LOG !== 'off' });
+let app: Awaited<ReturnType<typeof buildApp>>;
+try {
+  app = await buildApp({ dataDir: config.dataDir, webDir: config.webDir, bodyLimit: config.bodyLimit, sourceUrl: config.sourceUrl, logger: process.env.INKPLOT_LOG !== 'off' });
+} catch (e) {
+  const code = (e as NodeJS.ErrnoException).code;
+  if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') {
+    const uid = typeof process.getuid === 'function' ? process.getuid() : '?';
+    console.error(
+      `InkPlot cannot write to its data directory ${config.dataDir} (${code}).\n` +
+        `The server runs as uid ${uid}. Make the directory writable for that user, e.g.\n` +
+        `  sudo chown -R ${uid}:${uid} <host folder mounted at ${config.dataDir}>\n` +
+        `or run the container with a matching user (docker run --user / compose "user:").`,
+    );
+    process.exit(1);
+  }
+  throw e;
+}
 
 const shutdown = async (signal: string) => {
   app.log.info(`${signal} received, shutting down`);

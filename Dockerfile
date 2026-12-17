@@ -5,7 +5,8 @@
 ARG NODE_IMAGE=node:24-alpine
 
 # ---------- build ----------
-FROM ${NODE_IMAGE} AS build
+# Runs on the build machine's own platform: the output is architecture-independent JavaScript.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
@@ -25,8 +26,7 @@ COPY package.json package-lock.json ./
 COPY packages/core/package.json packages/core/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund -w @inkplot/server -w @inkplot/core \
- && npm cache clean --force
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund -w @inkplot/server -w @inkplot/core
 
 # ---------- runtime ----------
 FROM ${NODE_IMAGE} AS runtime

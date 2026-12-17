@@ -25,7 +25,7 @@ on its own as `.inkfont.json`.
   "format": "inkplot-profile",
   "version": 1,
   "id": "p_8f2k…",
-  "name": "Robin",
+  "name": "Alex Example",
   "consent": { "confirmed": true, "date": "2026-12-17", "note": "own handwriting" },
   "createdAt": "…", "updatedAt": "…",
   "styles": [ /* Style */ ]

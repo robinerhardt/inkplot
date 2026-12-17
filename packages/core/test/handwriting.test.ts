@@ -157,7 +157,7 @@ describe('single-line fonts', () => {
 
 describe('handwriting profiles', () => {
   it('round-trips through export and validation losslessly', () => {
-    const p = createProfile('Robin', { confirmed: true, date: '2026-12-17' });
+    const p = createProfile('Alex Example', { confirmed: true, date: '2026-12-17' });
     p.styles[0]!.samples.push(sample('a', 0, { strokes: [{ points: [[0, 0, 0, 0.5], [1.23456, -2.5, 16.7, 0.75]] }] }));
     p.extra = { custom: 'kept' };
     const json = exportProfile(p);
@@ -169,7 +169,7 @@ describe('handwriting profiles', () => {
 
   it('exports and validates a single style', () => {
     const s = styleWith('ab', 2);
-    const parsed = validateStyleExport(JSON.parse(exportStyle(s, 'Robin')));
+    const parsed = validateStyleExport(JSON.parse(exportStyle(s, 'Alex Example')));
     expect(parsed.style.samples).toHaveLength(4);
   });
 
