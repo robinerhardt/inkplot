@@ -79,9 +79,12 @@ scramble or reverse strokes inside a word.
 The IR is a flat list of machine-space operations, `travel`, `penDown`, `draw`,
 `penUp`, `toolChange`, `pause` and `pageBreak`, each carrying feed rates. The IR is
 dialect-neutral. The exporters only translate syntax and start/end blocks.
-`simulate(program)` computes timing (trapezoid-free constant-feed estimate plus Z
-moves), distances, pen lifts and pen changes, and produces the timeline the Plot
-Studio animates.
+`simulate(program)` computes timing, distances, pen lifts and pen changes, and
+produces the timeline the Plot Studio animates. Timing follows the firmware planner
+(`plot/motion.ts`): trapezoidal speed profiles at the profile's acceleration,
+cornering speeds from junction deviation and look-ahead across each run of XY moves
+between pen lifts. Z moves are full stops. It does not model the planner's finite
+buffer, serial transfer limits or input shaping, and pen changes count no time.
 
 ### Coordinate transform (page → machine)
 

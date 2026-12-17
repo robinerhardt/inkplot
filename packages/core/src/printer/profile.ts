@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { newId } from '../random.js';
 import { Checker } from '../validate.js';
+import { DEFAULT_MOTION } from '../plot/motion.js';
 import { PRINTER_FORMAT, PRINTER_VERSION, type CalibrationStepId, type PrinterProfile } from './types.js';
 
 export const CALIBRATION_STEPS: readonly CalibrationStepId[] = [
@@ -53,6 +54,7 @@ export function sidewinderX1Template(): PrinterProfile {
     pen: { offsetX: null, offsetY: null, zDown: null, zUp: null },
     feeds: { draw: 30, travel: 60, z: 5 },
     maxFeeds: { xy: 150, z: 10 },
+    motion: { ...DEFAULT_MOTION },
     paper: { originX: null, originY: null, xDir: 1, yDir: -1, swapAxes: false },
     gcode: {
       start: DEFAULT_START_MARLIN,
@@ -144,6 +146,11 @@ export function validatePrinterProfile(data: unknown): PrinterProfile {
   if (c.obj('$.maxFeeds', d.maxFeeds)) {
     c.num('$.maxFeeds.xy', d.maxFeeds.xy, 1, 2000);
     c.num('$.maxFeeds.z', d.maxFeeds.z, 0.1, 200);
+  }
+  if (d.motion !== undefined && c.obj('$.motion', d.motion)) {
+    c.num('$.motion.accel', d.motion.accel, 1, 100_000);
+    c.num('$.motion.zAccel', d.motion.zAccel, 1, 100_000);
+    c.num('$.motion.junctionDeviation', d.motion.junctionDeviation, 0.001, 1);
   }
   if (c.obj('$.paper', d.paper)) {
     for (const k of ['originX', 'originY'] as const) if (d.paper[k] !== null) c.num(`$.paper.${k}`, d.paper[k], -5000, 5000);

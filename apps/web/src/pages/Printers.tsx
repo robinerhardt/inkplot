@@ -6,6 +6,7 @@ import {
   calibrationStatus,
   createDocument,
   DEFAULT_FONT_ID,
+  DEFAULT_MOTION,
   genericProfile,
   identityTransform,
   inspectGcode,
@@ -119,6 +120,7 @@ function PrinterEditor({ id }: { id: string }) {
   const status = useMemo(() => (p ? calibrationStatus(p) : null), [p]);
   if (error) return <Notice kind="err">{error}</Notice>;
   if (!p || !status) return <div className="card">{t('common.loading')}</div>;
+  const motion = p.motion ?? DEFAULT_MOTION;
 
   const upd = (fn: (x: PrinterProfile) => PrinterProfile) => {
     setP((x) => (x ? fn(x) : x));
@@ -339,6 +341,15 @@ function PrinterEditor({ id }: { id: string }) {
               <NumField label="Z" value={p.maxFeeds.z} min={0.5} suffix="mm/s" onChange={(v) => v !== null && upd((x) => ({ ...x, maxFeeds: { ...x.maxFeeds, z: v } }))} />
             </div>
           </div>
+        </div>
+        <div className="field">
+          <span>{t('printers.motion')}</span>
+          <div className="grid3">
+            <NumField label="XY" title={t('printers.accel')} value={motion.accel} min={1} max={100000} step={50} digits={0} suffix="mm/s²" onChange={(v) => v !== null && upd((x) => ({ ...x, motion: { ...(x.motion ?? DEFAULT_MOTION), accel: v } }))} />
+            <NumField label="Z" title={t('printers.zAccel')} value={motion.zAccel} min={1} max={100000} step={10} digits={0} suffix="mm/s²" onChange={(v) => v !== null && upd((x) => ({ ...x, motion: { ...(x.motion ?? DEFAULT_MOTION), zAccel: v } }))} />
+            <NumField label="JD" title={t('printers.junctionDeviation')} value={motion.junctionDeviation} min={0.001} max={1} step={0.001} digits={3} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, motion: { ...(x.motion ?? DEFAULT_MOTION), junctionDeviation: v } }))} />
+          </div>
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>{t('printers.motionHint')}</p>
         </div>
         <div className="field">
           <span>{t('printers.paper')}</span>

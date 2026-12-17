@@ -329,7 +329,7 @@ const en = {
   'plot.noDocuments': 'Nothing to plot yet',
   'plot.noDocumentsHint': 'Create or import a document first.',
   'plot.dryRunHint': 'A dry run moves along the paths with the pen raised — use it to check positions safely.',
-  'plot.timeNote': 'Estimate assumes constant speed; real plots take somewhat longer.',
+  'plot.timeNote': 'Estimate includes acceleration and slowing down for corners, using the printer profile. Pen changes are not counted, and sending many small moves over USB can slow a plot further.',
   'plot.warnings': 'Notes',
   'plot.w.missingStyle': 'A text object uses a handwriting style that no longer exists; it is not plotted.',
   'plot.w.image': 'Reference images are not plotted.',
@@ -830,6 +830,11 @@ const en = {
   'settings.offlinePending': '{n} changes are waiting for the server.',
   'settings.offlinePending_one': '1 change is waiting for the server.',
   'editor.savedHere': 'Saved on this device',
+  'printers.motion': 'Acceleration and cornering (for time estimates)',
+  'printers.accel': 'XY acceleration',
+  'printers.zAccel': 'Z acceleration',
+  'printers.junctionDeviation': 'Junction deviation',
+  'printers.motionHint': 'Only used to estimate how long a plot takes; never sent to the printer. Marlin shows its values with M503 (M204 T, M201 Z, M205 J). With Klipper, use max_accel; junction deviation = square_corner_velocity² × 0.414 ÷ max_accel.',
 };
 
 export type MessageKey = keyof typeof en;
@@ -1156,7 +1161,7 @@ const de: Record<MessageKey, string> = {
   'plot.noDocuments': 'Noch nichts zu plotten',
   'plot.noDocumentsHint': 'Lege zuerst ein Dokument an oder importiere eines.',
   'plot.dryRunHint': 'Ein Trockenlauf fährt die Wege mit angehobenem Stift ab – so prüfst du Positionen gefahrlos.',
-  'plot.timeNote': 'Die Schätzung nimmt konstante Geschwindigkeit an; echte Plots dauern etwas länger.',
+  'plot.timeNote': 'Die Schätzung berücksichtigt Beschleunigung und das Abbremsen in Kurven laut Druckerprofil. Stiftwechsel zählen nicht mit, und viele kleine Bewegungen über USB können einen Plot zusätzlich bremsen.',
   'plot.warnings': 'Hinweise',
   'plot.w.missingStyle': 'Ein Textobjekt nutzt einen Handschrift-Stil, der nicht mehr existiert; es wird nicht geplottet.',
   'plot.w.image': 'Referenzbilder werden nicht geplottet.',
@@ -1654,6 +1659,11 @@ const de: Record<MessageKey, string> = {
   'settings.offlinePending': '{n} Änderungen warten auf den Server.',
   'settings.offlinePending_one': '1 Änderung wartet auf den Server.',
   'editor.savedHere': 'Auf diesem Gerät gespeichert',
+  'printers.motion': 'Beschleunigung und Kurven (für die Zeitschätzung)',
+  'printers.accel': 'XY-Beschleunigung',
+  'printers.zAccel': 'Z-Beschleunigung',
+  'printers.junctionDeviation': 'Junction Deviation (Kurvenabweichung)',
+  'printers.motionHint': 'Nur für die Schätzung der Plotdauer; wird nie an den Drucker gesendet. Marlin zeigt die Werte mit M503 (M204 T, M201 Z, M205 J). Bei Klipper max_accel verwenden; Junction Deviation = square_corner_velocity² × 0,414 ÷ max_accel.',
 };
 
 // Japanese has no singular forms, so it leaves out the "<key>_one" entries.
@@ -1978,7 +1988,7 @@ const ja: Record<Exclude<MessageKey, PluralKey>, string> = {
   'plot.noDocuments': 'まだプロットするものがありません',
   'plot.noDocumentsHint': '先にドキュメントを作成するかインポートしてください。',
   'plot.dryRunHint': 'ドライランはペンを上げたまま経路をなぞります。位置を安全に確かめるのに使います。',
-  'plot.timeNote': '予想時間は一定の速度を前提にしています。実際のプロットはもう少しかかります。',
+  'plot.timeNote': '予想時間は、プリンタープロファイルに基づいて加速とコーナーでの減速を含みます。ペンの交換時間は含まず、USB経由で細かい動きを多数送るとさらに遅くなることがあります。',
   'plot.warnings': '注意',
   'plot.w.missingStyle': '存在しない手書きスタイルを使っているテキストがあります。そのテキストはプロットされません。',
   'plot.w.image': '参考画像はプロットされません。',
@@ -2455,6 +2465,11 @@ const ja: Record<Exclude<MessageKey, PluralKey>, string> = {
   'settings.offlineRemoved': 'この端末からコピーを削除しました。',
   'settings.offlinePending': '{n}件の変更がサーバーへの送信を待っています。',
   'editor.savedHere': 'この端末に保存済み',
+  'printers.motion': '加速度とコーナリング（所要時間の見積もり用）',
+  'printers.accel': 'XY加速度',
+  'printers.zAccel': 'Z加速度',
+  'printers.junctionDeviation': 'ジャンクションデビエーション',
+  'printers.motionHint': 'プロットの所要時間の見積もりにだけ使い、プリンターには送りません。Marlinでは M503 で値を確認できます（M204 T、M201 Z、M205 J）。Klipperでは max_accel を使い、ジャンクションデビエーション = square_corner_velocity² × 0.414 ÷ max_accel です。',
 };
 
 export type Lang = 'en' | 'de' | 'ja';

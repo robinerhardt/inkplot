@@ -3,6 +3,7 @@ import type { Vec2 } from '../geometry/index.js';
 import type { Pen } from '../document/types.js';
 import type { PrinterProfile } from '../printer/types.js';
 import type { PlotPath } from './collect.js';
+import { DEFAULT_MOTION, type MotionLimits } from './motion.js';
 
 /** Device-independent plot program in machine (nozzle) coordinates. Page coordinates are kept for display. */
 export type PlotOp =
@@ -21,6 +22,8 @@ export interface PlotProgram {
   zDown: number;
   /** mm/s */
   feeds: { draw: number; travel: number; z: number };
+  /** Acceleration and cornering for time estimates; the defaults when absent. */
+  motion?: MotionLimits;
   pens: Pen[];
   dryRun: boolean;
   /** The source paths (page mm) in the order they are plotted. */
@@ -139,6 +142,7 @@ export function buildProgram(paths: readonly PlotPath[], pens: readonly Pen[], p
     zUp,
     zDown,
     feeds,
+    motion: profile?.motion ?? DEFAULT_MOTION,
     pens: [...distinctPens].map((id) => penById.get(id) ?? { id, name: id, color: '#000000', width: 0.4 }),
     dryRun: !!opts.dryRun,
     paths: [...paths],

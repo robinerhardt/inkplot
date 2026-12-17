@@ -137,7 +137,7 @@ need the writer's own samples.
 | Configurable writing and travel speeds | Tested | Per printer profile |
 | Multiple printer, pen and paper profiles | Partial | Printer profiles; pens are per document; no paper profiles |
 | Calibration test patterns | Verified in browser | One combined test page |
-| Plot duration estimates | Partial | Constant speed; ignores acceleration |
+| Plot duration estimates | Tested | Acceleration, junction-deviation cornering and look-ahead, from the printer profile (`plot/motion.ts`); pen changes and USB transfer limits are not counted. Not compared with a stopwatch on a real printer yet |
 | Manual pen changes for multi-colour documents | Tested | Pause with a message |
 | Multi-page plotting queues | Missing | |
 | Safe interruption and recovery | Missing | |

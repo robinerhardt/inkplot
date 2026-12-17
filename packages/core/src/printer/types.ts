@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import type { MotionLimits } from '../plot/motion.js';
+
 export const PRINTER_FORMAT = 'inkplot-printer';
 export const PRINTER_VERSION = 1;
 
@@ -58,6 +60,8 @@ export interface PrinterProfile {
   feeds: { draw: number; travel: number; z: number };
   /** Upper bounds the UI/validator enforce, mm/s. */
   maxFeeds: { xy: number; z: number };
+  /** The firmware's acceleration and cornering, for time estimates only (never sent). Defaults if absent. */
+  motion?: MotionLimits;
   /**
    * Paper placement: pen position (machine) of the page origin (top-left corner of the page)
    * and how page axes map to machine axes.
