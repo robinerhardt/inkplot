@@ -22,7 +22,8 @@
     "typecheck": "tsc -b packages/core apps/server apps/web",
     "lint": "eslint .",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build && npm run check:spdx",
-    "check:spdx": "node tools/spdx.mjs"
+    "check:spdx": "node tools/spdx.mjs",
+    "brand": "node tools/brand.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

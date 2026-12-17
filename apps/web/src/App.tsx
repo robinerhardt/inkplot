@@ -10,12 +10,19 @@ import { PrintersPage } from './pages/Printers';
 import { PlotPage } from './pages/Plot';
 import { HandwritingPage } from './pages/Handwriting';
 import { EditorPage } from './editor/Editor';
+import { MARK, SMALL_MARK } from './brand';
 
 export function Logo({ size = 26 }: { size?: number }) {
+  // Below 40 px the travel line turns to noise: use the simplified mark, as the favicon does.
+  const small = size < 40;
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="8" fill="var(--accent)" />
-      <path d="M7 21c3-9 6-11 8-8s1 8 4 7 4-8 6-9" fill="none" stroke="var(--accent-text)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox={`0 0 ${MARK.size} ${MARK.size}`} aria-hidden="true">
+      <rect width={MARK.size} height={MARK.size} rx={MARK.cornerRadius} fill="var(--accent)" />
+      <g fill="none" stroke="var(--accent-text)" strokeLinecap="round" strokeLinejoin="round">
+        <path d={MARK.stroke} strokeWidth={small ? SMALL_MARK.strokeWidth : MARK.strokeWidth} />
+        {!small && <path d={MARK.travel} strokeWidth={MARK.travelWidth} strokeOpacity={MARK.travelOpacity} strokeDasharray={MARK.travelDash} />}
+      </g>
+      <circle cx={MARK.dot.cx} cy={MARK.dot.cy} r={small ? SMALL_MARK.dotR : MARK.dot.r} fill="var(--accent-text)" />
     </svg>
   );
 }

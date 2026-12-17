@@ -1,0 +1,2 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="InkPlot"><title>InkPlot</title><path d="M16 48C22 47 27.5 38 31 28C29.5 36 28 42 30.5 46.5C33 50.5 41.5 49 48 40.5" fill="none" stroke="#6f93f5" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M48 40.5L35.6 20.6" fill="none" stroke="#6f93f5" stroke-opacity="0.72" stroke-width="2.3" stroke-linecap="round" stroke-dasharray="0.01 4.6"/><circle cx="34.2" cy="18.2" r="3.2" fill="#6f93f5"/></svg>
