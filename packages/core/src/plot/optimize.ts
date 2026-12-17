@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { dist, type Vec2 } from '../geometry/index.js';
 import type { PlotPath } from './collect.js';
 

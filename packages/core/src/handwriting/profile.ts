@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { newId } from '../random.js';
 import { Checker } from '../validate.js';
 import { round3 } from '../geometry/index.js';

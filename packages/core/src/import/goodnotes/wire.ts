@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Schema-free protobuf wire decoding, Apple LZ4 ("bv41") framing and tpl images, as found in .goodnotes files. */
 
 export class GoodnotesFormatError extends Error {

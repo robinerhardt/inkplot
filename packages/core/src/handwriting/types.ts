@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Personal handwriting profile format — see docs/handwriting-format.md. */
 
 export const PROFILE_FORMAT = 'inkplot-profile';

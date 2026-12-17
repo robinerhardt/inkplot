@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Minimal dependency-free validation helpers. Validators throw ValidationError listing every problem found. */
 
 export class ValidationError extends Error {

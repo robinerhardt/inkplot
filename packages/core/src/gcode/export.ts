@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { inspectGcode } from './inspect.js';
 import type { PlotProgram } from '../plot/program.js';
 import { simulate } from '../plot/simulate.js';

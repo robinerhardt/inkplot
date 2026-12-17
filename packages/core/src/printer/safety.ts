@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { emptyBounds, extendBounds, type Bounds } from '../geometry/index.js';
 import { inspectGcode } from '../gcode/inspect.js';
 import type { PlotProgram } from '../plot/program.js';

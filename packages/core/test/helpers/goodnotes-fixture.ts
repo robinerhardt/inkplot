@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Builds synthetic .goodnotes archives that mirror the structure observed in real files
  * (see docs/goodnotes-format.md). Contains no user data — safe for the public repository.

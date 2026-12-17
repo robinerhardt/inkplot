@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { apply, compose, rotateDeg, scale, skewXDeg, translate, type Vec2 } from '../geometry/index.js';
 import { createRng, type Rng } from '../random.js';
 import type { VariationPreset } from '../document/types.js';

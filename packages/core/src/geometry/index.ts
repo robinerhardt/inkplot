@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Geometry primitives. All coordinates are millimetres unless stated otherwise. */
 
 export type Vec2 = readonly [number, number];

@@ -23,11 +23,21 @@ are written in a stack that would force a second runtime on us.
   main draws, PyMuPDF and scikit-image, either have JS equivalents we need anyway
   (pdf.js) or are AGPL (PyMuPDF). It would also double the container and the CI
   matrix. Python stays an option for later *optional* ML/vectorisation workers.
-- **License of InkPlot:** MIT (see [LICENSE](../LICENSE)). No code from
-  copyleft projects (AGPL VHS, AGPL handwriting-helper, GPL-2.0 Kurvengefahr,
-  GPL-3.0 goodparse) is copied. The Goodnotes decoder is an independent
-  implementation that was verified against the user's own sample. The MIT-licensed
-  `parser-for-goodnotes` wiki was used as format documentation and is credited.
+- **License of InkPlot:** GNU AGPL-3.0-only (see [LICENSE](../LICENSE) and
+  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). InkPlot is a network
+  application, so the AGPL keeps modified hosted versions open. All bundled
+  dependencies are permissive (MIT, ISC, BSD-3-Clause, BlueOak-1.0.0, Apache-2.0)
+  and therefore compatible. No code from the projects below has been copied so far;
+  the Goodnotes decoder is an independent implementation that was verified against
+  the user's own sample, and the MIT-licensed `parser-for-goodnotes` wiki was used as
+  format documentation and is credited.
+- **What the AGPL change allows and still forbids.** Code from AGPL-3.0 projects
+  (VHS, handwriting-helper) and GPL-3.0 projects (goodparse, via GPLv3 §13) *could*
+  now be reused with their notices kept, if a future need justifies it and the
+  provenance is recorded in THIRD_PARTY_NOTICES.md. Still incompatible: Kurvengefahr
+  (GPL-2.0-only, cannot be combined with any GPLv3-family license), and every project
+  or model without a license (slothitude/plotter, `sjvasquez/handwriting-synthesis`
+  weights), which stay all-rights-reserved.
 
 ## Projects investigated
 

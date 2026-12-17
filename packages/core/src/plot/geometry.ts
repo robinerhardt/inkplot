@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { apply, ellipsePoints, multiply, type Matrix, type Vec2 } from '../geometry/index.js';
 import { flattenArc, flattenPathData } from '../geometry/svgpath.js';
 import { transformMatrix } from '../document/factory.js';

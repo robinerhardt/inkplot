@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { newId } from '../random.js';
 import { Checker } from '../validate.js';
 import { PRINTER_FORMAT, PRINTER_VERSION, type CalibrationStepId, type PrinterProfile } from './types.js';

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { boundsOf, round3, type Vec2 } from '../../geometry/index.js';
 import { createLayer, identityTransform } from '../../document/factory.js';
 import type { InkObject, Page, Pen } from '../../document/types.js';

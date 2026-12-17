@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Unicode grapheme segmentation (keeps "ä" written as a + U+0308 together). */
 
 let segmenter: Intl.Segmenter | null = null;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { compose, rotateDeg, scale, translate, type Matrix } from '../geometry/index.js';
 import { newId } from '../random.js';
 import {

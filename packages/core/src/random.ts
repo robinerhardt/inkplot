@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /** Deterministic, seedable PRNG (sfc32) so generated handwriting is reproducible. */
 
 export interface Rng {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { hersheySans } from './data/hersheySans.js';
 import { hersheyScript } from './data/hersheyScript.js';
 import type { SingleLineFont } from './single-line.js';

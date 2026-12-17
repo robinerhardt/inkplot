@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { emptyBounds, extendBounds, isEmptyBounds, type Bounds } from '../geometry/index.js';
 
 export type GcodeFindingCode =

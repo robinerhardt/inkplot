@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { flattenCubic, flattenQuad, type Vec2 } from './index.js';
 
 /** Absolute, normalised path segments (only M, L, C, Q, A, Z). */

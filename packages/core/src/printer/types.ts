@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export const PRINTER_FORMAT = 'inkplot-printer';
 export const PRINTER_VERSION = 1;
 

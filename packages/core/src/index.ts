@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export * from './geometry/index.js';
 export * from './geometry/svgpath.js';
 export * from './random.js';

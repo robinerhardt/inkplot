@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { unzipSync } from 'fflate';
 import { flattenQuad, type Vec2 } from '../../geometry/index.js';
 import {

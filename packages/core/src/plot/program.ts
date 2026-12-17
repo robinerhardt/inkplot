@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Vec2 } from '../geometry/index.js';
 import type { Pen } from '../document/types.js';
 import type { PrinterProfile } from '../printer/types.js';

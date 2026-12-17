@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Small, safe XML parser for SVG import. It never fetches anything, never executes anything,
  * expands only the five predefined entities and numeric character references, and rejects DTD
