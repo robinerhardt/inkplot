@@ -141,6 +141,8 @@ a { color: var(--accent); }
   border-radius: var(--radius-sm); border: 1px solid var(--border-strong); background: var(--bg-elev); cursor: pointer;
   white-space: nowrap; font-weight: 500; transition: background 0.12s, border-color 0.12s;
 }
+/* Links that look like buttons (navigation, downloads). */
+a.btn { color: var(--text); text-decoration: none; }
 .btn:hover:not(:disabled) { background: var(--bg-hover); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn:focus-visible, .icon-btn:focus-visible, .nav-item:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: var(--focus); }
@@ -176,7 +178,10 @@ textarea.input { height: auto; padding: 8px 9px; resize: vertical; line-height: 
 .num-field:focus-within { box-shadow: var(--focus); border-color: var(--accent); }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
 .check input { width: 16px; height: 16px; accent-color: var(--accent); }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+/* Two columns of cards or panels; one column on narrow screens (phones). */
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+@media (max-width: 700px) { .cols2 { grid-template-columns: minmax(0, 1fr); } }
 .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; }
 .seg button { border: 0; background: var(--bg-elev); padding: 4px 10px; cursor: pointer; font-size: 13px; }

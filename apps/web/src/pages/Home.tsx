@@ -231,7 +231,7 @@ export function HomePage() {
           </section>
         )}
 
-        <div className="grid2" style={{ gap: 18, alignItems: 'start' }}>
+        <div className="cols2">
           <section className="card" aria-labelledby="prof-h">
             <div className="card-header">
               <h2 id="prof-h">{t('home.profiles')}</h2>
