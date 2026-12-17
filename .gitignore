@@ -39,3 +39,4 @@ fixtures-private/
 # personal documents (test fixtures are generated synthetically)
 *.pdf
 !packages/core/test/fixtures/**/*.pdf
+apps/server/data/

@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { strToU8, unzipSync, zipSync } from 'fflate';
+import type { FastifyInstance } from 'fastify';
+import { createDocument, createProfile, sidewinderX1Template } from '@inkplot/core';
+import { buildApp } from '../src/app.js';
+
+let dir: string;
+let app: FastifyInstance;
+
+beforeEach(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'inkplot-test-'));
+  app = await buildApp({ dataDir: dir });
+});
+afterEach(async () => {
+  await app.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe('storage API', () => {
+  it('reports health with security headers', async () => {
+    const r = await app.inject('/api/health');
+    expect(r.json()).toMatchObject({ ok: true, license: 'AGPL-3.0-only' });
+    expect(r.json().sourceUrl).toMatch(/^https:\/\//);
+    expect(r.headers['x-content-type-options']).toBe('nosniff');
+    expect(r.headers['content-security-policy']).toMatch(/default-src 'self'/);
+  });
+
+  it('creates, lists, reads and soft-deletes documents', async () => {
+    const doc = createDocument('Brief');
+    expect((await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc })).statusCode).toBe(200);
+    const list = (await app.inject('/api/documents')).json();
+    expect(list).toEqual([expect.objectContaining({ id: doc.id, name: 'Brief', pageCount: 1 })]);
+    expect((await app.inject(`/api/documents/${doc.id}`)).json()).toEqual(doc);
+    expect((await app.inject({ method: 'DELETE', url: `/api/documents/${doc.id}` })).statusCode).toBe(200);
+    expect((await app.inject(`/api/documents/${doc.id}`)).statusCode).toBe(404);
+    expect(fs.readdirSync(path.join(dir, '.trash', 'documents'))).toHaveLength(1);
+  });
+
+  it('validates bodies and ids', async () => {
+    const doc = createDocument();
+    const bad = await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: { ...doc, pages: [] } });
+    expect(bad.statusCode).toBe(422);
+    expect(bad.json().issues[0]).toMatch(/at least one page/);
+    const mismatch = await app.inject({ method: 'PUT', url: '/api/documents/other_id', payload: doc });
+    expect(mismatch.statusCode).toBe(400);
+    const traversal = await app.inject({ method: 'GET', url: '/api/documents/..%2F..%2Fetc%2Fpasswd' });
+    expect(traversal.statusCode).toBe(400);
+    const malformed = await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, headers: { 'content-type': 'application/json' }, payload: '{nope' });
+    expect(malformed.statusCode).toBe(400);
+  });
+
+  it('stores profiles and printers', async () => {
+    const p = createProfile('Robin', { confirmed: true });
+    expect((await app.inject({ method: 'PUT', url: `/api/profiles/${p.id}`, payload: p })).statusCode).toBe(200);
+    expect((await app.inject('/api/profiles')).json()[0].styles[0].sampleCount).toBe(0);
+    const pr = sidewinderX1Template();
+    expect((await app.inject({ method: 'PUT', url: `/api/printers/${pr.id}`, payload: pr })).statusCode).toBe(200);
+    expect((await app.inject('/api/printers')).json()[0]).toMatchObject({ firmware: 'marlin' });
+  });
+
+  it('persists settings', async () => {
+    expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null });
+    await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
+    expect((await app.inject('/api/settings')).json().language).toBe('de');
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'neon' } })).statusCode).toBe(422);
+  });
+});
+
+describe('backup and restore', () => {
+  it('round-trips all data through a zip', async () => {
+    const doc = createDocument('Backup me');
+    await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc });
+    const backup = await app.inject('/api/backup');
+    expect(backup.headers['content-type']).toBe('application/zip');
+    const entries = unzipSync(new Uint8Array(backup.rawPayload));
+    expect(Object.keys(entries)).toContain(`documents/${doc.id}.json`);
+    await app.inject({ method: 'DELETE', url: `/api/documents/${doc.id}` });
+    const r = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: backup.rawPayload });
+    expect(r.json()).toMatchObject({ ok: true, restored: 1 });
+    expect((await app.inject(`/api/documents/${doc.id}`)).json().name).toBe('Backup me');
+  });
+
+  it('rejects invalid backups without writing anything', async () => {
+    const good = createDocument('ok');
+    const zip = zipSync({
+      'inkplot-backup.json': strToU8('{}'),
+      [`documents/${good.id}.json`]: strToU8(JSON.stringify(good)),
+      'documents/evil.json': strToU8(JSON.stringify({ ...createDocument(), id: 'evil', pages: [] })),
+    });
+    const r = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from(zip) });
+    expect(r.statusCode).toBe(422);
+    expect((await app.inject('/api/documents')).json()).toEqual([]);
+    const notZip = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from('hello') });
+    expect(notZip.statusCode).toBe(400);
+    const traversal = zipSync({ 'inkplot-backup.json': strToU8('{}'), '../../outside.json': strToU8('{}') });
+    const t = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from(traversal) });
+    expect(t.json().skipped).toEqual(['../../outside.json']);
+    expect(fs.existsSync(path.join(dir, '..', '..', 'outside.json'))).toBe(false);
+  });
+});

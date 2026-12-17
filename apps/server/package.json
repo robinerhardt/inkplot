@@ -1,0 +1,22 @@
+{
+  "name": "@inkplot/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch --conditions=source src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
+  },
+  "dependencies": {
+    "@fastify/static": "11.0.0",
+    "fastify": "5.12.10",
+    "fflate": "0.8.4",
+    "@inkplot/core": "0.1.0"
+  }
+}
