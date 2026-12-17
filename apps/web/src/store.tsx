@@ -10,6 +10,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'editor'; id?: string }
   | { name: 'handwriting'; id?: string }
+  | { name: 'letter'; id?: string }
   | { name: 'plot'; id?: string }
   | { name: 'printers'; id?: string }
   | { name: 'settings' };
@@ -20,6 +21,7 @@ export function parseHash(hash: string): Route {
   switch (head) {
     case 'editor':
     case 'handwriting':
+    case 'letter':
     case 'plot':
     case 'printers':
       return id ? { name: head, id } : { name: head };

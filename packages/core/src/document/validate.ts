@@ -103,11 +103,18 @@ export function validateDocument(data: unknown): InkDocument {
         c.str(`${path}.text`, o.text, 200_000);
         c.num(`${path}.xHeight`, o.xHeight, 0.1, 500);
         c.num(`${path}.width`, o.width, 0, 1e5);
-        c.oneOf(`${path}.align`, o.align, ['left', 'center', 'right'] as const);
+        c.oneOf(`${path}.align`, o.align, ['left', 'center', 'right', 'justify'] as const);
         c.num(`${path}.lineHeight`, o.lineHeight, 0.3, 10);
         if (o.writingMode !== undefined) c.oneOf(`${path}.writingMode`, o.writingMode, ['horizontal', 'vertical'] as const);
         if (o.height !== undefined) c.num(`${path}.height`, o.height, 0, 1e5);
         if (o.ruby !== undefined) c.bool(`${path}.ruby`, o.ruby);
+        if (o.paragraphSpacing !== undefined) c.num(`${path}.paragraphSpacing`, o.paragraphSpacing, 0, 10);
+        if (o.indent !== undefined) c.num(`${path}.indent`, o.indent, 0, 1000);
+        if (o.continued !== undefined) c.bool(`${path}.continued`, o.continued);
+        if (o.ruling !== undefined && c.obj(`${path}.ruling`, o.ruling)) {
+          c.num(`${path}.ruling.pitch`, o.ruling.pitch, 1, 200);
+          if (o.ruling.cell !== undefined) c.num(`${path}.ruling.cell`, o.ruling.cell, 1, 200);
+        }
         if (c.obj(`${path}.font`, o.font)) {
           const f = o.font;
           if (f.kind === 'single-line') c.str(`${path}.font.fontId`, f.fontId, 64);
@@ -154,6 +161,46 @@ export function validateDocument(data: unknown): InkDocument {
         for (const axis of ['x', 'y'] as const)
           if (c.arr(`${path}.guides.${axis}`, p.guides[axis], 200)) p.guides[axis].forEach((g, k) => c.num(`${path}.guides.${axis}[${k}]`, g, -MAX_PAGE_MM, MAX_PAGE_MM * 2));
       }
+      if (p.marks !== undefined && c.arr(`${path}.marks`, p.marks, 500))
+        p.marks.forEach((m, k) => {
+          const mp = `${path}.marks[${k}]`;
+          if (!c.obj(mp, m)) return;
+          const coord = (key: string, v: unknown) => c.num(`${mp}.${key}`, v, -MAX_PAGE_MM, MAX_PAGE_MM * 2);
+          const size = (key: string, v: unknown) => c.num(`${mp}.${key}`, v, 0, MAX_PAGE_MM * 2);
+          switch (m.kind) {
+            case 'box':
+              coord('x', m.x);
+              coord('y', m.y);
+              size('width', m.width);
+              size('height', m.height);
+              break;
+            case 'line':
+              coord('x1', m.x1);
+              coord('y1', m.y1);
+              coord('x2', m.x2);
+              coord('y2', m.y2);
+              break;
+            case 'rules':
+              coord('x', m.x);
+              coord('y', m.y);
+              size('width', m.width);
+              size('height', m.height);
+              c.num(`${mp}.pitch`, m.pitch, 1, 200);
+              if (m.vertical !== undefined) c.bool(`${mp}.vertical`, m.vertical);
+              break;
+            case 'cells':
+              coord('x', m.x);
+              coord('y', m.y);
+              c.int(`${mp}.cols`, m.cols, 1, 200);
+              c.int(`${mp}.rows`, m.rows, 1, 200);
+              c.num(`${mp}.cell`, m.cell, 1, 200);
+              c.num(`${mp}.gap`, m.gap, 0, 200);
+              if (m.vertical !== undefined) c.bool(`${mp}.vertical`, m.vertical);
+              break;
+            default:
+              c.fail(`${mp}.kind`, 'expected box, line, rules or cells');
+          }
+        });
       if (c.arr(`${path}.layers`, p.layers, 256)) {
         if (p.layers.length === 0) c.fail(`${path}.layers`, 'at least one layer is required');
         p.layers.forEach((l, j) => {
@@ -168,6 +215,34 @@ export function validateDocument(data: unknown): InkDocument {
         });
       }
     });
+  }
+  if (d.letter !== undefined && c.obj('$.letter', d.letter)) {
+    const l = d.letter;
+    c.str('$.letter.template', l.template, 64);
+    if (c.obj('$.letter.fields', l.fields))
+      for (const [key, value] of Object.entries(l.fields)) {
+        c.oneOf(`$.letter.fields.${key}`, key, ['body', 'recipient', 'name', 'sender', 'date', 'greeting'] as const);
+        c.str(`$.letter.fields.${key}`, value, 200_000);
+      }
+    if (c.obj('$.letter.font', l.font)) {
+      if (l.font.kind === 'single-line') c.str('$.letter.font.fontId', l.font.fontId, 64);
+      else if (l.font.kind === 'handwriting') {
+        c.id('$.letter.font.profileId', l.font.profileId);
+        c.id('$.letter.font.styleId', l.font.styleId);
+      } else c.fail('$.letter.font.kind', 'expected single-line or handwriting');
+    }
+    c.num('$.letter.xHeight', l.xHeight, 0.1, 500);
+    c.num('$.letter.lineHeight', l.lineHeight, 0.3, 10);
+    c.num('$.letter.paragraphSpacing', l.paragraphSpacing, 0, 10);
+    c.num('$.letter.indent', l.indent, 0, 1000);
+    c.oneOf('$.letter.align', l.align, ['left', 'center', 'right', 'justify'] as const);
+    if (c.obj('$.letter.variation', l.variation)) {
+      c.oneOf('$.letter.variation.preset', l.variation.preset, ['exact', 'consistent', 'neat', 'natural', 'casual', 'varied'] as const);
+      c.num('$.letter.variation.intensity', l.variation.intensity, 0, 2);
+      c.num('$.letter.variation.seed', l.variation.seed, 0, 2 ** 32);
+      if (l.variation.connect !== undefined) c.bool('$.letter.variation.connect', l.variation.connect);
+    }
+    if (l.followRuling !== undefined) c.bool('$.letter.followRuling', l.followRuling);
   }
   c.throwIfAny();
   return data as InkDocument;

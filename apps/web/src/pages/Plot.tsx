@@ -433,7 +433,7 @@ function Simulator({ sim, page, showTravel, pens }: { sim: Simulation | null; pa
           max={total || 1}
           step={Math.max(total / 2000, 0.01)}
           value={shown}
-          aria-label="Timeline"
+          aria-label={t('plot.timeline')}
           onChange={(e) => {
             setPlaying(false);
             setTime(Number(e.currentTarget.value));

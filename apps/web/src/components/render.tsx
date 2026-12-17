@@ -6,6 +6,7 @@ import {
   emptyBounds,
   isEmptyBounds,
   localGeometry,
+  markPathData,
   matrixScale,
   multiply,
   transformMatrix,
@@ -172,9 +173,11 @@ export function PageBackdrop({ page, showMargins = true, showGrid = false, gridS
     for (let x = gridSize; x < w; x += gridSize) grid.push(`M${x} 0V${h}`);
     for (let y = gridSize; y < h; y += gridSize) grid.push(`M0 ${y}H${w}`);
   }
+  const marks = page.marks?.length ? page.marks.map(markPathData).join('') : '';
   return (
     <g pointerEvents="none">
       <rect width={w} height={h} fill="var(--paper)" />
+      {marks && <path d={marks} stroke="#d98f8f" strokeWidth={0.25} fill="none" opacity={0.85} data-guides="template" />}
       {lines.length > 0 && <path d={lines.join('')} stroke="#9fc3e8" strokeWidth={0.2} fill="none" opacity={0.7} />}
       {dots.length > 0 && <path d={dots.map(([x, y]) => `M${x} ${y}h0.01`).join('')} stroke="#7d8da1" strokeWidth={0.5} strokeLinecap="round" />}
       {grid.length > 0 && <path d={grid.join('')} stroke="#c2cad6" strokeWidth={0.12} fill="none" />}

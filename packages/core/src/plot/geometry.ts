@@ -5,7 +5,7 @@ import { transformMatrix } from '../document/factory.js';
 import type { DocObject, FillStyle, TextObject } from '../document/types.js';
 import { BUILTIN_FONTS, DEFAULT_FONT_ID, FALLBACK_FONT_IDS } from '../fonts/index.js';
 import type { HandwritingStyle } from '../handwriting/types.js';
-import { handwritingProvider, layoutText, singleLineProvider, type GlyphProvider, type TextLayout } from '../text/layout.js';
+import { handwritingProvider, layoutText, singleLineProvider, type GlyphProvider, type LayoutOptions, type TextLayout } from '../text/layout.js';
 import { hatchPolygons } from './hatch.js';
 
 export interface ResourceResolver {
@@ -26,7 +26,7 @@ export interface GeometryPath {
 
 export interface GeometryWarning {
   objectId: string;
-  code: 'image-not-plotted' | 'missing-glyphs' | 'missing-style' | 'text-overflow' | 'fallback-font' | 'composed-glyphs' | 'invalid-path';
+  code: 'image-not-plotted' | 'missing-glyphs' | 'missing-style' | 'text-overflow' | 'text-beyond-box' | 'fallback-font' | 'composed-glyphs' | 'invalid-path';
   /** For the glyph codes: the characters concerned, separated by spaces. */
   detail?: string;
 }
@@ -56,27 +56,58 @@ export function fallbacksFor(fontId: string | null): GlyphProvider[] {
   return FALLBACK_FONT_IDS.filter((id) => id !== fontId).map((id) => fallbackProviders.get(id)!);
 }
 
-export function textLayoutFor(obj: TextObject, resources: ResourceResolver): TextLayout | null {
-  const p = providerFor(obj, resources);
-  if (!p) return null;
-  const styleKey = p.style ? `${p.style.id}:${p.style.samples.length}:${p.style.samples.at(-1)?.id ?? ''}:${JSON.stringify(p.style.metrics)}` : p.provider.id;
-  const key = JSON.stringify([obj.text, styleKey, obj.xHeight, obj.width, obj.align, obj.lineHeight, obj.variation, obj.writingMode ?? 'horizontal', obj.height ?? 0, obj.ruby ?? true]);
-  const hit = layoutCache.get(key);
-  if (hit) return hit;
-  const layout = layoutText(obj.text, p.provider, {
+/** Layout options of a text object: the one mapping the editor, the letter studio and plotting share. */
+export function layoutOptionsFor(obj: TextObject, provider: GlyphProvider): LayoutOptions {
+  const vertical = obj.writingMode === 'vertical';
+  return {
     xHeight: obj.xHeight,
     width: obj.width,
     align: obj.align,
     lineHeight: obj.lineHeight,
+    paragraphSpacing: obj.paragraphSpacing ?? 0,
+    indent: obj.indent ?? 0,
+    continued: obj.continued ?? false,
+    ruling: obj.ruling,
     preset: obj.variation.preset,
     intensity: obj.variation.intensity,
     seed: obj.variation.seed,
-    fallback: fallbacksFor(p.provider.kind === 'handwriting' ? null : p.provider.id),
+    fallback: fallbacksFor(provider.kind === 'handwriting' ? null : provider.id),
     connect: obj.variation.connect ?? false,
-    vertical: obj.writingMode === 'vertical',
-    height: obj.height ?? 0,
+    vertical,
+    height: vertical ? (obj.height ?? 0) : 0,
+    boxHeight: vertical ? 0 : (obj.height ?? 0),
     ruby: obj.ruby ?? true,
-  });
+  };
+}
+
+/** The glyph provider of a text object's font, or null if the font is not available. */
+export function textProviderFor(obj: TextObject, resources: ResourceResolver): GlyphProvider | null {
+  return providerFor(obj, resources)?.provider ?? null;
+}
+
+export function textLayoutFor(obj: TextObject, resources: ResourceResolver): TextLayout | null {
+  const p = providerFor(obj, resources);
+  if (!p) return null;
+  const styleKey = p.style ? `${p.style.id}:${p.style.samples.length}:${p.style.samples.at(-1)?.id ?? ''}:${JSON.stringify(p.style.metrics)}` : p.provider.id;
+  const key = JSON.stringify([
+    obj.text,
+    styleKey,
+    obj.xHeight,
+    obj.width,
+    obj.align,
+    obj.lineHeight,
+    obj.variation,
+    obj.writingMode ?? 'horizontal',
+    obj.height ?? 0,
+    obj.ruby ?? true,
+    obj.paragraphSpacing ?? 0,
+    obj.indent ?? 0,
+    obj.continued ?? false,
+    obj.ruling ?? null,
+  ]);
+  const hit = layoutCache.get(key);
+  if (hit) return hit;
+  const layout = layoutText(obj.text, p.provider, layoutOptionsFor(obj, p.provider));
   if (layoutCache.size >= LAYOUT_CACHE_MAX) layoutCache.delete(layoutCache.keys().next().value!);
   layoutCache.set(key, layout);
   return layout;
@@ -155,6 +186,7 @@ export function localGeometry(obj: DocObject, resources: ResourceResolver, toler
       if (layout.fallbackUsed.length) warnings.push({ objectId: id, code: 'fallback-font', detail: layout.fallbackUsed.join(' ') });
       if (layout.composed.length) warnings.push({ objectId: id, code: 'composed-glyphs', detail: layout.composed.join(' ') });
       if (layout.overflow) warnings.push({ objectId: id, code: 'text-overflow' });
+      if (layout.rest !== undefined) warnings.push({ objectId: id, code: 'text-beyond-box', detail: String(layout.rest) });
       break;
     }
     case 'image':

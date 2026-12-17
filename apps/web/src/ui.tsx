@@ -15,6 +15,7 @@ const ToastContext = createContext<(text: string, kind?: Toast['kind']) => void>
 export const useToast = () => useContext(ToastContext);
 
 export function ToastProvider({ children }: { children: ReactNode }) {
+  const tr = useT();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const next = useRef(1);
   const push = useCallback((text: string, kind: Toast['kind'] = 'info') => {
@@ -30,7 +31,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div key={t.id} className={`toast ${t.kind === 'err' ? 'err' : ''}`}>
             {t.kind === 'err' ? <XCircle size={16} /> : <CheckCircle2 size={16} />}
             <span style={{ flex: 1 }}>{t.text}</span>
-            <button className="icon-btn small" style={{ color: 'inherit' }} aria-label="Dismiss" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>
+            <button className="icon-btn small" style={{ color: 'inherit' }} aria-label={tr('common.close')} onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}>
               <X size={14} />
             </button>
           </div>
@@ -129,7 +130,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {state && (
         <Dialog
-          title={state.danger ? t('common.delete') : t('common.yes')}
+          title={state.danger ? t('common.delete') : t('common.confirmTitle')}
           onClose={() => close(false)}
           footer={
             <>

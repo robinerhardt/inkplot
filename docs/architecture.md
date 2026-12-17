@@ -40,6 +40,8 @@ a future CLI. All business logic lives there and is unit-tested with Vitest.
                                                      │
  text + profile ──► core/handwriting (layout, variants, seed) ──► strokes (mm)
                                                      │
+ letter + stationery ──► core/document/letter (flowText across pages) ──► Document
+                                                     │
  Document ──► core/plot/collect ──► PlotPath[]  (page mm, pen, order constraints)
                                      │
                      ┌───────────────┼───────────────┐

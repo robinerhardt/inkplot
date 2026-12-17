@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Download, FilePen, FileUp, MoreHorizontal, Plus, Printer, Signature, Trash2 } from 'lucide-react';
+import { Copy, Download, FilePen, FileUp, Mail, MoreHorizontal, Plus, Printer, Signature, Trash2 } from 'lucide-react';
 import { calibrationStatus, newId, type DocumentSummary, type InkDocument } from '@inkplot/core';
 import { api, downloadBlob, safeFilename } from '../api';
 import { formatDate, useLang, useT } from '../i18n';
@@ -71,6 +71,9 @@ export function HomePage() {
               }}
             >
               <FileUp size={16} /> {t('home.import')}
+            </button>
+            <button className="btn" onClick={() => navigate({ name: 'letter' })} data-testid="write-letter">
+              <Mail size={16} /> {t('letter.write')}
             </button>
             <button className="btn primary" onClick={() => setNewOpen(true)} data-testid="new-document">
               <Plus size={16} /> {t('home.newDocument')}

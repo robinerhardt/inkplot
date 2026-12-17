@@ -47,6 +47,15 @@ export class Checker {
     return true;
   }
 
+  int(path: string, v: unknown, min = -1e9, max = 1e9): v is number {
+    if (!this.num(path, v, min, max)) return false;
+    if (!Number.isInteger(v)) {
+      this.fail(path, 'expected whole number');
+      return false;
+    }
+    return true;
+  }
+
   str(path: string, v: unknown, maxLen = 10_000): v is string {
     if (typeof v !== 'string') {
       this.fail(path, 'expected string');

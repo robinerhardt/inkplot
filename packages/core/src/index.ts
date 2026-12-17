@@ -7,10 +7,13 @@ export * from './validate.js';
 export * from './document/types.js';
 export * from './document/factory.js';
 export * from './document/validate.js';
+export * from './document/templates.js';
+export * from './document/letter.js';
 
 export * from './fonts/index.js';
 export * from './text/graphemes.js';
 export * from './text/layout.js';
+export * from './text/flow.js';
 export * from './text/script.js';
 export * from './text/compose.js';
 export * from './text/variation.js';

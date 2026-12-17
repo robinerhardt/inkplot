@@ -306,7 +306,7 @@ function SamplesView({ style, onSave }: { style: HandwritingStyle; onSave: (s: H
   return (
     <div className="card section">
       <div className="btn-row">
-        <select className="input small" style={{ width: 160 }} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} aria-label="Filter">
+        <select className="input small" style={{ width: 160 }} value={filter} onChange={(e) => setFilter(e.currentTarget.value)} aria-label={t('hw.filter')}>
           <option value="">{t('hw.all', { n: style.samples.length })}</option>
           {graphemes.map((g) => (
             <option key={g} value={g}>

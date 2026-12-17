@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo } from 'react';
-import { FilePen, Home as HomeIcon, Printer, Settings as SettingsIcon, Signature, Waypoints } from 'lucide-react';
+import { FilePen, Home as HomeIcon, Mail, Printer, Settings as SettingsIcon, Signature, Waypoints } from 'lucide-react';
 import { I18nContext, makeT, useT } from './i18n';
 import { AppProvider, routeHref, useApp, useApplyTheme, useRoute, type Route } from './store';
 import { ConfirmProvider, ToastProvider } from './ui';
@@ -9,6 +9,7 @@ import { SettingsPage } from './pages/Settings';
 import { PrintersPage } from './pages/Printers';
 import { PlotPage } from './pages/Plot';
 import { HandwritingPage } from './pages/Handwriting';
+import { LetterPage } from './pages/Letter';
 import { EditorPage } from './editor/Editor';
 import { Logo, Wordmark } from './components/Brand';
 
@@ -24,6 +25,7 @@ function Shell() {
     const section: Partial<Record<Route['name'], string>> = {
       editor: t('nav.editor'),
       handwriting: t('nav.handwriting'),
+      letter: t('nav.letter'),
       plot: t('nav.plot'),
       printers: t('nav.printers'),
       settings: t('nav.settings'),
@@ -37,6 +39,7 @@ function Shell() {
     { route: { name: 'home' }, label: t('nav.home'), icon: <HomeIcon size={18} />, match: 'home' },
     { route: editorId ? { name: 'editor', id: editorId } : { name: 'editor' }, label: t('nav.editor'), icon: <FilePen size={18} />, match: 'editor' },
     { route: { name: 'handwriting' }, label: t('nav.handwriting'), icon: <Signature size={18} />, match: 'handwriting' },
+    { route: { name: 'letter' }, label: t('nav.letter'), icon: <Mail size={18} />, match: 'letter' },
     { route: editorId ? { name: 'plot', id: editorId } : { name: 'plot' }, label: t('nav.plot'), icon: <Waypoints size={18} />, match: 'plot' },
     { route: { name: 'printers' }, label: t('nav.printers'), icon: <Printer size={18} />, match: 'printers' },
   ];
@@ -52,6 +55,9 @@ function Shell() {
     case 'handwriting':
       page = <HandwritingPage id={route.id} />;
       break;
+    case 'letter':
+      page = <LetterPage key={route.id ?? 'new'} id={route.id} />;
+      break;
     case 'plot':
       page = <PlotPage id={route.id} />;
       break;
@@ -65,7 +71,7 @@ function Shell() {
 
   return (
     <div className="app">
-      <nav className="sidebar" aria-label="Main">
+      <nav className="sidebar" aria-label={t('nav.main')}>
         <div className="brand">
           <Logo />
           <Wordmark className="label" height={15} />

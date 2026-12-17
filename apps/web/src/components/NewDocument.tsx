@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useState } from 'react';
-import { createDocument, PAPER_SIZES } from '@inkplot/core';
+import { createDocument, findTemplate, PAGE_TEMPLATES, PAPER_SIZES, pageFromTemplate } from '@inkplot/core';
 import { api } from '../api';
-import { useT } from '../i18n';
+import { useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
 import { Dialog, errorMessage, NumField, Notice, Seg } from '../ui';
 
@@ -15,15 +15,17 @@ export function NewDocumentDialog({ onClose }: { onClose: () => void }) {
   const [custom, setCustom] = useState({ w: 210, h: 297 });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const paper = PAPER_SIZES.find((p) => p.id === size);
+  const template = size.startsWith('tpl:') ? findTemplate(size.slice(4)) : undefined;
+  const paper = template ? { width: template.width, height: template.height } : PAPER_SIZES.find((p) => p.id === size);
   const w0 = paper ? paper.width : custom.w;
   const h0 = paper ? paper.height : custom.h;
-  const [w, h] = landscape ? [h0, w0] : [w0, h0];
+  const [w, h] = landscape && !template ? [h0, w0] : [w0, h0];
 
   const create = async () => {
     setBusy(true);
     try {
       const doc = createDocument(name.trim() || t('common.untitled'), w, h);
+      if (template) doc.pages = [pageFromTemplate(template)];
       await api.documents.put(doc.id, doc);
       await app.refreshDocuments();
       onClose();
@@ -64,11 +66,19 @@ export function NewDocumentDialog({ onClose }: { onClose: () => void }) {
               </option>
             ))}
             <option value="custom">{t('home.custom')}</option>
+            <optgroup label={t('home.stationery')}>
+              {PAGE_TEMPLATES.map((x) => (
+                <option key={x.id} value={`tpl:${x.id}`}>
+                  {t(`tpl.${x.id}` as MessageKey)}
+                </option>
+              ))}
+            </optgroup>
           </select>
         </label>
         <div className="field">
           <span>{t('home.orientation')}</span>
           <Seg
+            disabled={!!template}
             value={landscape ? 'l' : 'p'}
             onChange={(v) => setLandscape(v === 'l')}
             options={[

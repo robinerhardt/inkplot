@@ -463,7 +463,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
         }
       }}
     >
-      <div className="editor-top" role="toolbar" aria-label="Editor">
+      <div className="editor-top" role="toolbar" aria-label={t('nav.editor')}>
         <input
           className="title-input"
           value={doc.name}
@@ -483,7 +483,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
             <Redo2 size={17} />
           </button>
         </div>
-        <div className="toolbar-group" role="radiogroup" aria-label="Tools">
+        <div className="toolbar-group" role="radiogroup" aria-label={t('editor.tools')}>
           {toolButtons.map((b) => (
             <button
               key={b.tool}
@@ -565,7 +565,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
         handleRef={canvasRef}
       />
 
-      <aside className="panel right" aria-label="Inspector">
+      <aside className="panel right" aria-label={t('editor.inspector')}>
         <Inspector ed={ed} resolver={app.resolver} profiles={app.profiles} textFocus={textFocus} />
       </aside>
 

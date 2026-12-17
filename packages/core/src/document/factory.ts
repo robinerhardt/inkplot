@@ -27,6 +27,16 @@ export const PAPER_SIZES: readonly PaperSize[] = [
   { id: 'A6', label: 'A6', width: 105, height: 148 },
   { id: 'Letter', label: 'US Letter', width: 215.9, height: 279.4 },
   { id: 'Legal', label: 'US Legal', width: 215.9, height: 355.6 },
+  { id: 'B4', label: 'B4 (JIS)', width: 257, height: 364 },
+  { id: 'B5', label: 'B5 (JIS)', width: 182, height: 257 },
+  { id: 'B6', label: 'B6 (JIS)', width: 128, height: 182 },
+  { id: 'Hagaki', label: 'はがき (Hagaki)', width: 100, height: 148 },
+  { id: 'DL', label: 'DL', width: 110, height: 220 },
+  { id: 'C5', label: 'C5', width: 162, height: 229 },
+  { id: 'C6', label: 'C6', width: 114, height: 162 },
+  { id: 'US10', label: 'US #10', width: 104.8, height: 241.3 },
+  { id: 'Naga3', label: '長形3号 (Naga 3)', width: 120, height: 235 },
+  { id: 'Naga4', label: '長形4号 (Naga 4)', width: 90, height: 205 },
 ];
 
 export function findPaperSize(width: number, height: number): { size: PaperSize; landscape: boolean } | null {

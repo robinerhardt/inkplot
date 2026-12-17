@@ -15,7 +15,9 @@ import {
 } from 'lucide-react';
 import {
   BUILTIN_FONTS,
+  createLayer,
   isEmptyBounds,
+  marksToPaths,
   newId,
   PAPER_SIZES,
   findPaperSize,
@@ -31,7 +33,8 @@ import {
   type VariationPreset,
 } from '@inkplot/core';
 import { useT, type MessageKey } from '../i18n';
-import { NumField, Notice, Seg } from '../ui';
+import { NumField, Notice, Seg, useToast } from '../ui';
+import { navigate } from '../store';
 import { objectGeometry, selectionBounds } from '../components/render';
 import type { EditorApi } from './history';
 import { alignObjects, distributeObjects, editableIds, mapObjects, moveObject, rotateObject, scaleObject, selectedObjects, updatePage, type AlignMode } from './model';
@@ -305,7 +308,7 @@ export function FontSelect({ value, onChange, profiles, disabled }: { value: Fon
           )}
         </optgroup>
       )}
-      <optgroup label="Single-line fonts">
+      <optgroup label={t('editor.singleLineFonts')}>
         {Object.values(BUILTIN_FONTS).map((f) => (
           <option key={f.id} value={`sl:${f.id}`}>
             {f.name}
@@ -381,31 +384,49 @@ function TextSection({
       {chars('fallback-font') && <Notice kind="warn">{t('editor.missingGlyphs', { chars: chars('fallback-font') })}</Notice>}
       {chars('composed-glyphs') && <Notice kind="info">{t('editor.composedGlyphs', { chars: chars('composed-glyphs') })}</Notice>}
       {warnings.some((w) => w.code === 'text-overflow') && <Notice kind="warn">{t('editor.overflow')}</Notice>}
+      {warnings.some((w) => w.code === 'text-beyond-box') && <Notice kind="warn">{t('editor.beyondBox')}</Notice>}
+      {obj.ruling && (
+        <Notice kind="info">
+          {obj.ruling.cell ? t('editor.squares', { cell: obj.ruling.cell }) : t('editor.ruled', { pitch: obj.ruling.pitch })}{' '}
+          <button className="btn small" disabled={locked} onClick={() => upd({ ruling: undefined })}>
+            {t('editor.writeFreely')}
+          </button>
+        </Notice>
+      )}
       <div className="grid2">
         <label className="field">
           <span>{t('editor.xHeight')}</span>
-          <NumField value={obj.xHeight} min={0.5} max={100} step={0.1} suffix="mm" disabled={locked} onChange={(v) => v !== null && upd({ xHeight: v })} />
+          <NumField value={obj.xHeight} min={0.5} max={100} step={0.1} suffix="mm" disabled={locked || !!obj.ruling?.cell} onChange={(v) => v !== null && upd({ xHeight: v })} />
         </label>
         <label className="field">
           <span>{t('editor.boxWidth')}</span>
           <NumField value={obj.width} min={0} max={2000} step={1} suffix="mm" disabled={locked} onChange={(v) => v !== null && upd({ width: v })} />
         </label>
-        {vertical && (
+        <label className="field">
+          <span>{vertical ? t('editor.columnLength') : t('editor.boxHeight')}</span>
+          <NumField value={obj.height ?? 0} min={0} max={2000} step={1} suffix="mm" disabled={locked} onChange={(v) => v !== null && upd({ height: v })} />
+        </label>
+        {!obj.ruling && (
           <label className="field">
-            <span>{t('editor.columnLength')}</span>
-            <NumField value={obj.height ?? 0} min={0} max={2000} step={1} suffix="mm" disabled={locked} onChange={(v) => v !== null && upd({ height: v })} />
+            <span>{t('editor.lineHeight')}</span>
+            <NumField value={obj.lineHeight} min={0.5} max={5} step={0.05} digits={2} suffix="×" disabled={locked} onChange={(v) => v !== null && upd({ lineHeight: v })} />
           </label>
         )}
         <label className="field">
-          <span>{t('editor.lineHeight')}</span>
-          <NumField value={obj.lineHeight} min={0.5} max={5} step={0.05} digits={2} suffix="×" disabled={locked} onChange={(v) => v !== null && upd({ lineHeight: v })} />
+          <span>{t('editor.paragraphSpacing')}</span>
+          <NumField value={obj.paragraphSpacing ?? 0} min={0} max={10} step={obj.ruling ? 1 : 0.25} digits={2} suffix="×" disabled={locked} onChange={(v) => v !== null && upd({ paragraphSpacing: v })} />
+        </label>
+        <label className="field">
+          <span>{t('editor.indent')}</span>
+          <NumField value={obj.indent ?? 0} min={0} max={1000} step={1} digits={1} suffix="mm" disabled={locked} onChange={(v) => v !== null && upd({ indent: v })} />
         </label>
         <label className="field">
           <span>{t('editor.align')}</span>
           <select className="input small" value={obj.align} disabled={locked} onChange={(e) => upd({ align: e.currentTarget.value as TextObject['align'] })}>
-            <option value="left">{vertical ? '↑' : '←'}</option>
-            <option value="center">{vertical ? '↕' : '↔'}</option>
-            <option value="right">{vertical ? '↓' : '→'}</option>
+            <option value="left">{vertical ? `↑ ${t('editor.textAlign.top')}` : `← ${t('editor.textAlign.left')}`}</option>
+            <option value="center">{vertical ? `↕ ${t('editor.textAlign.middle')}` : `↔ ${t('editor.textAlign.center')}`}</option>
+            <option value="right">{vertical ? `↓ ${t('editor.textAlign.bottom')}` : `→ ${t('editor.textAlign.right')}`}</option>
+            {!obj.ruling?.cell && <option value="justify">⇔ {t('editor.textAlign.justify')}</option>}
           </select>
         </label>
       </div>
@@ -462,6 +483,14 @@ function TextSection({
 
 function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkDocument }) {
   const t = useT();
+  const toast = useToast();
+  const plotGuides = () => {
+    // Ids are made outside the recipe: recipes must be pure.
+    const layer = createLayer(t('editor.guidesLayer'));
+    layer.objects = marksToPaths(page.marks ?? []);
+    ed.change((d, s) => updatePage(d, s.pageIndex, (p) => ({ ...p, marks: [], layers: [...p.layers, layer] })));
+    toast(t('editor.guidesAdded'));
+  };
   const setPage = (fn: (p: Page) => Page, key?: string) => ed.change((d, s) => updatePage(d, s.pageIndex, fn), key ? { key } : {});
   const paper = findPaperSize(page.width, page.height);
   const landscape = page.width > page.height;
@@ -539,7 +568,27 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
         <p className="faint" style={{ fontSize: 12 }}>
           {t('editor.guidesHint')}
         </p>
+        {page.marks && page.marks.length > 0 && (
+          <>
+            <p className="faint" style={{ fontSize: 12 }}>
+              {t('editor.templateGuides')}
+            </p>
+            <button className="btn small" onClick={plotGuides}>
+              {t('editor.plotGuides')}
+            </button>
+          </>
+        )}
       </div>
+      {doc.letter && (
+        <div className="panel-section">
+          <p className="faint" style={{ fontSize: 12.5 }}>
+            {t('letter.madeHere')}
+          </p>
+          <button className="btn small" onClick={() => navigate({ name: 'letter', id: doc.id })}>
+            {t('letter.edit')}
+          </button>
+        </div>
+      )}
       <div className="panel-section">
         <div className="panel-title">
           <span>{t('editor.pens')}</span>

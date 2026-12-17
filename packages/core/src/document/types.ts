@@ -110,12 +110,30 @@ export interface TextObject extends ObjectBase {
   xHeight: number;
   /** Box width in mm: horizontal text wraps at it (0 = no wrapping); vertical columns fill it from the right edge (0 = as wide as needed). */
   width: number;
-  /** Start, centre or end of each line (for vertical text: top, middle, bottom of each column). */
-  align: 'left' | 'center' | 'right';
+  /**
+   * Start, centre or end of each line (for vertical text: top, middle, bottom of each column).
+   * `justify`: full lines reach both edges.
+   */
+  align: 'left' | 'center' | 'right' | 'justify';
   /** Horizontal lines (default) or vertical columns from right to left (縦書き). */
   writingMode?: 'horizontal' | 'vertical';
-  /** Vertical text: column length in mm for wrapping; 0 or absent = no wrapping. */
+  /**
+   * Box height in mm; 0 or absent = open. Vertical text wraps its columns at it. Horizontal
+   * text is not cut: lines below it are reported as not fitting.
+   */
   height?: number;
+  /** Extra space between paragraphs, as a multiple of the line pitch (default 0). */
+  paragraphSpacing?: number;
+  /** Indent of each paragraph's first line, mm (default 0). */
+  indent?: number;
+  /** The text continues a paragraph from the previous page: its first line is not indented. */
+  continued?: boolean;
+  /**
+   * Keep to the paper's ruling: lines (columns) `pitch` mm apart, on the rules (horizontal) or
+   * between them (vertical). With `cell`: manuscript paper (原稿用紙), one character per square of
+   * `cell` mm; `xHeight` then follows from the cell. The line height setting does not apply.
+   */
+  ruling?: { pitch: number; cell?: number };
   /** Read furigana written as 漢字《かんじ》 or ｜base《reading》 (default true). */
   ruby?: boolean;
   /** Line height as a multiple of the font's natural line height. */
@@ -164,6 +182,18 @@ export interface PageBackground {
   spacing: number;
 }
 
+/**
+ * Printed features of a stationery template, shown as guides and never plotted: boxes (postal
+ * code, stamp), single lines, ruled areas and manuscript squares (原稿用紙). Page mm.
+ */
+export type PageMark =
+  | { kind: 'box'; x: number; y: number; width: number; height: number }
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
+  /** Rules `pitch` mm apart across the area, its edges included (vertical: columns). */
+  | { kind: 'rules'; x: number; y: number; width: number; height: number; pitch: number; vertical?: boolean }
+  /** Squares of `cell` mm: `cols` × `rows`, with `gap` mm between lines (vertical: between columns). */
+  | { kind: 'cells'; x: number; y: number; cols: number; rows: number; cell: number; gap: number; vertical?: boolean };
+
 export interface Page {
   id: string;
   name?: string;
@@ -173,7 +203,30 @@ export interface Page {
   background: PageBackground;
   /** Editor guide lines in page mm (never plotted). */
   guides?: { x: number[]; y: number[] };
+  /** Template guides: boxes, rules, manuscript squares (never plotted). */
+  marks?: PageMark[];
   layers: Layer[];
+}
+
+/** Text areas a stationery template offers. `name`: the recipient's name where it has its own column (Japanese addresses). */
+export type FrameRole = 'body' | 'recipient' | 'name' | 'sender' | 'date' | 'greeting';
+
+/** How a letter was written, kept so it can be opened again and re-flowed. */
+export interface LetterSpec {
+  /** Template id (see `PAGE_TEMPLATES`). */
+  template: string;
+  /** Text per area; the body flows across as many pages as it needs. */
+  fields: Partial<Record<FrameRole, string>>;
+  font: FontRef;
+  /** x-height of the body, mm (other areas scale from it). */
+  xHeight: number;
+  lineHeight: number;
+  paragraphSpacing: number;
+  indent: number;
+  align: TextObject['align'];
+  variation: TextObject['variation'];
+  /** Ruled templates: write on the rules (default true). */
+  followRuling?: boolean;
 }
 
 export interface InkDocument {
@@ -185,6 +238,8 @@ export interface InkDocument {
   updatedAt: string;
   pens: Pen[];
   pages: Page[];
+  /** Present when the document was made in the letter studio. */
+  letter?: LetterSpec;
 }
 
 export interface DocumentSummary {

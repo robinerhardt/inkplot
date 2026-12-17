@@ -74,9 +74,29 @@ export interface LayoutOptions {
   xHeight: number;
   /** Wrap width in mm (0 = no wrapping). */
   width: number;
-  align?: 'left' | 'center' | 'right';
+  /** `justify` spreads the words of each full line (not the last line of a paragraph) to the box edge. */
+  align?: 'left' | 'center' | 'right' | 'justify';
   /** Multiplier on the provider line height. */
   lineHeight?: number;
+  /** Extra space before each paragraph that does not start the box, as a multiple of the line pitch (default 0). */
+  paragraphSpacing?: number;
+  /** Indent of the first line of each paragraph, mm (default 0). With `ruling.cell`, whole cells. */
+  indent?: number;
+  /** The text continues a paragraph from an earlier box: its first line is no paragraph start. */
+  continued?: boolean;
+  /** Horizontal text: height of the box in mm, for `rest` and `truncate` (0 = open). Vertical text uses `width`. */
+  boxHeight?: number;
+  /** Leave out the lines (columns) that do not fit in the box; `rest` says where they begin. */
+  truncate?: boolean;
+  /**
+   * Keep to the paper's ruling: lines (columns) exactly `pitch` mm apart. Horizontal text sits on
+   * the rules (the box top is a rule; line n sits on rule n + 1); vertical columns are centred
+   * between two rules (the box's right edge is a rule). With `cell`, each kanji, kana and
+   * full-width character fills its own square of `cell` mm (manuscript paper, 原稿用紙): rows
+   * (columns) of squares start at the box edge, and `xHeight` follows from the cell. Replaces
+   * `lineHeight`; paragraph spacing rounds to whole lines.
+   */
+  ruling?: { pitch: number; cell?: number };
   preset?: VariationPreset;
   /** 0..2 multiplier on the preset. */
   intensity?: number;
@@ -134,7 +154,7 @@ export interface TextLayout {
   width: number;
   height: number;
   lineCount: number;
-  /** Graphemes that could not be drawn at all (skipped). */
+  /** Graphemes that could not be drawn at all: skipped, or for kanji and kana an empty cell. */
   missing: string[];
   /** Graphemes drawn by the fallback font. */
   fallbackUsed: string[];
@@ -144,6 +164,16 @@ export interface TextLayout {
   issues: GlyphIssue[];
   /** True if a segment was wider than the box and had to overflow. */
   overflow: boolean;
+  /** Where (see `textGraphemes`) the first line or column that does not fit in the box begins; undefined if everything fits. */
+  rest?: number;
+}
+
+/** Share of a manuscript-paper square that a character's cell fills. */
+export const GRID_FILL = 0.82;
+
+/** The x-height (mm) at which a font's character cell fills a manuscript-paper square of `cell` mm. */
+export function gridXHeight(metrics: ProviderMetrics, cell: number): number {
+  return (cell * GRID_FILL * metrics.xHeight) / (metrics.cellSize ?? metrics.xHeight * 2.1);
 }
 
 /** Graphemes of `text` as the layout indexes them (`PlacedGlyph.index`, `GlyphIssue.positions`). */
@@ -310,6 +340,10 @@ interface Segment {
   /** Gap before this segment when it doesn't start a line. */
   gap: number;
   hard: boolean;
+  /** Index of the segment's first grapheme (of the line break, for hard breaks). */
+  at: number;
+  /** A word space precedes the segment. */
+  space: boolean;
 }
 
 /** Furigana: graphemes `baseStart..baseEnd` carry the reading `rubyStart..rubyEnd` (indices into the text's graphemes). */
@@ -382,7 +416,6 @@ function findTcy(gs: readonly string[], hidden: ReadonlySet<number>, rubyOf: rea
   return out;
 }
 
-/** Lay out text using a glyph provider. */
 /** How a grapheme is drawn by a provider alone, before any fallback font: as captured, by an equivalent form, composed from parts, or not at all. */
 export function graphemeCoverage(provider: GlyphProvider, g: string): 'sample' | 'equivalent' | 'composed' | 'missing' {
   if (provider.variants(g).length) return 'sample';
@@ -392,6 +425,7 @@ export function graphemeCoverage(provider: GlyphProvider, g: string): 'sample' |
   return 'missing';
 }
 
+/** Lay out text using a glyph provider. */
 export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOptions): TextLayout {
   const presetName: VariationPreset = opts.preset ?? 'natural';
   const deterministic = presetName === 'exact';
@@ -405,13 +439,16 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   });
   const recent = new Map<string, string[]>();
   const vertical = opts.vertical ?? false;
-  const xh = opts.xHeight;
+  const ruling = opts.ruling && opts.ruling.pitch > 0 ? opts.ruling : null;
+  /** Manuscript paper: the square every cell character fills. */
+  const grid = ruling?.cell && ruling.cell > 0 ? ruling.cell : 0;
+  const xh = grid ? gridXHeight(provider.metrics, grid) : opts.xHeight;
   const k = xh / provider.metrics.xHeight;
   const cellUnits = provider.metrics.cellSize ?? provider.metrics.xHeight * 2.1;
   const cellMm = cellUnits * k;
   /** Length available along a line (horizontal) or column (vertical); 0 = no wrapping. */
   const wrap = vertical ? (opts.height ?? 0) : opts.width;
-  const lineAdvance = provider.metrics.lineHeight * k * (opts.lineHeight ?? 1);
+  const lineAdvance = ruling ? ruling.pitch : provider.metrics.lineHeight * k * (opts.lineHeight ?? 1);
   const baseWordGap = provider.metrics.wordSpacing * k;
   const baseLetterGap = provider.metrics.letterSpacing * k;
   const minLetterGap = baseLetterGap * VARIATION_LIMITS.letterGapMin;
@@ -484,7 +521,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     const g = gs[i]!;
     if (g === '\n') {
       flush();
-      segments.push({ atoms: [], width: 0, hang: 0, gap: 0, hard: true });
+      segments.push({ atoms: [], width: 0, hang: 0, gap: 0, hard: true, at: i, space: false });
       prevAtom = null;
       pendingSpace = false;
       wordStart = true;
@@ -572,9 +609,13 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
         report(g, 'fallback', i);
       } else {
         report(g, 'missing', i);
-        skipped = true;
-        i += 1;
-        continue;
+        if (!isCellClass(charClass(g))) {
+          skipped = true;
+          i += 1;
+          continue;
+        }
+        // A kanji or kana nobody can draw keeps its cell, empty, to be written in by hand.
+        variant = null;
       }
     }
 
@@ -584,7 +625,8 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     const common = { unit, index: i, last: lastG, orient, provider: used, resolution, word, x: 0, joinPrev: false, ruby: rubyOf[i]!, tcy: tcyOf[i]! };
     let atom: Atom;
     if (!variant) {
-      atom = { ...common, cell: true, variant: null, m: scale(pk, pk), vm: scale(pk, pk), advance: cellMm, width: cellMm, inl: null, spacing: 0, hang: false };
+      const blank = grid || cellMm;
+      atom = { ...common, cell: true, variant: null, m: scale(pk, pk), vm: scale(pk, pk), advance: blank, width: blank, inl: null, spacing: 0, hang: false };
     } else {
       const gv = model.glyph(word, cell, cell ? cellDamping(variant.strokes.length) : 1);
       const s = pk * gv.scale;
@@ -597,7 +639,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       if (vertical) {
         // Captured in a cell (kanji, kana): keep its place in the cell; otherwise centre the ink.
         const inCell = isCellClass(charClass(segmentGraphemes(variant.unit)[0] ?? ''));
-        const C = inCell ? usedCell * s : cellMm * gv.scale;
+        const C = grid || (inCell ? usedCell * s : cellMm * gv.scale);
         const ink = strokeBounds(variant.strokes.map((st) => st.map((p) => apply(m, p))));
         const centre: Vec2 = inCell || !ink ? [cx * s, -usedCell * 0.38 * s] : [(ink.minX + ink.maxX) / 2, (ink.minY + ink.maxY) / 2];
         if (orient === 'R') {
@@ -616,6 +658,10 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
           vm = compose(translate(-centre[0], C / 2 - centre[1]), m);
           advance = C;
         }
+      } else if (grid && cell) {
+        // Manuscript paper: centre the character in its square.
+        vm = compose(translate((grid - advance) / 2, 0), m);
+        advance = grid;
       }
       const ext = strokeBounds(variant.strokes.map((st) => st.map((p) => apply(vm, p))));
       const inl: readonly [number, number] | null = ext ? (vertical ? [ext.minY, ext.maxY] : [ext.minX, ext.maxX]) : null;
@@ -641,7 +687,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     if (breakHere) {
       const gap = pendingSpace ? baseWordGap * word.gap : interGap(prevAtom, atom);
       flush();
-      seg = { atoms: [], width: 0, hang: 0, gap: prevAtom ? gap : 0, hard: false };
+      seg = { atoms: [], width: 0, hang: 0, gap: prevAtom ? gap : 0, hard: false, at: i, space: pendingSpace };
       atom.x = 0;
     } else if (atom.tcy >= 0 && prevAtom!.tcy === atom.tcy) {
       atom.x = prevAtom!.x;
@@ -667,8 +713,40 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   function interGap(a: Atom | null, b: Atom): number {
     if (!a) return 0;
     const jitter = b.spacing * xh;
-    if (a.cell || b.cell) return Math.max(0, jitter * 0.5);
+    if (a.cell || b.cell) return grid ? 0 : Math.max(0, jitter * 0.5);
     return Math.max(minLetterGap, baseLetterGap + jitter);
+  }
+
+  // Manuscript paper: one square per cell character; a run of Latin letters starts on a square
+  // and takes as many as it needs; a word space takes one.
+  if (grid) {
+    for (const s of segments) {
+      if (s.hard) continue;
+      let cursor = 0;
+      let runStart = -1;
+      let runX0 = 0;
+      let prev: Atom | null = null;
+      for (const a of s.atoms) {
+        if (prev && a.tcy >= 0 && prev.tcy === a.tcy) {
+          a.x = prev.x;
+        } else if (a.cell) {
+          a.x = cursor;
+          cursor += grid;
+          runStart = -1;
+        } else {
+          if (runStart < 0) {
+            runStart = cursor;
+            runX0 = a.x;
+          }
+          a.x = runStart + (a.x - runX0);
+          cursor = runStart + Math.ceil((a.x + a.advance - runStart) / grid - 1e-6) * grid;
+        }
+        prev = a;
+      }
+      s.width = cursor;
+      s.gap = s.space ? grid : 0;
+      if (s.hang) s.hang = grid;
+    }
   }
 
   const atoms = segments.flatMap((s) => s.atoms);
@@ -729,7 +807,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     const s = segments.find((x) => x.atoms.includes(first))!;
     const baseLen = last.x + last.advance - first.x;
     const rubyLen = vertical ? rl.height : rl.width;
-    if (rubyLen > baseLen) {
+    if (!ruling && rubyLen > baseLen) {
       const pad = (rubyLen - baseLen) / 2;
       let after = false;
       for (const a of s.atoms) {
@@ -743,23 +821,41 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     rubyFirst.add(first);
   });
 
-  // Line breaking (greedy; hanging punctuation may protrude).
+  // Line breaking (greedy; hanging punctuation may protrude). The first line of a paragraph
+  // starts after its indent.
   interface Line {
     segs: Segment[];
+    /** Used length including the indent. */
     width: number;
+    /** Starts a paragraph. */
+    para: boolean;
+    /** Index of the grapheme the line begins with (furigana notation included). */
+    start: number;
+    ind: number;
   }
-  const lines: Line[] = [{ segs: [], width: 0 }];
+  const align = opts.align ?? 'left';
+  const fromStart = align === 'left' || align === 'justify';
+  const indent = Math.max(0, grid ? Math.round((opts.indent ?? 0) / grid) * grid : (opts.indent ?? 0));
+  const newLine = (para: boolean, start: number): Line => {
+    const ind = para && fromStart ? indent : 0;
+    return { segs: [], width: ind, para, start, ind };
+  };
+  const startOf = (a: Atom) => (a.ruby >= 0 && a.index > 0 && hidden.has(a.index - 1) && /^[｜|]$/u.test(gs[a.index - 1]!) ? a.index - 1 : a.index);
+  const lines: Line[] = [newLine(!opts.continued, 0)];
   let overflow = false;
   for (const s of segments) {
     if (s.hard) {
-      lines.push({ segs: [], width: 0 });
+      lines.push(newLine(true, s.at + 1));
       continue;
     }
     const line = lines[lines.length - 1]!;
     const gap = line.segs.length ? s.gap : 0;
     const fits = wrap <= 0 || line.width + gap + s.width - s.hang <= wrap + 1e-9;
     if (!fits && line.segs.length) {
-      lines.push({ segs: [s], width: s.width });
+      const next = newLine(false, startOf(s.atoms[0]!));
+      next.segs.push(s);
+      next.width += s.width;
+      lines.push(next);
     } else {
       line.segs.push(s);
       line.width += gap + s.width;
@@ -774,29 +870,64 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   const placed: PlacedGlyph[] = [];
   const hasCells = atoms.some((a) => a.cell);
   const hasSideways = atoms.some((a) => a.orient === 'R');
-  const rubyExtra = rubyPlans.size ? RUBY_SCALE * cellMm * 1.2 : 0;
+  const rubyExtra = rubyPlans.size && !ruling ? RUBY_SCALE * cellMm * 1.2 : 0;
   const pitch = lineAdvance + rubyExtra;
-  const ascent = Math.max(provider.metrics.ascender, hasCells ? cellUnits * 0.88 : 0) * k;
+  // Manuscript paper: the baseline sits in the square like the character cell; ruled paper: on the rule.
+  const ascent = grid ? (grid - cellMm) / 2 + cellMm * 0.88 : ruling ? ruling.pitch : Math.max(provider.metrics.ascender, hasCells ? cellUnits * 0.88 : 0) * k;
+  // Below the last baseline that must stay in the box (on ruled paper the last rule is the limit).
+  const descent = grid ? grid - ascent : ruling ? 0 : Math.max(provider.metrics.descender, hasCells ? cellUnits * 0.12 : 0) * k;
   const widest = Math.max(0, ...lines.map((l) => l.width));
   const span = wrap > 0 ? wrap : widest;
-  const colHalf = Math.max(cellMm, hasSideways ? (provider.metrics.ascender + provider.metrics.descender) * k : 0) / 2;
+  const colHalf = grid ? grid / 2 : ruling ? ruling.pitch / 2 : Math.max(cellMm, hasSideways ? (provider.metrics.ascender + provider.metrics.descender) * k : 0) / 2;
   const blockWidth = rubyExtra + 2 * colHalf + Math.max(0, lines.length - 1) * pitch;
   const right = opts.width > 0 ? opts.width : blockWidth;
-  if (vertical && opts.width > 0 && blockWidth > opts.width + 1e-9) overflow = true;
-  const align = opts.align ?? 'left';
+  if (vertical && opts.width > 0 && blockWidth > opts.width + 1e-9 && !opts.truncate) overflow = true;
+  const paraStep = ruling ? Math.round(opts.paragraphSpacing ?? 0) * pitch : (opts.paragraphSpacing ?? 0) * pitch;
+  /** Box limit across the lines: height (horizontal) or width (vertical); 0 = open. */
+  const box = vertical ? opts.width : (opts.boxHeight ?? 0);
   let block = vertical ? right - rubyExtra - colHalf : ascent + rubyExtra;
   let maxRight = 0;
   let clock = 0;
   let rubyStroke = 0;
-  lines.forEach((line, li) => {
+  let rest: number | undefined;
+  let placedLines = 0;
+  for (let li = 0; li < lines.length; li++) {
+    const line = lines[li]!;
     const lv = model.line();
     model.newLine();
-    if (li > 0) block += (vertical ? -pitch : pitch) * (1 + lv.spacing);
-    const start = (align === 'center' ? (span - line.width) / 2 : align === 'right' ? span - line.width : 0) + (align === 'left' ? lv.indent * xh : 0);
-    const slope = Math.tan((lv.slope * Math.PI) / 180);
+    let nb = block;
+    if (li > 0) {
+      const step = pitch * (1 + (ruling ? 0 : lv.spacing)) + (line.para ? paraStep : 0);
+      nb += vertical ? -step : step;
+    }
+    if (box > 0 && li > 0 && rest === undefined && (vertical ? nb - colHalf < -1e-6 : nb + descent > box + 1e-6)) {
+      // Lines without glyphs (blank lines) may fall outside; the rest begins at the next line with text.
+      const next = lines.slice(li).find((l) => l.segs.length > 0);
+      if (next) {
+        rest = next.start;
+        if (opts.truncate) break;
+      }
+    }
+    block = nb;
+    placedLines++;
+    const content = line.width - line.ind;
+    // Justify: widen the word gaps of full lines (between characters if there are none).
+    let extra = 0;
+    let spacesOnly = false;
+    const lastOfParagraph = li === lines.length - 1 || lines[li + 1]!.para;
+    if (align === 'justify' && !grid && wrap > 0 && !lastOfParagraph && line.segs.length > 1 && wrap > line.width) {
+      const spaced = line.segs.filter((s, j) => j > 0 && s.space).length;
+      const per = (wrap - line.width) / (spaced || line.segs.length - 1);
+      if (per <= (spaced ? 3 * baseWordGap : 0.5 * cellMm)) {
+        extra = per;
+        spacesOnly = spaced > 0;
+      }
+    }
+    const start = (align === 'center' ? (span - content) / 2 : align === 'right' ? span - content : 0) + (fromStart ? line.ind + (ruling ? 0 : lv.indent * xh) : 0);
+    const slope = ruling ? 0 : Math.tan((lv.slope * Math.PI) / 180);
     let u = start;
     line.segs.forEach((s, si) => {
-      if (si > 0) u += s.gap;
+      if (si > 0) u += s.gap + (extra && (!spacesOnly || s.space) ? extra : 0);
       for (const a of s.atoms) {
         const au = u + a.x;
         if (!a.variant) continue;
@@ -839,7 +970,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       u += s.width;
     });
     maxRight = Math.max(maxRight, u);
-  });
+  }
 
   /** Furigana above (horizontal) or to the right of (vertical) its base, written after it. */
   function placeRuby(plan: RubyPlan, u: number, li: number, at: number): number {
@@ -882,13 +1013,14 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     strokeData,
     glyphs: placed,
     width: vertical ? right : opts.width > 0 ? opts.width : maxRight,
-    height: vertical ? span : block + provider.metrics.descender * k,
-    lineCount: lines.length,
+    height: vertical ? span : block + (grid ? descent : provider.metrics.descender * k),
+    lineCount: placedLines,
     missing: by('missing'),
     fallbackUsed: by('fallback'),
     composed: by('composed'),
     issues: list,
     overflow,
+    rest,
   };
 }
 

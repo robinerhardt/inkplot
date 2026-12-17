@@ -75,17 +75,17 @@ section lists the foundation they build on.
 | Requirement | Status | Notes |
 | --- | --- | --- |
 | Word wrapping | Tested | Within one text box |
-| Pagination and multi-page text flows | Missing | |
-| Margins, alignment, paragraph spacing, line height, indentation | Partial | Margins, alignment, line height; no paragraph spacing, indentation or justification |
-| Letter, postcard, envelope and custom paper templates | Partial | A3–A6, US Letter, US Legal and custom sizes; no postcards, envelopes or letter layouts |
-| Ruled, dotted and grid writing guides | Verified in browser | Visual only, never plotted |
+| Pagination and multi-page text flows | Tested, verified in browser | Letter studio: the body flows across pages and areas (both halves of a 原稿用紙 sheet); breaks between lines, keeps furigana with its base; see [letters.md](letters.md) |
+| Margins, alignment, paragraph spacing, line height, indentation | Tested, verified in browser | Paragraph spacing, first-line indent and justification in the editor and the letter studio |
+| Letter, postcard, envelope and custom paper templates | Tested, verified in browser | 19 stationery templates (letters, postcards, envelopes, Japanese); JIS B4–B6, はがき and envelope sizes; postal boxes and stamp areas approximate |
+| Ruled, dotted and grid writing guides | Tested, verified in browser | Backgrounds and template guides (boxes, rules, manuscript squares) are visual only; text keeps to a template's rules or squares; guides plot only after an explicit action |
 | Reusable document templates | Missing | |
 | PDF background import (reference-only or plottable) | Missing | |
 | Signature library with privacy safeguards | Missing | |
 | Print-ready previews with accurate dimensions | Partial | Plot preview; no physical-size print view or PDF export |
 | Batch document and page export | Missing | One page at a time |
 | Backgrounds and guides never plotted unintentionally | Tested | Images are `plot: false`; guides are not geometry |
-| Paste a letter → profile → layout → multi-page plot | Partial | Works for one page; no automatic continuation |
+| Paste a letter → profile → layout → multi-page plot | Verified in browser | Letter studio → document → editor and Plot Studio; not yet plotted on paper |
 
 ## Japanese
 
@@ -105,12 +105,13 @@ need the writer's own samples.
 | Mixed Japanese and Latin in one text | Tested | |
 | Fallback glyphs with reporting | Tested | Hershey Japanese: kana, 。、ー and 24 kanji; small kana scaled from full-size kana; reported as fallback, never as handwriting |
 | Natural variation without distorting complex kanji | Tested | Tighter limits for cells, damped by stroke count |
+| Missing kanji and kana | Tested | Reported, and kept as an empty space to write in by hand |
 | Punctuation spacing (約物の詰め) | Missing | Brackets and punctuation always take a full cell |
 | Ruby positioning refinements (overhang, mono-ruby) | Missing | Readings are centred over the whole base |
 | Kana and kanji exercises, collections by grade, Jōyō | Tested, verified in browser | Grades 1–6 from MEXT (2017), the other Jōyō kanji, Jinmeiyō; exercises from any document |
 | JLPT groupings | Blocked | The community lists (tanos.co.uk, CC BY) could not be reached to confirm their licence version; paste a list into your own collection meanwhile |
 | KanjiVG import (local copy only) | Missing | Planned: stroke order hints and fallback kanji from a copy the user downloads |
-| Genkō yōshi, hagaki, nengajō, envelopes, JIS paper sizes | Missing | Phase 3 |
+| Genkō yōshi, hagaki, nengajō, envelopes, JIS paper sizes | Tested, verified in browser | 原稿用紙 (one character per square), はがき both sides, 年賀状 with the Reiwa date, 便箋, 長形3号/4号; JIS B sizes |
 | Japanese user interface and documentation | Missing | |
 | IME input without shortcut conflicts | Missing | Not yet verified |
 
