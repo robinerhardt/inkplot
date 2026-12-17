@@ -7,15 +7,19 @@ import fastifyStatic from '@fastify/static';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import {
   summarizeProfile,
+  summarizeSignature,
   validateDocument,
   validatePrinterProfile,
   validateProfile,
+  validateSignature,
   ValidationError,
   type DocumentSummary,
   type HandwritingProfile,
   type InkDocument,
   type PrinterProfile,
   type ProfileSummary,
+  type SignatureRecord,
+  type SignatureSummary,
 } from '@inkplot/core';
 import { BadRequestError, JsonCollection, NotFoundError, writeFileAtomic } from './store.js';
 
@@ -93,7 +97,23 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     idOf: (p) => p.id,
     summarize: (p) => ({ id: p.id, name: p.name, firmware: p.firmware, updatedAt: p.updatedAt }),
   });
-  const collections = { documents, profiles, printers } as const;
+  // Reusable documents; "new from template" copies one into documents.
+  const templates = new JsonCollection<InkDocument, DocumentSummary>(config.dataDir, {
+    name: 'templates',
+    validate: validateDocument,
+    idOf: (d) => d.id,
+    summarize: (d) => ({ id: d.id, name: d.name, updatedAt: d.updatedAt, pageCount: d.pages.length, firstPage: d.pages[0] ? { width: d.pages[0].width, height: d.pages[0].height } : undefined }),
+  });
+  // Signatures are deleted for good, never kept in the trash.
+  const signatures = new JsonCollection<SignatureRecord, SignatureSummary>(config.dataDir, {
+    name: 'signatures',
+    validate: validateSignature,
+    idOf: (s) => s.id,
+    summarize: summarizeSignature,
+    hardDelete: true,
+  });
+  const collections = { documents, templates, profiles, printers, signatures } as const;
+  const BACKUP_ENTRY = new RegExp(`^(${Object.keys(collections).join('|')})/([A-Za-z0-9_-]{1,64})\\.json$`);
   for (const c of Object.values(collections)) await c.init();
   const settingsFile = path.join(config.dataDir, 'settings.json');
 
@@ -206,7 +226,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
         settings = validateSettings(JSON.parse(strFromU8(data)));
         continue;
       }
-      const m = /^(documents|profiles|printers)\/([A-Za-z0-9_-]{1,64})\.json$/.exec(name);
+      const m = BACKUP_ENTRY.exec(name);
       if (!m) {
         skipped.push(name);
         continue;

@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   FilePen,
+  FileSignature,
   FileUp,
   Grid3x3,
   Group,
@@ -37,6 +38,7 @@ import {
   identityTransform,
   importSvg,
   newId,
+  signatureInk,
   optimizePaths,
   type DocObject,
   type FontRef,
@@ -56,6 +58,7 @@ import { useEditorState, type EditorApi } from './history';
 import { Inspector } from './Inspector';
 import { LayersPanel, PagesPanel } from './Panels';
 import { AssignStrokesDialog } from './AssignStrokes';
+import { InsertSignatureDialog, inkStrokesOnPage, NewSignatureDialog } from '../components/Signatures';
 import {
   addObjects,
   arrangeObjects,
@@ -146,6 +149,8 @@ function EditorView({ initial }: { initial: InkDocument }) {
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [assign, setAssign] = useState<InkObject[] | null>(null);
+  const [signing, setSigning] = useState(false);
+  const [newSignature, setNewSignature] = useState<number[][][] | null>(null);
   const [textFocus, setTextFocus] = useState<{ id: string; n: number } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('saved');
   const canvasRef = useRef<CanvasHandle>(null);
@@ -434,6 +439,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
     { label: t('editor.hide'), icon: <EyeOff size={14} />, disabled: !sel.length, onSelect: () => cmd.setFlag('hidden', true) },
     'separator',
     { label: t('editor.addToProfile'), icon: <Signature size={14} />, disabled: !inks.length, onSelect: () => setAssign(inks) },
+    { label: t('sig.saveAs'), icon: <FileSignature size={14} />, disabled: !inks.length || inks.some((o) => o.signature), onSelect: () => setNewSignature(inkStrokesOnPage(inks)) },
     { label: t('editor.selectAll'), shortcut: '⌘A', onSelect: cmd.selectAll },
   ];
 
@@ -534,6 +540,9 @@ function EditorView({ initial }: { initial: InkDocument }) {
           >
             <FileUp size={15} /> {t('common.import')}
           </button>
+          <button className="btn small ghost" onClick={() => setSigning(true)} title={t('sig.insert')} data-testid="open-insert-signature">
+            <FileSignature size={15} /> <span className="hide-narrow">{t('sig.insert')}</span>
+          </button>
           <button className="btn small" onClick={() => void save().then(() => navigate({ name: 'plot', id: doc.id }))}>
             <Waypoints size={15} /> {t('editor.plotIt')}
           </button>
@@ -572,6 +581,19 @@ function EditorView({ initial }: { initial: InkDocument }) {
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
       {importFile && <ImportDialog file={importFile} target={importTarget} onClose={() => setImportFile(null)} />}
       {assign && <AssignStrokesDialog objects={assign} onClose={() => setAssign(null)} />}
+      {newSignature && <NewSignatureDialog initial={newSignature} onClose={() => setNewSignature(null)} />}
+      {signing && (
+        <InsertSignatureDialog
+          onClose={() => setSigning(false)}
+          onInsert={(sig, width) => {
+            // Bottom left of the writing area; the user moves it into place.
+            const pg = stateRef.current.doc.pages[stateRef.current.pageIndex]!;
+            const y = Math.max(pg.margins.top, Math.min(pg.height * 0.72, pg.height - pg.margins.bottom - (sig.height * width) / Math.max(sig.width, 1e-6)));
+            insertObjects([signatureInk(sig, { id: newId('ink'), x: pg.margins.left, y, width })]);
+            setSigning(false);
+          }}
+        />
+      )}
     </div>
   );
 }

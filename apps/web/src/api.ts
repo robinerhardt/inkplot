@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { DocumentSummary, HandwritingProfile, InkDocument, PrinterProfile, ProfileSummary } from '@inkplot/core';
+import type { DocumentSummary, HandwritingProfile, InkDocument, PrinterProfile, ProfileSummary, SignatureRecord, SignatureSummary } from '@inkplot/core';
 
 export interface PrinterSummary {
   id: string;
@@ -53,7 +53,7 @@ async function request<T>(method: string, url: string, body?: unknown, contentTy
   return data as T;
 }
 
-type Collection = 'documents' | 'profiles' | 'printers';
+type Collection = 'documents' | 'templates' | 'profiles' | 'printers' | 'signatures';
 
 const crud = <Full, Summary>(name: Collection) => ({
   list: () => request<Summary[]>('GET', `api/${name}`),
@@ -65,6 +65,8 @@ const crud = <Full, Summary>(name: Collection) => ({
 export const api = {
   health: () => request<{ ok: boolean; version: string }>('GET', 'api/health'),
   documents: crud<InkDocument, DocumentSummary>('documents'),
+  templates: crud<InkDocument, DocumentSummary>('templates'),
+  signatures: crud<SignatureRecord, SignatureSummary>('signatures'),
   profiles: crud<HandwritingProfile, ProfileSummary>('profiles'),
   printers: crud<PrinterProfile, PrinterSummary>('printers'),
   getSettings: () => request<Settings>('GET', 'api/settings'),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -10,6 +10,7 @@ import {
   AlignStartVertical,
   AlignVerticalSpaceAround,
   Dices,
+  FileSignature,
   Plus,
   Trash2,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ import {
 } from '@inkplot/core';
 import { useT, type MessageKey } from '../i18n';
 import { NumField, Notice, Seg, useToast } from '../ui';
+import { inkStrokesOnPage, NewSignatureDialog } from '../components/Signatures';
 import { navigate } from '../store';
 import { objectGeometry, selectionBounds } from '../components/render';
 import type { EditorApi } from './history';
@@ -63,6 +65,7 @@ export function Inspector({ ed, resolver, profiles, textFocus }: Props) {
   const page = doc.pages[pageIndex]!;
   const objs = useMemo(() => selectedObjects(page, selection), [page, selection]);
   const editable = useMemo(() => editableIds(page, selection), [page, selection]);
+  const [signatureFrom, setSignatureFrom] = useState<number[][][] | null>(null);
 
   if (objs.length === 0) return <PageInspector ed={ed} page={page} doc={doc} />;
 
@@ -231,6 +234,14 @@ export function Inspector({ ed, resolver, profiles, textFocus }: Props) {
             <span className="badge">{t('editor.strokes', { n: single.strokes.length })}</span>
             {single.source && <span className={`badge ${single.source.exact ? 'ok' : 'warn'}`}>{single.source.exact ? t('editor.exactInk') : t('editor.approxInk')}</span>}
           </div>
+          {single.signature ? (
+            <Notice>{t('sig.inDocument', { name: single.signature.name })}</Notice>
+          ) : (
+            <button className="btn small" onClick={() => setSignatureFrom(inkStrokesOnPage([single]))}>
+              <FileSignature size={14} /> {t('sig.saveAs')}
+            </button>
+          )}
+          {signatureFrom && <NewSignatureDialog initial={signatureFrom} onClose={() => setSignatureFrom(null)} />}
         </div>
       )}
       {single?.type === 'image' && (

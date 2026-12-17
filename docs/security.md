@@ -24,8 +24,20 @@ do not open a public issue.
   browser to the InkPlot server itself (`connect-src 'self'`).
 - Handwriting profiles record the subject's consent (date and optional note). A
   profile cannot be created without confirming consent.
-- Deleted documents, profiles and printers go to a trash folder inside the data
-  directory rather than being erased immediately.
+- Deleted documents, templates, profiles and printers go to a trash folder inside the
+  data directory rather than being erased immediately. Signatures are the exception:
+  deleting one removes the file at once.
+- **Signatures** have their own collection, apart from handwriting profiles:
+  - A signature is only stored with a consent record: whose it is, and whether it is
+    the user's own or stored with the signer's permission.
+  - Signatures are never used to generate text, and they appear in a document only
+    when someone inserts one in the editor or chooses one in the letter studio.
+  - Placing someone else's signature needs a confirmation that they agree to that
+    document.
+  - Placed signatures are marked. The layer list names them, and Plot Studio warns
+    that exports and plots reproduce them.
+  - There are no accounts yet: anyone who can open the InkPlot server can use the
+    saved signatures. The library says so, and backups include them.
 - `.gitignore` and `.dockerignore` exclude data directories, Goodnotes files, PDFs,
   handwriting exports and secrets. Tests use synthetic fixtures only.
 

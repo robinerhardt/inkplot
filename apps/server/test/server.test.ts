@@ -62,6 +62,36 @@ describe('storage API', () => {
     expect((await app.inject('/api/printers')).json()[0]).toMatchObject({ firmware: 'marlin' });
   });
 
+  it('stores templates like documents', async () => {
+    const tpl = { ...createDocument('Briefkopf'), id: 'tpl_test' };
+    expect((await app.inject({ method: 'PUT', url: `/api/templates/${tpl.id}`, payload: tpl })).statusCode).toBe(200);
+    expect((await app.inject('/api/templates')).json()).toEqual([expect.objectContaining({ id: 'tpl_test', name: 'Briefkopf', pageCount: 1 })]);
+    expect((await app.inject({ method: 'PUT', url: `/api/templates/${tpl.id}`, payload: { ...tpl, pages: [] } })).statusCode).toBe(422);
+  });
+
+  it('stores signatures only with consent and deletes them for good', async () => {
+    const sig = {
+      format: 'inkplot-signature',
+      version: 1,
+      id: 'sig_test',
+      name: 'Alex',
+      createdAt: '2026-12-17T00:00:00Z',
+      updatedAt: '2026-12-17T00:00:00Z',
+      strokes: [{ points: [[0, 0], [10, 5]] }],
+      width: 10,
+      height: 5,
+      consent: { basis: 'own', signer: 'Alex Example', at: '2026-12-17T00:00:00Z' },
+    };
+    const { consent: _, ...withoutConsent } = sig;
+    expect((await app.inject({ method: 'PUT', url: '/api/signatures/sig_test', payload: withoutConsent })).statusCode).toBe(422);
+    expect((await app.inject({ method: 'PUT', url: '/api/signatures/sig_test', payload: sig })).statusCode).toBe(200);
+    expect((await app.inject('/api/signatures')).json()).toEqual([expect.objectContaining({ id: 'sig_test', signer: 'Alex Example', basis: 'own' })]);
+    expect((await app.inject({ method: 'DELETE', url: '/api/signatures/sig_test' })).statusCode).toBe(200);
+    expect((await app.inject('/api/signatures/sig_test')).statusCode).toBe(404);
+    expect(fs.readdirSync(path.join(dir, '.trash', 'signatures'))).toHaveLength(0);
+    expect(fs.readdirSync(path.join(dir, 'signatures'))).toHaveLength(0);
+  });
+
   it('persists settings', async () => {
     expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null });
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
@@ -82,6 +112,17 @@ describe('backup and restore', () => {
     const r = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: backup.rawPayload });
     expect(r.json()).toMatchObject({ ok: true, restored: 1 });
     expect((await app.inject(`/api/documents/${doc.id}`)).json().name).toBe('Backup me');
+  });
+
+  it('backs up and restores templates too', async () => {
+    const tpl = { ...createDocument('Vorlage'), id: 'tpl_backup' };
+    await app.inject({ method: 'PUT', url: `/api/templates/${tpl.id}`, payload: tpl });
+    const backup = await app.inject('/api/backup');
+    expect(Object.keys(unzipSync(new Uint8Array(backup.rawPayload)))).toContain('templates/tpl_backup.json');
+    await app.inject({ method: 'DELETE', url: `/api/templates/${tpl.id}` });
+    const r = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: backup.rawPayload });
+    expect(r.json()).toMatchObject({ ok: true, restored: 1 });
+    expect((await app.inject(`/api/templates/${tpl.id}`)).statusCode).toBe(200);
   });
 
   it('rejects invalid backups without writing anything', async () => {

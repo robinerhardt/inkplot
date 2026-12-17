@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Download, FilePen, FileUp, Mail, MoreHorizontal, Plus, Printer, Signature, Trash2 } from 'lucide-react';
-import { calibrationStatus, newId, type DocumentSummary, type InkDocument } from '@inkplot/core';
+import { Copy, Download, FilePen, FilePlus2, FileUp, LayoutTemplate, Mail, MoreHorizontal, Plus, Printer, Signature, Trash2 } from 'lucide-react';
+import { calibrationStatus, copyDocument, newId, type DocumentSummary, type InkDocument } from '@inkplot/core';
 import { api, downloadBlob, safeFilename } from '../api';
 import { formatDate, useLang, useT } from '../i18n';
 import { navigate, useApp } from '../store';
@@ -19,9 +19,40 @@ export function HomePage() {
   const [newOpen, setNewOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; doc: DocumentSummary } | null>(null);
+  const [tplMenu, setTplMenu] = useState<{ x: number; y: number; tpl: DocumentSummary } | null>(null);
+  const [templates, setTemplates] = useState<DocumentSummary[]>([]);
+  const [fromTemplate, setFromTemplate] = useState<string | null>(null);
   const docs = [...app.documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const loadTemplates = () =>
+    api.templates
+      .list()
+      .then((l) => setTemplates([...l].sort((a, b) => a.name.localeCompare(b.name))))
+      .catch(() => setTemplates([]));
+  useEffect(() => {
+    void loadTemplates();
+  }, []);
 
-  const docAction = async (action: 'duplicate' | 'export' | 'delete', s: DocumentSummary) => {
+  /** Store a copy of the document as a template; a template of the same name is replaced after asking. */
+  const saveAsTemplate = async (d: InkDocument) => {
+    const same = templates.find((x) => x.name === d.name);
+    if (same && !(await confirm(t('tpl.replace', { name: d.name }), { confirmLabel: t('tpl.replaceLabel') }))) return;
+    const id = same?.id ?? newId('tpl');
+    await api.templates.put(id, copyDocument(d, id, d.name));
+    await loadTemplates();
+    toast(t('tpl.saved', { name: d.name }));
+  };
+
+  const deleteTemplate = async (s: DocumentSummary) => {
+    if (!(await confirm(t('tpl.confirmDelete', { name: s.name }), { danger: true }))) return;
+    try {
+      await api.templates.remove(s.id);
+      await loadTemplates();
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    }
+  };
+
+  const docAction = async (action: 'duplicate' | 'export' | 'delete' | 'template', s: DocumentSummary) => {
     try {
       if (action === 'delete') {
         if (!(await confirm(t('common.confirmDelete', { name: s.name }), { danger: true }))) return;
@@ -35,8 +66,11 @@ export function HomePage() {
         downloadBlob(JSON.stringify(d, null, 1), `${safeFilename(d.name)}.inkplot.json`, 'application/json');
         return;
       }
-      const now = new Date().toISOString();
-      const copy = { ...d, id: newId('doc'), name: `${d.name} (copy)`, createdAt: now, updatedAt: now };
+      if (action === 'template') {
+        await saveAsTemplate(d);
+        return;
+      }
+      const copy = copyDocument(d, newId('doc'), t('common.copyOf', { name: d.name }));
       await api.documents.put(copy.id, copy);
       await app.refreshDocuments();
     } catch (e) {
@@ -124,7 +158,7 @@ export function HomePage() {
                       </div>
                       <button
                         className="icon-btn small"
-                        aria-label={`${d.name}: menu`}
+                        aria-label={t('common.menuFor', { name: d.name })}
                         onClick={(e) => {
                           e.stopPropagation();
                           const r = e.currentTarget.getBoundingClientRect();
@@ -140,6 +174,62 @@ export function HomePage() {
             </div>
           )}
         </section>
+
+        {templates.length > 0 && (
+          <section className="section" aria-labelledby="tpl-h">
+            <h2 id="tpl-h">{t('tpl.mine')}</h2>
+            <p className="faint" style={{ marginTop: -6 }}>
+              {t('tpl.hint')}
+            </p>
+            <div className="tiles">
+              {templates.map((d) => {
+                const w = d.firstPage?.width ?? 210;
+                const h = d.firstPage?.height ?? 297;
+                const k = 110 / Math.max(w, h);
+                return (
+                  <div
+                    key={d.id}
+                    className="tile"
+                    role="button"
+                    tabIndex={0}
+                    data-testid="template-tile"
+                    onClick={() => setFromTemplate(d.id)}
+                    onKeyDown={(e) => e.key === 'Enter' && setFromTemplate(d.id)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setTplMenu({ x: e.clientX, y: e.clientY, tpl: d });
+                    }}
+                  >
+                    <div className="tile-thumb">
+                      <DocThumb summary={d} width={w * k} height={h * k} source="templates" />
+                    </div>
+                    <div className="tile-body">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="tile-title">
+                          <LayoutTemplate size={13} className="faint" /> {d.name}
+                        </div>
+                        <div className="faint" style={{ fontSize: 12 }}>
+                          {d.pageCount === 1 ? t('common.page') : t('common.pages', { n: d.pageCount })} · {Math.round(w)} × {Math.round(h)} mm
+                        </div>
+                      </div>
+                      <button
+                        className="icon-btn small"
+                        aria-label={t('common.menuFor', { name: d.name })}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setTplMenu({ x: r.left, y: r.bottom + 4, tpl: d });
+                        }}
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <div className="grid2" style={{ gap: 18, alignItems: 'start' }}>
           <section className="card" aria-labelledby="prof-h">
@@ -166,7 +256,28 @@ export function HomePage() {
           <PrinterSummaryCard />
         </div>
       </div>
-      {newOpen && <NewDocumentDialog onClose={() => setNewOpen(false)} />}
+      {(newOpen || fromTemplate) && (
+        <NewDocumentDialog
+          templates={templates}
+          initialTemplate={fromTemplate ?? undefined}
+          onClose={() => {
+            setNewOpen(false);
+            setFromTemplate(null);
+          }}
+        />
+      )}
+      {tplMenu && (
+        <ContextMenu
+          x={tplMenu.x}
+          y={tplMenu.y}
+          onClose={() => setTplMenu(null)}
+          items={[
+            { label: t('tpl.newFrom'), icon: <FilePlus2 size={14} />, onSelect: () => setFromTemplate(tplMenu.tpl.id) },
+            'separator',
+            { label: t('common.delete'), icon: <Trash2 size={14} />, danger: true, onSelect: () => void deleteTemplate(tplMenu.tpl) },
+          ]}
+        />
+      )}
       {importFile && <ImportDialog file={importFile} onClose={() => setImportFile(null)} />}
       {menu && (
         <ContextMenu
@@ -177,6 +288,7 @@ export function HomePage() {
             { label: t('common.open'), icon: <FilePen size={14} />, onSelect: () => navigate({ name: 'editor', id: menu.doc.id }) },
             { label: t('common.duplicate'), icon: <Copy size={14} />, onSelect: () => void docAction('duplicate', menu.doc) },
             { label: t('common.export'), icon: <Download size={14} />, onSelect: () => void docAction('export', menu.doc) },
+            { label: t('tpl.saveAs'), icon: <LayoutTemplate size={14} />, onSelect: () => void docAction('template', menu.doc) },
             'separator',
             { label: t('common.delete'), icon: <Trash2 size={14} />, danger: true, onSelect: () => void docAction('delete', menu.doc) },
           ]}
@@ -228,7 +340,7 @@ function PrinterSummaryCard() {
 /** Documents loaded for thumbnails, keyed by id + updatedAt so edits refresh them. */
 const thumbCache = new Map<string, Promise<InkDocument | null>>();
 
-function DocThumb({ summary, width, height }: { summary: DocumentSummary; width: number; height: number }) {
+function DocThumb({ summary, width, height, source = 'documents' }: { summary: DocumentSummary; width: number; height: number; source?: 'documents' | 'templates' }) {
   const app = useApp();
   const ref = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<InkDocument | null>(null);
@@ -240,10 +352,10 @@ function DocThumb({ summary, width, height }: { summary: DocumentSummary; width:
     const io = new IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return;
       io.disconnect();
-      const key = `${summary.id}@${summary.updatedAt}`;
+      const key = `${source}/${summary.id}@${summary.updatedAt}`;
       let p = thumbCache.get(key);
       if (!p) {
-        p = api.documents.get(summary.id).catch(() => null);
+        p = api[source].get(summary.id).catch(() => null);
         thumbCache.set(key, p);
       }
       void p.then((d) => alive && setDoc(d));
@@ -253,7 +365,7 @@ function DocThumb({ summary, width, height }: { summary: DocumentSummary; width:
       alive = false;
       io.disconnect();
     };
-  }, [summary.id, summary.updatedAt]);
+  }, [summary.id, summary.updatedAt, source]);
   const page = doc?.pages[0];
   return (
     <div ref={ref} className="paper-mini" style={{ width, height, overflow: 'hidden' }}>

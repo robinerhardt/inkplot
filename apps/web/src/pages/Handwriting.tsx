@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useMemo, useState } from 'react';
-import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, Plus, RotateCcw, Signature, Trash2 } from 'lucide-react';
+import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, FileSignature, Plus, RotateCcw, Signature, Trash2 } from 'lucide-react';
 import {
   BUILTIN_COLLECTIONS,
   createProfile,
@@ -19,6 +19,7 @@ import {
 import { downloadBlob, safeFilename } from '../api';
 import { useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
+import { SignatureLibrary } from '../components/Signatures';
 import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
 import { TestView } from './HandwritingTest';
@@ -28,6 +29,7 @@ export function HandwritingPage({ id }: { id?: string }) {
   const t = useT();
   const app = useApp();
   const [creating, setCreating] = useState(false);
+  const signatures = id === 'signatures';
   const profile = app.profiles.find((p) => p.id === id) ?? (id ? undefined : app.profiles[0]);
 
   return (
@@ -43,13 +45,19 @@ export function HandwritingPage({ id }: { id?: string }) {
           </button>
         </header>
         {app.profiles.length === 0 ? (
-          <div className="card">
-            <Empty icon={<Signature size={40} />} title={t('hw.noProfiles')} hint={t('hw.noProfilesHint')}>
-              <button className="btn primary" onClick={() => setCreating(true)}>
-                <Plus size={16} /> {t('hw.newProfile')}
-              </button>
-            </Empty>
-          </div>
+          <>
+            <div className="card">
+              <Empty icon={<Signature size={40} />} title={t('hw.noProfiles')} hint={t('hw.noProfilesHint')}>
+                <button className="btn primary" onClick={() => setCreating(true)}>
+                  <Plus size={16} /> {t('hw.newProfile')}
+                </button>
+                <a className="btn" href="#/handwriting/signatures">
+                  <FileSignature size={16} /> {t('sig.title')}
+                </a>
+              </Empty>
+            </div>
+            {signatures && <SignatureLibrary />}
+          </>
         ) : (
           <div className="split" style={{ '--split-side': '220px' } as React.CSSProperties}>
             <div className="card" style={{ padding: 8 }}>
@@ -60,9 +68,14 @@ export function HandwritingPage({ id }: { id?: string }) {
                     <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.name}</span>
                   </a>
                 ))}
+                <div className="divider" role="separator" />
+                <a className="list-item" aria-current={signatures} href="#/handwriting/signatures" style={{ color: 'inherit', textDecoration: 'none' }} data-testid="signature-library">
+                  <FileSignature size={16} className="faint" />
+                  <span style={{ flex: 1 }}>{t('sig.title')}</span>
+                </a>
               </div>
             </div>
-            {profile ? <ProfileView key={profile.id} profile={profile} /> : <Notice kind="err">404</Notice>}
+            {signatures ? <SignatureLibrary /> : profile ? <ProfileView key={profile.id} profile={profile} /> : <Notice kind="err">404</Notice>}
           </div>
         )}
       </div>

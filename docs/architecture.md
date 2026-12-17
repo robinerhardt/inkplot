@@ -101,7 +101,9 @@ A filesystem store under `INKPLOT_DATA_DIR` (default `./data`, `/data` in Docker
 ```
 data/
   documents/<id>.json        InkPlot project files (format "inkplot-document")
+  templates/<id>.json        reusable documents (same format); "new from template" copies one
   profiles/<id>.json         handwriting person + styles (format "inkplot-profile")
+  signatures/<id>.json       signature library (format "inkplot-signature"), deleted for good
   printers/<id>.json         printer profiles
   settings.json
   backups/                   created on demand (zip)

@@ -358,3 +358,13 @@ button.issue-char:hover { border-color: var(--accent); color: var(--accent); }
   .letter-grid { grid-template-columns: 1fr; }
   .letter-form { position: static; }
 }
+
+/* Signatures */
+.signature-pad { display: flex; flex-direction: column; gap: 8px; }
+.signature-pad-surface { border: 1px solid var(--border); border-radius: 8px; background: #fbfaf7; overflow: hidden; }
+.signature-card { display: flex; align-items: center; gap: 14px; }
+.signature-thumb { width: 180px; display: flex; justify-content: center; color: var(--text); }
+.signature-choice { gap: 12px; padding: 8px; }
+.signature-choice[aria-selected='true'] { outline: 2px solid var(--accent); }
+.signature-preview { color: var(--text); max-width: 100%; }
+@media (max-width: 1100px) { .hide-narrow { display: none; } }

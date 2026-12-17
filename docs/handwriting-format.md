@@ -123,6 +123,31 @@ the text has the same neighbours.
 change. Older InkPlot versions validate only the fields they know, so they accept
 such files and ignore these fields.
 
+## Signatures (`inkplot-signature`)
+
+Signatures are not part of a profile. Each one is its own file in the signature
+library (`signatures/<id>.json`):
+
+```json
+{
+  "format": "inkplot-signature",
+  "version": 1,
+  "id": "sig_…",
+  "name": "Full signature",
+  "strokes": [{ "points": [[0, 8.3, 0, 0.42], [1.2, 7.9, 16, 0.45]] }],
+  "width": 50,
+  "height": 10,
+  "consent": { "basis": "own", "signer": "Alex Example", "at": "2026-12-17T19:21:56Z" },
+  "createdAt": "…",
+  "updatedAt": "…"
+}
+```
+
+Strokes are in mm with the top-left of their bounding box at 0, 0. Timing and pen
+pressure are kept when the device reports them. `basis` is `own` or `permission`, and
+the server refuses a signature without a consent record. A placed signature is a copy:
+an ink object with `"signature": { "id", "name" }` in the document.
+
 ## Generation engine (variant-based, deterministic)
 
 Input: text, style, box width, target x-height (mm), a variation preset and a seed.

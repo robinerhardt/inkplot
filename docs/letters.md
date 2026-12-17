@@ -70,6 +70,27 @@ does the same for one text.
 The 年賀状 template suggests 謹賀新年 and the date of the coming new year in the
 Reiwa era written in kanji (令和九年　元旦 for 2027). You can change both.
 
+## Templates of your own
+
+Any document can become a template: **Save as template** in the document's menu on
+the start page. **New document** then offers it under *Your templates*, and the copy
+keeps its pages, guides, pens and letter settings (such as the sender and the
+handwriting). A template made from a letter opens again in the letter studio. To change
+a template, make a document from it, edit it, and save it as a template under the same
+name. InkPlot asks before replacing it.
+
+## Signature
+
+Choose a signature from the library (**Handwriting → Signatures**). It is placed
+below the last line of the body, aligned like the text, at the width you set. If
+the last page is full, it moves to a new page. Someone else's signature is only
+placed after you confirm that they agree to this letter. Vertical letters get no
+signature. If a chosen signature has been deleted from the library, the studio
+says so and places none.
+
+Signatures are stored apart from handwriting profiles and always with a consent
+record. See [security.md](security.md#data-and-privacy).
+
 ## Printing and plotting
 
 **Plot** opens the letter in Plot Studio. With **All pages** selected, the exports cover

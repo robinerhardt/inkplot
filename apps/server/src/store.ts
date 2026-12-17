@@ -36,6 +36,8 @@ export interface CollectionSpec<T, S> {
   validate(data: unknown): T;
   idOf(item: T): string;
   summarize(item: T): S;
+  /** Delete files at once instead of moving them to the trash (signatures). */
+  hardDelete?: boolean;
 }
 
 /** A directory of `<id>.json` files. Ids are validated so they can never escape the directory. */
@@ -106,11 +108,15 @@ export class JsonCollection<T, S> {
     return item;
   }
 
-  /** Soft delete: moved to .trash/<collection>/ so accidental deletions can be recovered by hand. */
+  /**
+   * Soft delete: moved to .trash/<collection>/ so accidental deletions can be recovered by hand.
+   * Collections with `hardDelete` remove the file for good.
+   */
   async remove(id: string): Promise<void> {
     const f = this.file(id);
     try {
-      await fs.rename(f, path.join(this.trash, `${id}.${Date.now()}.json`));
+      if (this.spec.hardDelete) await fs.unlink(f);
+      else await fs.rename(f, path.join(this.trash, `${id}.${Date.now()}.json`));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new NotFoundError(`${this.spec.name}/${id}`);
       throw e;

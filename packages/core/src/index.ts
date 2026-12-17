@@ -9,6 +9,7 @@ export * from './document/factory.js';
 export * from './document/validate.js';
 export * from './document/templates.js';
 export * from './document/letter.js';
+export * from './document/signature.js';
 
 export * from './fonts/index.js';
 export * from './text/graphemes.js';

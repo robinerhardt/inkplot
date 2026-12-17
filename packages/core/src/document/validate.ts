@@ -98,6 +98,10 @@ export function validateDocument(data: unknown): InkDocument {
             }
           });
         }
+        if (o.signature !== undefined && c.obj(`${path}.signature`, o.signature)) {
+          c.id(`${path}.signature.id`, o.signature.id);
+          c.str(`${path}.signature.name`, o.signature.name, 200);
+        }
         break;
       case 'text':
         c.str(`${path}.text`, o.text, 200_000);
@@ -243,6 +247,10 @@ export function validateDocument(data: unknown): InkDocument {
       if (l.variation.connect !== undefined) c.bool('$.letter.variation.connect', l.variation.connect);
     }
     if (l.followRuling !== undefined) c.bool('$.letter.followRuling', l.followRuling);
+    if (l.signature !== undefined && c.obj('$.letter.signature', l.signature)) {
+      c.id('$.letter.signature.id', l.signature.id);
+      c.num('$.letter.signature.width', l.signature.width, 5, 300);
+    }
   }
   c.throwIfAny();
   return data as InkDocument;

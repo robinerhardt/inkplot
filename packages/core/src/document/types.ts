@@ -100,6 +100,8 @@ export interface InkObject extends ObjectBase {
   type: 'ink';
   strokes: InkStroke[];
   source?: { kind: 'freehand' | 'goodnotes' | 'pdf' | 'svg' | 'capture'; exact: boolean; ref?: string };
+  /** Set when the strokes are a signature from the signature library (placed by the user). */
+  signature?: { id: string; name: string };
 }
 
 export interface TextObject extends ObjectBase {
@@ -227,6 +229,8 @@ export interface LetterSpec {
   variation: TextObject['variation'];
   /** Ruled templates: write on the rules (default true). */
   followRuling?: boolean;
+  /** A signature from the library, placed below the last line of the body, `width` mm wide. */
+  signature?: { id: string; width: number };
 }
 
 export interface InkDocument {

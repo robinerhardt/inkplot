@@ -75,6 +75,11 @@ export function createPage(width = 210, height = 297, margins: Margins = DEFAULT
   };
 }
 
+/** A deep copy under a new id and name: duplicates, templates and documents made from templates. */
+export function copyDocument(doc: InkDocument, id: string, name: string, now = new Date().toISOString()): InkDocument {
+  return { ...structuredClone(doc), id, name, createdAt: now, updatedAt: now };
+}
+
 export function createDocument(name = 'Untitled', width = 210, height = 297): InkDocument {
   const now = new Date().toISOString();
   return {

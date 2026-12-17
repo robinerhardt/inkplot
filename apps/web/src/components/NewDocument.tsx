@@ -1,31 +1,48 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useState } from 'react';
-import { createDocument, findTemplate, PAGE_TEMPLATES, PAPER_SIZES, pageFromTemplate } from '@inkplot/core';
+import { useEffect, useState } from 'react';
+import { copyDocument, createDocument, findTemplate, newId, PAGE_TEMPLATES, PAPER_SIZES, pageFromTemplate, type DocumentSummary } from '@inkplot/core';
 import { api } from '../api';
 import { useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
 import { Dialog, errorMessage, NumField, Notice, Seg } from '../ui';
 
-export function NewDocumentDialog({ onClose }: { onClose: () => void }) {
+/**
+ * New document: a paper size, built-in stationery, or one of the user's templates (`templates`,
+ * `initialTemplate` preselects one), whose pages, pens and letter settings are copied.
+ */
+export function NewDocumentDialog({ onClose, templates: given, initialTemplate }: { onClose: () => void; templates?: DocumentSummary[]; initialTemplate?: string }) {
   const t = useT();
   const app = useApp();
-  const [name, setName] = useState(t('home.newDocTitle'));
-  const [size, setSize] = useState('A4');
+  const [templates, setTemplates] = useState<DocumentSummary[]>(given ?? []);
+  useEffect(() => {
+    if (given) return;
+    api.templates
+      .list()
+      .then((l) => setTemplates([...l].sort((a, b) => a.name.localeCompare(b.name))))
+      .catch(() => setTemplates([]));
+  }, [given]);
+  const initial = templates.find((x) => x.id === initialTemplate);
+  const [name, setName] = useState(initial?.name ?? t('home.newDocTitle'));
+  const [size, setSize] = useState(initial ? `user:${initial.id}` : 'A4');
+  const mine = size.startsWith('user:') ? templates.find((x) => x.id === size.slice(5)) : undefined;
   const [landscape, setLandscape] = useState(false);
   const [custom, setCustom] = useState({ w: 210, h: 297 });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const template = size.startsWith('tpl:') ? findTemplate(size.slice(4)) : undefined;
-  const paper = template ? { width: template.width, height: template.height } : PAPER_SIZES.find((p) => p.id === size);
+  const paper = template ? { width: template.width, height: template.height } : mine ? { width: mine.firstPage?.width ?? 210, height: mine.firstPage?.height ?? 297 } : PAPER_SIZES.find((p) => p.id === size);
   const w0 = paper ? paper.width : custom.w;
   const h0 = paper ? paper.height : custom.h;
-  const [w, h] = landscape && !template ? [h0, w0] : [w0, h0];
+  const fixed = !!template || !!mine;
+  const [w, h] = landscape && !fixed ? [h0, w0] : [w0, h0];
 
   const create = async () => {
     setBusy(true);
     try {
-      const doc = createDocument(name.trim() || t('common.untitled'), w, h);
+      const title = name.trim() || t('common.untitled');
+      let doc = createDocument(title, w, h);
       if (template) doc.pages = [pageFromTemplate(template)];
+      if (mine) doc = copyDocument(await api.templates.get(mine.id), newId('doc'), title);
       await api.documents.put(doc.id, doc);
       await app.refreshDocuments();
       onClose();
@@ -66,6 +83,15 @@ export function NewDocumentDialog({ onClose }: { onClose: () => void }) {
               </option>
             ))}
             <option value="custom">{t('home.custom')}</option>
+            {templates.length > 0 && (
+              <optgroup label={t('tpl.mine')}>
+                {templates.map((x) => (
+                  <option key={x.id} value={`user:${x.id}`}>
+                    {x.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
             <optgroup label={t('home.stationery')}>
               {PAGE_TEMPLATES.map((x) => (
                 <option key={x.id} value={`tpl:${x.id}`}>
@@ -78,7 +104,7 @@ export function NewDocumentDialog({ onClose }: { onClose: () => void }) {
         <div className="field">
           <span>{t('home.orientation')}</span>
           <Seg
-            disabled={!!template}
+            disabled={fixed}
             value={landscape ? 'l' : 'p'}
             onChange={(v) => setLandscape(v === 'l')}
             options={[

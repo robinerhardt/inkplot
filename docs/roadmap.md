@@ -79,9 +79,9 @@ section lists the foundation they build on.
 | Margins, alignment, paragraph spacing, line height, indentation | Tested, verified in browser | Paragraph spacing, first-line indent and justification in the editor and the letter studio |
 | Letter, postcard, envelope and custom paper templates | Tested, verified in browser | 19 stationery templates (letters, postcards, envelopes, Japanese); JIS B4–B6, はがき and envelope sizes; postal boxes and stamp areas approximate |
 | Ruled, dotted and grid writing guides | Tested, verified in browser | Backgrounds and template guides (boxes, rules, manuscript squares) are visual only; text keeps to a template's rules or squares; guides plot only after an explicit action |
-| Reusable document templates | Missing | |
+| Reusable document templates | Tested, verified in browser | Save any document as a template; new documents copy its pages, guides, pens and letter settings |
 | PDF background import (reference-only or plottable) | Missing | |
-| Signature library with privacy safeguards | Missing | |
+| Signature library with privacy safeguards | Tested, verified in browser | Drawn on a pad (pen pressure, pen over touch) or taken from editor ink. Consent is recorded and someone else's signature needs a per-document confirmation. Placed copies are marked, exports warn, deleting removes the file at once. Insert in the editor, or after the last line of a letter |
 | Print-ready previews with accurate dimensions | Tested, verified in browser | Vector PDF at true size with exactly the plotted lines (same paths as SVG and G-code); letter studio page previews |
 | Batch document and page export | Tested, verified in browser | All pages of a document: one PDF, or a ZIP with one SVG, dry-run or G-code file per page; calibration and safety checks per page, nothing exported if one page fails |
 | Backgrounds and guides never plotted unintentionally | Tested | Images are `plot: false`; guides are not geometry |

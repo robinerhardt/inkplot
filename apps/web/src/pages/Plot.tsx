@@ -6,6 +6,7 @@ import {
   calibrationStatus,
   CalibrationRequiredError,
   checkProgramSafety,
+  documentSignatures,
   exportGcode,
   exportPlotPdf,
   exportPlotSvg,
@@ -108,6 +109,8 @@ export function PlotPage({ id }: { id?: string }) {
       pens: plot.pens,
     };
   }, [doc, pageIndex, optimize, printer, calib, app.resolver]);
+
+  const signatures = useMemo(() => (doc ? documentSignatures(doc) : []), [doc]);
 
   if (!docId) {
     return (
@@ -308,6 +311,7 @@ export function PlotPage({ id }: { id?: string }) {
                   ))}
                 </>
               )}
+              {signatures.length > 0 && <Notice kind="warn">{t('sig.docContains', { list: signatures.map((s) => t('sig.onPage', { name: s.name, page: s.page })).join(', ') })}</Notice>}
               {doc.pages.length > 1 && (
                 <Seg
                   label={t('plot.scope')}

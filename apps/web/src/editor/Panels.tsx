@@ -72,6 +72,7 @@ export function PagesPanel({ ed, resolver }: { ed: EditorApi; resolver: Resource
 }
 
 function objLabel(o: DocObject, t: ReturnType<typeof useT>): string {
+  if (o.type === 'ink' && o.signature) return t('sig.label', { name: o.signature.name });
   if (o.name) return o.name;
   if (o.type === 'text') return `“${o.text.slice(0, 24)}${o.text.length > 24 ? '…' : ''}”`;
   return t(`editor.object.${o.type}` as MessageKey);

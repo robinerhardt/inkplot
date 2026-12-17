@@ -18,6 +18,8 @@ import {
   type LetterSpec,
   type PageTemplate,
   type TemplateGroup,
+  type SignatureRecord,
+  type SignatureSummary,
   type VariationPreset,
 } from '@inkplot/core';
 import { api } from '../api';
@@ -31,6 +33,14 @@ const ROLES: readonly FrameRole[] = ['greeting', 'sender', 'recipient', 'name', 
 const GROUPS: readonly TemplateGroup[] = ['letter', 'card', 'envelope', 'japanese'];
 const PRESETS: readonly VariationPreset[] = ['exact', 'consistent', 'neat', 'natural', 'casual', 'varied'];
 const NOT_LETTER = '\u0000not-letter';
+
+/**
+ * The spec to lay out: a chosen signature is placed once it is loaded (and agreed to), and
+ * reported as missing only when loading it failed, never while it is still loading.
+ */
+function placeable(s: LetterSpec, ready: boolean, failed: string | null): LetterSpec {
+  return !s.signature || ready || failed === s.signature.id ? s : { ...s, signature: undefined };
+}
 /** Stationery a new letter starts on, by interface language. */
 const START_TEMPLATE: Partial<Record<string, string>> = { ja: 'binsen-vertical' };
 
@@ -60,6 +70,32 @@ export function LetterPage({ id }: { id?: string }) {
   const [existing, setExisting] = useState<InkDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [signatures, setSignatures] = useState<SignatureSummary[]>([]);
+  const [sigRecord, setSigRecord] = useState<SignatureRecord | null>(null);
+  // Someone else's signature is only placed once the user confirms they agree to this letter;
+  // a letter saved with one was confirmed when it was made.
+  const [sigAgreed, setSigAgreed] = useState(false);
+  /** Id of a chosen signature that could not be loaded (deleted from the library). */
+  const [sigFailed, setSigFailed] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.signatures
+      .list()
+      .then(setSignatures)
+      .catch(() => setSignatures([]));
+  }, []);
+  const sigId = spec.signature?.id;
+  useEffect(() => {
+    if (!sigId) return;
+    let live = true;
+    api.signatures
+      .get(sigId)
+      .then((r) => live && setSigRecord(r))
+      .catch(() => live && setSigFailed(sigId));
+    return () => {
+      live = false;
+    };
+  }, [sigId]);
 
   // Open a letter document to edit it again (the page remounts for each document id).
   useEffect(() => {
@@ -71,8 +107,10 @@ export function LetterPage({ id }: { id?: string }) {
         if (!live) return;
         setExisting(doc);
         setName(doc.name);
-        if (doc.letter) setSpec(doc.letter);
-        else setLoadError(NOT_LETTER);
+        if (doc.letter) {
+          setSpec(doc.letter);
+          setSigAgreed(!!doc.letter.signature);
+        } else setLoadError(NOT_LETTER);
       })
       .catch((e) => live && setLoadError(errorMessage(e)));
     return () => {
@@ -82,7 +120,9 @@ export function LetterPage({ id }: { id?: string }) {
 
   const template = findTemplate(spec.template) ?? PAGE_TEMPLATES[0]!;
   const deferred = useDeferredValue(spec);
-  const result = useMemo(() => buildLetter(deferred, app.resolver), [deferred, app.resolver]);
+  const sigReady = !!sigRecord && sigRecord.id === spec.signature?.id && (sigRecord.consent.basis === 'own' || sigAgreed);
+  const letterOptions = useMemo(() => ({ signature: sigReady && sigRecord ? sigRecord : undefined }), [sigReady, sigRecord]);
+  const result = useMemo(() => buildLetter(placeable(deferred, sigReady, sigFailed), app.resolver, letterOptions), [deferred, sigReady, sigFailed, app.resolver, letterOptions]);
   const preview = useMemo<InkDocument>(() => ({ ...createDocument(name), pens: existing?.pens ?? createDocument().pens, pages: result.pages }), [result.pages, existing, name]);
   const set = (patch: Partial<LetterSpec>) => setSpec((s) => ({ ...s, ...patch }));
   const setField = (role: FrameRole, value: string) => setSpec((s) => ({ ...s, fields: { ...s.fields, [role]: value } }));
@@ -98,6 +138,7 @@ export function LetterPage({ id }: { id?: string }) {
   };
 
   const roles = ROLES.filter((r) => template.frames.some((f) => f.role === r));
+  const vertical = template.frames.some((f) => f.role === 'body' && f.vertical);
   const ruling = template.frames.find((f) => f.role === 'body' && f.ruling)?.ruling;
   const squares = !!ruling?.cell && spec.followRuling !== false;
   const onRules = !!ruling && spec.followRuling !== false;
@@ -112,7 +153,7 @@ export function LetterPage({ id }: { id?: string }) {
   const save = async () => {
     setBusy(true);
     try {
-      const built = buildLetter(spec, app.resolver);
+      const built = buildLetter(placeable(spec, sigReady, sigFailed), app.resolver, letterOptions);
       if (!built.fontAvailable) throw new Error(t('letter.noFont'));
       const now = new Date().toISOString();
       const title = name.trim() || t('letter.defaultName');
@@ -292,6 +333,41 @@ export function LetterPage({ id }: { id?: string }) {
               </label>
             )}
           </div>
+        
+          <div className="field">
+            <span>{t('sig.one')}</span>
+            <div className="grid2">
+              <select
+                className="input small"
+                value={spec.signature?.id ?? ''}
+                disabled={vertical}
+                data-testid="letter-signature"
+                onChange={(e) => {
+                  const chosen = signatures.find((s) => s.id === e.currentTarget.value);
+                  setSigAgreed(false);
+                  set({ signature: chosen ? { id: chosen.id, width: Math.min(200, Math.max(10, Math.round(chosen.width))) } : undefined });
+                }}
+              >
+                <option value="">{t('sig.letterNone')}</option>
+                {signatures.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+                {spec.signature && !signatures.some((s) => s.id === spec.signature!.id) && <option value={spec.signature.id}>{t('sig.deletedOption')}</option>}
+              </select>
+              {spec.signature && !vertical && (
+                <NumField label="" title={t('sig.width')} value={spec.signature.width} min={10} max={200} step={1} digits={1} suffix="mm" onChange={(v) => v !== null && set({ signature: { ...spec.signature!, width: v } })} />
+              )}
+            </div>
+            {vertical && <span className="faint">{t('sig.letterVertical')}</span>}
+            {!vertical && sigRecord && sigRecord.id === spec.signature?.id && sigRecord.consent.basis === 'permission' && (
+              <label className="check">
+                <input type="checkbox" checked={sigAgreed} onChange={(e) => setSigAgreed(e.currentTarget.checked)} />
+                <span>{t('sig.agreeDocument', { signer: sigRecord.consent.signer })}</span>
+              </label>
+            )}
+          </div>
         </section>
         <section className="letter-preview" aria-label={t('letter.preview')} aria-live="polite">
           <p className="muted">
@@ -305,6 +381,8 @@ export function LetterPage({ id }: { id?: string }) {
           {missing && <Notice kind="warn">{t('editor.skippedGlyphs', { chars: missing })}</Notice>}
           {fallback && <Notice kind="warn">{t('editor.missingGlyphs', { chars: fallback })}</Notice>}
           {composed && <Notice kind="info">{t('editor.composedGlyphs', { chars: composed })}</Notice>}
+          {result.signature === 'missing' && <Notice kind="warn">{t('sig.letterMissing')}</Notice>}
+          {result.signature === 'no-room' && <Notice kind="warn">{t('sig.letterNoRoom')}</Notice>}
           <div className="letter-pages">
             {result.pages.map((p, i) => (
               <figure key={p.id} className="letter-page" style={{ aspectRatio: `${p.width} / ${p.height}`, maxWidth: p.width > p.height ? 560 : 400 }}>
