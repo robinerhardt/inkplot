@@ -130,3 +130,16 @@ export function resolvePen(doc: InkDocument, layer: Layer | undefined, obj: DocO
   const id = obj?.penId ?? layer?.penId;
   return doc.pens.find((p) => p.id === id) ?? doc.pens[0] ?? DEFAULT_PEN;
 }
+
+/** The text of all text objects of a document (also inside groups), one object per line, page by page. */
+export function documentText(doc: InkDocument): string {
+  const out: string[] = [];
+  const walk = (objs: readonly DocObject[]) => {
+    for (const o of objs) {
+      if (o.type === 'text') out.push(o.text);
+      else if (o.type === 'group') walk(o.children);
+    }
+  };
+  for (const p of doc.pages) for (const l of p.layers) walk(l.objects);
+  return out.join('\n');
+}

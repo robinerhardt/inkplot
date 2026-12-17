@@ -28,7 +28,10 @@ on its own as `.inkfont.json`.
   "name": "Alex Example",
   "consent": { "confirmed": true, "date": "2026-12-17", "note": "own handwriting" },
   "createdAt": "…", "updatedAt": "…",
-  "styles": [ /* Style */ ]
+  "styles": [ /* Style */ ],
+  "collections": [           // optional: the writer's own character collections for training
+    { "id": "col_…", "name": "Family", "chars": ["L", "e", "山", "田"] }
+  ]
 }
 ```
 
@@ -190,7 +193,51 @@ identical output (covered by tests).
 
 ## Quality report
 
-For each style: coverage of the selected character sets (lowercase, uppercase,
-digits, German, punctuation), the number of variants per grapheme (target 10–20 for
-frequent letters), missing graphemes, near-duplicate variants (by stroke-distance),
-approximate (non-exact) sample share, and outliers in size.
+For each style:
+
+- coverage of the Latin character sets, of the kana and kanji collections the style
+  has begun, and of the writer's own collections;
+- the number of variants per character against a target: 12 for frequent letters, 8
+  for frequent kana, 5 for other characters, 4 for other kana and 3 for kanji;
+- how much the variants of a character differ (mean stroke distance in x-heights);
+- near-duplicate variants and *outliers*: samples far from the other samples of their
+  character (at least three), which are often slips;
+- the share of approximate (non-exact) samples.
+
+## Training
+
+**Collections.** Built in: the Latin sets, letter pairs and short words; hiragana and
+katakana with voiced and small forms; Japanese punctuation and marks; the kyōiku kanji
+by school grade (MEXT, 2017); the remaining Jōyō kanji; Jinmeiyō kanji and their
+variant forms. Writers can make their own collections from any text (stored in the
+profile as `collections`). Any document can serve as a collection of the characters it
+uses.
+
+**What to capture next.** For a collection or a document, InkPlot lists characters the
+style cannot draw at all first, then those it only composes (が from か and ゛), then
+those with only approximate samples, then those with fewer variants than their target.
+Characters a document uses often come first and get a higher target (up to 12).
+Characters that differ only in width or typography from a captured one (Ａ and A, ’
+and ') count as covered. For a document, InkPlot also proposes short phrases from the
+text that hold the most characters still missing.
+
+**Cells.** Kanji, kana and Japanese punctuation are captured in a square cell. The
+sample keeps its place in the cell: x = 0 at the cell's left edge, the baseline 0.88
+cells below its top, advance one cell (`cellSize`). This is how 、 stays low and っ
+small.
+
+**Words and sentences.** A text of several characters is written as a whole and then
+split:
+
+- In a row of cells (Japanese text) each stroke belongs to the cell that holds most of it.
+- On a line, InkPlot proposes boundaries where little ink crosses, the widths fit the
+  characters (narrow i, wide m, square kanji; the style's own widths where known) and
+  word spaces fall into gaps.
+- Strokes that lie mostly in one character go to it whole (an i-dot written last).
+  Joining strokes of cursive writing are cut at the boundary, and the letter keeps the
+  cut as its edge, so it can join again.
+
+The writer can move boundaries and give strokes to another character by hand. Each
+character becomes a sample with its neighbours as `context`; the whole word can be
+kept as well. The same splitting works on ink in the editor and on strokes imported
+from Goodnotes, top to bottom for vertical writing.

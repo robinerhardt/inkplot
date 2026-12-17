@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, Eraser, Plus, RotateCcw, Signature, SkipForward, Trash2, Undo2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, Plus, RotateCcw, Signature, Trash2 } from 'lucide-react';
 import {
-  CHARACTER_SETS,
+  BUILTIN_COLLECTIONS,
   createProfile,
   createStyle,
   detectJoins,
   duplicateStyle,
   exportProfile,
   exportStyle,
-  normalizeCapture,
   qualityReport,
   type CharacterSetId,
   type HandwritingProfile,
@@ -23,14 +22,7 @@ import { navigate, useApp } from '../store';
 import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
 import { TestView } from './HandwritingTest';
-
-const EXTRA_SETS = {
-  combos: ['th', 'he', 'in', 'er', 'an', 'en', 'ch', 'sch', 'ie', 'ei', 'st', 'nd', 'ck', 'll', 'ss', 'tt'],
-  words: ['und', 'der', 'die', 'das', 'ist', 'the', 'and', 'of', 'to', 'is'],
-};
-type SetId = CharacterSetId | keyof typeof EXTRA_SETS;
-const SET_IDS: SetId[] = ['lowercase', 'uppercase', 'digits', 'german', 'punctuation', 'symbols', 'combos', 'words'];
-const setChars = (id: SetId): readonly string[] => (id in EXTRA_SETS ? EXTRA_SETS[id as keyof typeof EXTRA_SETS] : CHARACTER_SETS[id as CharacterSetId]);
+import { CaptureView } from './HandwritingCapture';
 
 export function HandwritingPage({ id }: { id?: string }) {
   const t = useT();
@@ -246,9 +238,11 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
           options={(['capture', 'samples', 'quality', 'test', 'metrics'] as Tab[]).map((x) => ({ value: x, label: t(`hw.${x}` as MessageKey) }))}
         />
       </div>
-      {style && tab === 'capture' && <CaptureView key={captureRequest?.n ?? 0} initialCustom={captureRequest?.g} style={style} onSave={saveStyle} />}
+      {style && tab === 'capture' && (
+        <CaptureView key={`${style.id}:${captureRequest?.n ?? 0}`} initialCustom={captureRequest?.g} profile={profile} style={style} onSave={saveStyle} onSaveProfile={save} />
+      )}
       {style && tab === 'samples' && <SamplesView style={style} onSave={saveStyle} />}
-      {style && tab === 'quality' && <QualityView style={style} />}
+      {style && tab === 'quality' && <QualityView profile={profile} style={style} />}
       {style && tab === 'test' && (
         <TestView
           profile={profile}
@@ -265,213 +259,6 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
 }
 
 /* ---------------- Capture ---------------- */
-
-function CaptureView({ style, onSave, initialCustom }: { style: HandwritingStyle; onSave: (s: HandwritingStyle) => Promise<unknown>; initialCustom?: string }) {
-  const t = useT();
-  const toast = useToast();
-  const [setId, setSetId] = useState<SetId>('lowercase');
-  const chars = setChars(setId);
-  const [target, setTarget] = useState(chars[0] ?? 'a');
-  const [custom, setCustom] = useState(initialCustom ?? '');
-  const [autoAdvance, setAutoAdvance] = useState(true);
-  const [strokes, setStrokes] = useState<number[][][]>([]);
-  const [hasPressure, setHasPressure] = useState(false);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const drawing = useRef<{ id: number; t0: number } | null>(null);
-  const captureStart = useRef(0);
-  const [size, setSize] = useState({ w: 800, h: 360 });
-  const counts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const s of style.samples) m.set(s.grapheme, (m.get(s.grapheme) ?? 0) + 1);
-    return m;
-  }, [style.samples]);
-
-  useEffect(() => {
-    const el = wrapRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const m = style.metrics;
-  const baselineY = size.h * 0.64;
-  const xHeightPx = size.h * 0.2;
-  const unit = xHeightPx / m.xHeight;
-
-  useEffect(() => {
-    const c = canvasRef.current;
-    if (!c) return;
-    const dpr = window.devicePixelRatio || 1;
-    c.width = Math.round(size.w * dpr);
-    c.height = Math.round(size.h * dpr);
-    const ctx = c.getContext('2d')!;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size.w, size.h);
-    const line = (y: number, color: string, dash: number[] = []) => {
-      ctx.strokeStyle = color;
-      ctx.setLineDash(dash);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(size.w, y);
-      ctx.stroke();
-    };
-    line(baselineY - m.ascender * unit, '#d8dee8', [4, 4]);
-    line(baselineY - m.capHeight * unit, '#c9d3e2', [2, 4]);
-    line(baselineY - xHeightPx, '#8fb0e6', [6, 4]);
-    line(baselineY, '#2f5bd3');
-    line(baselineY + m.descender * unit, '#d8dee8', [4, 4]);
-    ctx.setLineDash([]);
-    ctx.strokeStyle = '#1b1f27';
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const s of strokes) {
-      for (let i = 1; i < s.length; i++) {
-        const p = s[i]!;
-        ctx.lineWidth = p.length > 3 ? 1 + 3 * p[3]! : 2.2;
-        ctx.beginPath();
-        ctx.moveTo(s[i - 1]![0]!, s[i - 1]![1]!);
-        ctx.lineTo(p[0]!, p[1]!);
-        ctx.stroke();
-      }
-      if (s.length === 1) {
-        ctx.beginPath();
-        ctx.arc(s[0]![0]!, s[0]![1]!, 1.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }, [strokes, size, baselineY, xHeightPx, unit, m]);
-
-  const point = (e: PointerEvent): number[] => {
-    const r = canvasRef.current!.getBoundingClientRect();
-    const p = [e.clientX - r.left, e.clientY - r.top, Math.round(e.timeStamp - (drawing.current?.t0 ?? e.timeStamp))];
-    if (e.pointerType === 'pen') p.push(Math.round(e.pressure * 1000) / 1000);
-    return p;
-  };
-
-  const save = async () => {
-    const g = (custom.trim() || target).normalize('NFC');
-    try {
-      const sample = normalizeCapture(strokes, { baselineY, xHeightPx }, style.metrics, g);
-      await onSave({ ...style, samples: [...style.samples, sample] });
-      setStrokes([]);
-      toast(`${t('hw.saved')}: ${g}`);
-      if (autoAdvance && !custom.trim()) advance();
-    } catch (e) {
-      toast(errorMessage(e), 'err');
-    }
-  };
-  const advance = () => {
-    const i = chars.indexOf(target);
-    setTarget(chars[(i + 1) % chars.length] ?? target);
-    setStrokes([]);
-  };
-  const current = custom.trim() || target;
-
-  return (
-    <div className="section">
-      <div className="card section">
-        <div className="btn-row">
-          <select className="input small" style={{ width: 180 }} value={setId} onChange={(e) => {
-            const id = e.currentTarget.value as SetId;
-            setSetId(id);
-            setTarget(setChars(id)[0] ?? 'a');
-          }} aria-label={t('hw.charSet')}>
-            {SET_IDS.map((id) => (
-              <option key={id} value={id}>
-                {t(`hw.set.${id}` as MessageKey)}
-              </option>
-            ))}
-          </select>
-          <input className="input small" style={{ width: 220 }} placeholder={t('hw.custom')} value={custom} maxLength={64} onChange={(e) => setCustom(e.currentTarget.value)} />
-          <label className="check" style={{ fontSize: 13 }}>
-            <input type="checkbox" checked={autoAdvance} onChange={(e) => setAutoAdvance(e.currentTarget.checked)} />
-            {t('hw.autoAdvance')}
-          </label>
-        </div>
-        <div className="char-grid" role="listbox" aria-label="Characters">
-          {chars.map((ch) => {
-            const n = counts.get(ch) ?? 0;
-            const goal = /[enisratdhulcgmobwfkzvpy]/i.test(ch) && ch.length === 1 ? 12 : 5;
-            return (
-              <button key={ch} role="option" aria-selected={ch === target && !custom} aria-pressed={ch === target && !custom} className={`char-cell ${n === 0 ? 'missing' : n >= goal ? 'good' : ''}`} onClick={() => {
-                setCustom('');
-                setTarget(ch);
-                setStrokes([]);
-              }} style={ch.length > 1 ? { fontSize: 13 } : undefined}>
-                {ch}
-                <span className="count">{n}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-      <div className="card section">
-        <div className="btn-row" style={{ justifyContent: 'space-between' }}>
-          <div className="btn-row">
-            <span className="target-glyph" aria-live="polite">
-              {current}
-            </span>
-            <div>
-              <div>{t('hw.writeHere', { g: current })}</div>
-              <div className="faint" style={{ fontSize: 12 }}>
-                {t('hw.variants', { n: counts.get(current) ?? 0 })} · {hasPressure ? t('hw.pressure') : t('hw.noPressure')}
-              </div>
-            </div>
-          </div>
-          <div className="btn-row">
-            <button className="btn small" disabled={!strokes.length} onClick={() => setStrokes((s) => s.slice(0, -1))}>
-              <Undo2 size={14} /> {t('hw.undoStroke')}
-            </button>
-            <button className="btn small" disabled={!strokes.length} onClick={() => setStrokes([])}>
-              <Eraser size={14} /> {t('hw.clear')}
-            </button>
-            <button className="btn small" onClick={advance}>
-              <SkipForward size={14} /> {t('hw.skip')}
-            </button>
-            <button className="btn small primary" disabled={!strokes.length} onClick={save} data-testid="save-sample">
-              {t('hw.saveSample')}
-            </button>
-          </div>
-        </div>
-        <div ref={wrapRef} className="capture-pad" data-testid="capture-pad">
-          <canvas
-            ref={canvasRef}
-            style={{ width: size.w, height: size.h }}
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              if (drawing.current) return;
-              e.currentTarget.setPointerCapture(e.pointerId);
-              // Times are relative to the first stroke of the sample, so pauses between strokes are kept.
-              if (!strokes.length) captureStart.current = e.timeStamp;
-              drawing.current = { id: e.pointerId, t0: captureStart.current };
-              if (e.pointerType === 'pen') setHasPressure(true);
-              setStrokes((s) => [...s, [point(e.nativeEvent)]]);
-            }}
-            onPointerMove={(e) => {
-              if (drawing.current?.id !== e.pointerId) return;
-              const evs = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
-              const pts = (evs.length ? evs : [e.nativeEvent]).map(point);
-              setStrokes((s) => {
-                const copy = s.slice();
-                copy[copy.length - 1] = [...copy[copy.length - 1]!, ...pts];
-                return copy;
-              });
-            }}
-            onPointerUp={(e) => {
-              if (drawing.current?.id === e.pointerId) drawing.current = null;
-            }}
-            onPointerCancel={(e) => {
-              if (drawing.current?.id === e.pointerId) drawing.current = null;
-            }}
-          />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /* ---------------- Samples ---------------- */
 
@@ -558,9 +345,25 @@ function SamplesView({ style, onSave }: { style: HandwritingStyle; onSave: (s: H
 
 /* ---------------- Quality ---------------- */
 
-function QualityView({ style }: { style: HandwritingStyle }) {
+function QualityView({ profile, style }: { profile: HandwritingProfile; style: HandwritingStyle }) {
   const t = useT();
   const q = useMemo(() => qualityReport(style), [style]);
+  // Kana and kanji collections the style has begun, and the writer's own collections.
+  const more = useMemo(() => {
+    const have = new Set(style.samples.map((s) => s.grapheme));
+    const rows: { id: string; label: string; chars: readonly string[] }[] = [];
+    for (const c of BUILTIN_COLLECTIONS) if (c.group !== 'latin' && c.chars.some((ch) => have.has(ch))) rows.push({ id: c.id, label: t(`hw.set.${c.id}` as MessageKey), chars: c.chars });
+    for (const c of profile.collections ?? []) rows.push({ id: c.id, label: c.name, chars: c.chars });
+    return rows.map((r) => {
+      const missing = r.chars.filter((ch) => !have.has(ch));
+      return { ...r, missing, coverage: r.chars.length ? (r.chars.length - missing.length) / r.chars.length : 1 };
+    });
+  }, [style.samples, profile.collections, t]);
+  const outliers = useMemo(() => {
+    const by = new Map<string, number>();
+    for (const o of q.outliers) by.set(o.grapheme, (by.get(o.grapheme) ?? 0) + 1);
+    return [...by].map(([g, n]) => (n > 1 ? `${g} ×${n}` : g)).join(', ');
+  }, [q.outliers]);
   return (
     <div className="card section">
       <div className="stat-grid">
@@ -596,11 +399,27 @@ function QualityView({ style }: { style: HandwritingStyle }) {
           )}
         </div>
       ))}
+      {more.map((r) => (
+        <div key={r.id} style={{ display: 'grid', gridTemplateColumns: '140px 1fr 48px', gap: 10, alignItems: 'center' }}>
+          <span>{r.label}</span>
+          <div className="coverage-bar">
+            <div style={{ width: `${r.coverage * 100}%` }} />
+          </div>
+          <span className="mono">{Math.round(r.coverage * 100)}%</span>
+          {r.missing.length > 0 && (
+            <span className="faint" style={{ gridColumn: '2 / 4', fontSize: 12 }}>
+              {t('hw.missing')}: {r.missing.slice(0, 80).join(' ')}
+              {r.missing.length > 80 && ` … (+${r.missing.length - 80})`}
+            </span>
+          )}
+        </div>
+      ))}
       {q.warnings.length === 0 ? (
         <Notice kind="ok">{t('hw.allGood')}</Notice>
       ) : (
         <>
           {q.duplicates.length > 0 && <Notice kind="warn">{t('hw.duplicates', { n: q.duplicates.length })}</Notice>}
+          {q.outliers.length > 0 && <Notice kind="warn">{t('hw.outliers', { list: outliers })}</Notice>}
           {q.approximateShare > 0.5 && <Notice kind="warn">{t('hw.approxShare', { p: Math.round(q.approximateShare * 100) })}</Notice>}
         </>
       )}

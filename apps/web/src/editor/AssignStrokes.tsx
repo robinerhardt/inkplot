@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useMemo, useRef, useState } from 'react';
-import { apply, boundsOf, normalizeCapture, transformMatrix, type InkObject, type Vec2 } from '@inkplot/core';
+import { Scissors } from 'lucide-react';
+import {
+  apply,
+  applySegmentation,
+  autoSegment,
+  boundsOf,
+  normalizeCapture,
+  samplesFromSegments,
+  transformMatrix,
+  writtenGraphemes,
+  type InkObject,
+  type Segmentation,
+  type Vec2,
+} from '@inkplot/core';
 import { useT } from '../i18n';
 import { useApp } from '../store';
-import { Dialog, errorMessage, Notice, useToast } from '../ui';
+import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
+import { SegmentEditor } from '../components/SegmentEditor';
 
 interface PageStroke {
   key: string;
@@ -52,6 +66,8 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
   const firstStyle = app.profiles.flatMap((p) => p.styles.map((s) => `${p.id}:${s.id}`))[0] ?? '';
   const [target, setTarget] = useState(firstStyle);
   const [error, setError] = useState<string | null>(null);
+  const [seg, setSeg] = useState<Segmentation | null>(null);
+  const [axis, setAxis] = useState<'x' | 'y'>('x');
   const svgRef = useRef<SVGSVGElement>(null);
   const dragLine = useRef<'baseline' | 'x' | null>(null);
 
@@ -66,30 +82,46 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
     return vb.y + (clientY - r.top - offY) * scale;
   };
 
-  const save = async () => {
+  const text = grapheme.trim().normalize('NFC');
+  const several = writtenGraphemes(text).graphemes.length > 1;
+  const lineWidth = Math.max(0.25, h * 0.012);
+
+  const save = async (split: boolean) => {
     setError(null);
     const [pid, sid] = target.split(':');
     const profile = app.profiles.find((p) => p.id === pid);
     const style = profile?.styles.find((s) => s.id === sid);
     if (!profile || !style) return;
-    const g = grapheme.trim().normalize('NFC');
-    if (!g || !sel.length) return;
-    if (baseline - xLine < 0.3) {
-      setError('x-height line must be above the baseline');
+    if (!text || !sel.length) return;
+    if (axis === 'x' && baseline - xLine < 0.3) {
+      setError(t('hw.xLineAbove'));
       return;
     }
     try {
-      const sample = normalizeCapture(
-        sel.map((s) => s.points),
-        { baselineY: baseline, xHeightPx: baseline - xLine },
-        style.metrics,
-        g,
-        { type: sel[0]!.source, exact: true, ...(sel[0]!.ref ? { ref: sel[0]!.ref.slice(0, 500) } : {}) },
-      );
-      await app.saveProfile({ ...profile, styles: profile.styles.map((s) => (s.id === style.id ? { ...s, samples: [...s.samples, sample] } : s)) });
+      const points = sel.map((s) => s.points);
+      const frame = { baselineY: baseline, xHeightPx: baseline - xLine };
+      const source = { type: sel[0]!.source, exact: true, ...(sel[0]!.ref ? { ref: sel[0]!.ref.slice(0, 500) } : {}) };
+      let samples;
+      let empty: string[] = [];
+      if (split && seg) ({ samples, empty } = samplesFromSegments(applySegmentation(points, seg), seg, frame, style.metrics, source));
+      else samples = [normalizeCapture(points, frame, style.metrics, text, source)];
+      await app.saveProfile({ ...profile, styles: profile.styles.map((s) => (s.id === style.id ? { ...s, samples: [...s.samples, ...samples] } : s)) });
       setUsed((u) => new Set([...u, ...sel.map((s) => s.key)]));
       setGrapheme('');
-      toast(`${t('hw.saved')}: ${g}`);
+      setSeg(null);
+      toast(split ? t('hw.savedParts', { n: samples.length }) : `${t('hw.saved')}: ${text}`);
+      if (empty.length) toast(t('hw.emptyParts', { g: empty.join(' ') }), 'err');
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const split = () => {
+    setError(null);
+    try {
+      const points = sel.map((s) => s.points);
+      const b = boundsOf(points.map((s) => s.map((p) => [p[0]!, p[1]!] as Vec2)));
+      const xHeight = axis === 'x' ? baseline - xLine : (b.maxX - b.minX) / 2.1;
+      setSeg(autoSegment(points, text, { xHeight, axis }));
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -105,15 +137,39 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
           <button className="btn" onClick={onClose}>
             {t('common.done')}
           </button>
-          <button className="btn primary" disabled={!grapheme.trim() || !sel.length || !target} onClick={save}>
-            {t('hw.saveSample')}
-          </button>
+          {seg ? (
+            <>
+              <button className="btn" onClick={() => setSeg(null)}>
+                {t('hw.backToStrokes')}
+              </button>
+              <button className="btn primary" onClick={() => void save(true)}>
+                {t('hw.saveParts', { n: seg.graphemes.length })}
+              </button>
+            </>
+          ) : (
+            <>
+              {several && (
+                <button className="btn" disabled={!sel.length || !target} onClick={split} data-testid="assign-split">
+                  <Scissors size={14} /> {t('hw.split')}
+                </button>
+              )}
+              <button className="btn primary" disabled={!text || !sel.length || !target} onClick={() => void save(false)}>
+                {several ? t('hw.saveWhole') : t('hw.saveSample')}
+              </button>
+            </>
+          )}
         </>
       }
     >
       <p className="muted">{t('hw.extractHint')}</p>
       {app.profiles.length === 0 && <Notice kind="warn">{t('hw.noProfileForExtract')}</Notice>}
-      <div className="preview-paper" style={{ height: 340, touchAction: 'none' }}>
+      {seg && (
+        <SegmentEditor strokes={sel.map((s) => s.points)} seg={seg} onChange={setSeg} viewBox={vb} lineWidth={lineWidth} height={340}>
+          {axis === 'x' &&
+            [baseline, xLine].map((y) => <line key={y} x1={vb.x} x2={vb.x + vb.w} y1={y} y2={y} stroke="var(--accent)" strokeWidth={vb.h * 0.003} opacity={0.6} />)}
+        </SegmentEditor>
+      )}
+      <div className="preview-paper" style={{ height: 340, touchAction: 'none', display: seg ? 'none' : undefined }}>
         <svg
           ref={svgRef}
           viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`}
@@ -184,6 +240,22 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
       <p className="faint" style={{ fontSize: 12 }}>
         {t('hw.selectedStrokes', { n: sel.length, m: strokes.length - used.size })}
       </p>
+      {several && (
+        <div className="btn-row">
+          <span className="field-label">{t('editor.writingMode')}</span>
+          <Seg
+            value={axis}
+            onChange={(v) => {
+              setAxis(v);
+              setSeg(null);
+            }}
+            options={[
+              { value: 'x', label: t('editor.horizontal') },
+              { value: 'y', label: t('editor.vertical') },
+            ]}
+          />
+        </div>
+      )}
       {error && <Notice kind="err">{error}</Notice>}
       <div className="grid2">
         <label className="field">
@@ -191,11 +263,14 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
           <input
             className="input"
             value={grapheme}
-            maxLength={64}
-            onChange={(e) => setGrapheme(e.currentTarget.value)}
+            maxLength={200}
+            onChange={(e) => {
+              setGrapheme(e.currentTarget.value);
+              setSeg(null);
+            }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter') void save();
+              if (e.key === 'Enter' && !seg) void save(false);
             }}
             autoFocus
             data-testid="assign-grapheme"

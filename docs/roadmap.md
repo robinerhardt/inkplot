@@ -59,15 +59,15 @@ section lists the foundation they build on.
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| Characters, words and sentences as exercises | Partial | Single characters and typed custom strings; a sentence is saved as one unusable sample |
-| Training recommendations | Partial | Coverage and variant counts per character; no prioritised "capture next" list |
-| Assisted segmentation of words and sentences, manual correction | Missing | Goodnotes strokes are only clustered into groups |
-| Goodnotes import and sample assignment | Partial | Manual stroke assignment dialog in the editor |
-| German, English, Japanese (kana, user-defined kanji) | Partial | German and English character sets only |
-| Japanese without capturing thousands of characters | Missing | |
+| Characters, words and sentences as exercises | Tested, verified in browser | Single characters on the line or in a square cell; words and sentences split into characters (row of cells for Japanese); the whole word can be kept too |
+| Training recommendations | Tested, verified in browser | "Capture next": missing, then composed, approximate-only and too-few characters; targets per character class; phrases from a document that cover what is missing |
+| Assisted segmentation of words and sentences, manual correction | Tested, verified in browser | Boundaries from the ink profile and expected widths; joining strokes cut; boundaries draggable (also by keyboard); strokes reassignable by hand. Not tried on real cursive handwriting yet |
+| Goodnotes import and sample assignment | Partial | Stroke assignment dialog in the editor can split a selection into characters, horizontally or vertically (verified in browser with editor ink); not yet verified with real Goodnotes notebooks |
+| German, English, Japanese (kana, user-defined kanji) | Tested | Latin, German, kana and kanji collections; the writer's own collections from any text |
+| Japanese without capturing thousands of characters | Partial | Exercises from the document to be written, missing characters first; kana fallback font; only 24 fallback kanji, KanjiVG import missing |
 | Grapheme clusters, Japanese punctuation and layout | Tested | See [Japanese](#japanese) |
 | Import, export, duplicate, manage profiles | Partial | Export, style duplicate and JSON import exist; profile duplicate only used on import conflicts |
-| Profile quality metrics and visual comparisons | Partial | Coverage, counts, duplicates; no consistency metrics or visual comparison |
+| Profile quality metrics and visual comparisons | Tested | Coverage per collection, variant targets, spread of variants, duplicates, outliers; captured and generated side by side in the test view |
 | Handwriting data stays local | Tested | No external requests; CSP `connect-src 'self'` |
 
 ## Phase 3 — Document and letter studio
@@ -95,8 +95,8 @@ need the writer's own samples.
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| Hiragana, katakana, small kana, dakuten and handakuten | Partial | Layout and composition (か + ゛ → が) tested; capture uses the Latin guides, no square cell guide yet |
-| Kanji (Jōyō, Jinmeiyō, user-defined) | Partial | Any kanji can be captured and laid out; no kanji collections yet |
+| Hiragana, katakana, small kana, dakuten and handakuten | Tested, verified in browser | Captured in a square cell that keeps their place; layout and composition (か + ゛ → が) |
+| Kanji (Jōyō, Jinmeiyō, user-defined) | Tested | Collections from Unicode Unihan 18 (Jōyō, Jinmeiyō) and your own; any kanji can be captured and laid out |
 | Japanese punctuation, iteration marks, ー, full-width forms | Tested | Full-width and ASCII forms stand in for each other and are reported |
 | Line breaking (kinsoku), hanging 、。 | Tested | Latin words inside Japanese stay whole |
 | Vertical writing (縦書き), columns right to left | Tested, verified in browser | Orientation after Unicode UAX #50: upright, sideways, moved (、。, small kana) or turned (brackets, ー, …) |
@@ -107,8 +107,9 @@ need the writer's own samples.
 | Natural variation without distorting complex kanji | Tested | Tighter limits for cells, damped by stroke count |
 | Punctuation spacing (約物の詰め) | Missing | Brackets and punctuation always take a full cell |
 | Ruby positioning refinements (overhang, mono-ruby) | Missing | Readings are centred over the whole base |
-| Kana and kanji exercises, collections by grade, Jōyō, JLPT | Missing | Phase 2 |
-| KanjiVG import (local copy only) | Missing | Phase 2 |
+| Kana and kanji exercises, collections by grade, Jōyō | Tested, verified in browser | Grades 1–6 from MEXT (2017), the other Jōyō kanji, Jinmeiyō; exercises from any document |
+| JLPT groupings | Blocked | The community lists (tanos.co.uk, CC BY) could not be reached to confirm their licence version; paste a list into your own collection meanwhile |
+| KanjiVG import (local copy only) | Missing | Planned: stroke order hints and fallback kanji from a copy the user downloads |
 | Genkō yōshi, hagaki, nengajō, envelopes, JIS paper sizes | Missing | Phase 3 |
 | Japanese user interface and documentation | Missing | |
 | IME input without shortcut conflicts | Missing | Not yet verified |

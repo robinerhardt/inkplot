@@ -3,6 +3,7 @@ import { newId } from '../random.js';
 import { Checker } from '../validate.js';
 import { round3 } from '../geometry/index.js';
 import { segmentGraphemes } from '../text/graphemes.js';
+import { captureTarget } from './targets.js';
 import {
   PROFILE_FORMAT,
   PROFILE_VERSION,
@@ -136,6 +137,14 @@ export function validateProfile(data: unknown): HandwritingProfile {
   c.str('$.updatedAt', d.updatedAt, 40);
   if (c.obj('$.consent', d.consent)) c.bool('$.consent.confirmed', d.consent.confirmed);
   if (c.arr('$.styles', d.styles, 100)) d.styles.forEach((s, i) => checkStyle(c, `$.styles[${i}]`, s));
+  if (d.collections !== undefined && c.arr('$.collections', d.collections, 200))
+    d.collections.forEach((col, i) => {
+      const at = `$.collections[${i}]`;
+      if (!c.obj(at, col)) return;
+      c.id(`${at}.id`, col.id);
+      c.str(`${at}.name`, col.name, 200);
+      if (c.arr(`${at}.chars`, col.chars, 10_000)) col.chars.forEach((ch, j) => c.str(`${at}.chars[${j}]`, ch, 64));
+    });
   c.throwIfAny();
   return data as HandwritingProfile;
 }
@@ -202,15 +211,15 @@ export const CHARACTER_SETS = {
 
 export type CharacterSetId = keyof typeof CHARACTER_SETS;
 
-/** Letter frequencies (approximate, German+English blend) to prioritise capture of frequent characters. */
-const FREQUENT = new Set([...'enisratdhulcgmobwfkzvpeyENISRATDHUL']);
-
 export interface QualityReport {
   totalSamples: number;
-  graphemes: { grapheme: string; count: number; exactCount: number; target: number }[];
+  /** Per character: samples, exact samples, target number of variants, and how much the variants differ (mean distance in x-heights; 0 for one sample). */
+  graphemes: { grapheme: string; count: number; exactCount: number; target: number; spread: number }[];
   missing: Record<CharacterSetId, string[]>;
   coverage: Record<CharacterSetId, number>;
   duplicates: { a: string; b: string; grapheme: string; distance: number }[];
+  /** Samples far from the other samples of their character (at least three): perhaps written by mistake. */
+  outliers: { id: string; grapheme: string; distance: number }[];
   approximateShare: number;
   warnings: string[];
 }
@@ -258,19 +267,36 @@ export function qualityReport(style: HandwritingStyle): QualityReport {
     coverage[id] = (chars.length - missing[id].length) / chars.length;
   }
   const duplicates: QualityReport['duplicates'] = [];
-  const dupThreshold = style.metrics.xHeight * 0.02;
+  const outliers: QualityReport['outliers'] = [];
+  const spread = new Map<string, number>();
+  const xh = style.metrics.xHeight;
   for (const [g, list] of byG) {
-    for (let i = 0; i < list.length && duplicates.length < 200; i++)
-      for (let j = i + 1; j < list.length; j++) {
-        const d = sampleDistance(list[i]!, list[j]!);
-        if (d < dupThreshold) duplicates.push({ a: list[i]!.id, b: list[j]!.id, grapheme: g, distance: d });
+    // Pairwise distances (at most 40 samples per character are compared).
+    const sub = list.slice(0, 40);
+    const meanDist = sub.map(() => 0);
+    for (let i = 0; i < sub.length; i++)
+      for (let j = i + 1; j < sub.length; j++) {
+        const d = sampleDistance(sub[i]!, sub[j]!);
+        meanDist[i]! += d;
+        meanDist[j]! += d;
+        if (d < xh * 0.02 && duplicates.length < 200) duplicates.push({ a: sub[i]!.id, b: sub[j]!.id, grapheme: g, distance: d });
       }
+    if (sub.length < 2) continue;
+    const means = meanDist.map((d) => d / (sub.length - 1));
+    spread.set(g, means.reduce((a, b) => a + b, 0) / means.length / xh);
+    if (sub.length < 3) continue;
+    const median = [...means].sort((a, b) => a - b)[means.length >> 1]!;
+    const limit = Math.max(median * 2.5, xh * 0.25);
+    sub.forEach((s, i) => {
+      if (means[i]! > limit) outliers.push({ id: s.id, grapheme: g, distance: means[i]! });
+    });
   }
   const approx = style.samples.filter((s) => !s.source.exact).length;
   const warnings: string[] = [];
   if (style.samples.length === 0) warnings.push('no-samples');
   if (missing.lowercase.length > 0 && style.samples.length > 0) warnings.push('lowercase-incomplete');
   if (duplicates.length) warnings.push('duplicates');
+  if (outliers.length) warnings.push('outliers');
   if (style.samples.length && approx / style.samples.length > 0.5) warnings.push('mostly-approximate');
   return {
     totalSamples: style.samples.length,
@@ -279,28 +305,44 @@ export function qualityReport(style: HandwritingStyle): QualityReport {
         grapheme,
         count: list.length,
         exactCount: list.filter((s) => s.source.exact).length,
-        target: FREQUENT.has(grapheme) ? 12 : 5,
+        target: captureTarget(grapheme),
+        spread: spread.get(grapheme) ?? 0,
       }))
       .sort((a, b) => a.grapheme.localeCompare(b.grapheme)),
     missing,
     coverage,
     duplicates,
+    outliers,
     approximateShare: style.samples.length ? approx / style.samples.length : 0,
     warnings,
   };
 }
 
-export interface CaptureGuide {
-  /** Baseline position in capture pixels. */
-  baselineY: number;
-  /** Pixel distance from baseline to the x-height line. */
-  xHeightPx: number;
-}
+/** Writing guide of a capture, in capture pixels (y down). */
+export type CaptureGuide =
+  | {
+      /** Baseline position. */
+      baselineY: number;
+      /** Distance from the baseline to the x-height line. */
+      xHeightPx: number;
+      /** Left and right edge of the character on the line; default: its ink. */
+      left?: number;
+      right?: number;
+    }
+  | {
+      /** A square writing cell for kanji and kana: the sample keeps its place in the cell. */
+      cell: { left: number; top: number; size: number };
+    };
+
+/** Size of a style's square writing cell in style units. */
+export const cellUnitsOf = (m: StyleMetrics): number => m.cellSize ?? m.xHeight * 2.1;
 
 /**
- * Convert raw pointer strokes (pixels, y down) into a normalised sample in style units:
- * scaled so the guide x-height equals `style.metrics.xHeight`, baseline at y = 0,
- * leftmost ink at x = 0. Timing is made relative to the first point.
+ * Convert raw pointer strokes (pixels, y down) into a normalised sample in style units.
+ * On a line: scaled so the guide x-height equals `metrics.xHeight`, baseline at y = 0,
+ * the left edge (default: leftmost ink) at x = 0. In a cell: scaled to the style's cell,
+ * the cell's left edge at x = 0, its bottom 0.12 cells below the baseline, advance one
+ * cell. Timing is made relative to the first point.
  */
 export function normalizeCapture(
   rawStrokes: readonly (readonly (readonly number[])[])[],
@@ -311,7 +353,10 @@ export function normalizeCapture(
 ): HandwritingSample {
   const strokes = rawStrokes.filter((s) => s.length > 0);
   if (strokes.length === 0) throw new Error('Nothing was written');
-  const k = metrics.xHeight / guide.xHeightPx;
+  const cell = 'cell' in guide ? guide.cell : null;
+  if (cell && !(cell.size > 0)) throw new Error('The writing cell has no size');
+  const k = cell ? cellUnitsOf(metrics) / cell.size : metrics.xHeight / (guide as { xHeightPx: number }).xHeightPx;
+  const baselineY = cell ? cell.top + cell.size * 0.88 : (guide as { baselineY: number }).baselineY;
   let minX = Infinity;
   let maxX = -Infinity;
   let t0 = Infinity;
@@ -321,9 +366,11 @@ export function normalizeCapture(
       maxX = Math.max(maxX, p[0]!);
       if (p.length > 2) t0 = Math.min(t0, p[2]!);
     }
+  const left = cell ? cell.left : 'left' in guide && guide.left !== undefined ? guide.left : minX;
+  const right = cell ? cell.left + cell.size : 'right' in guide && guide.right !== undefined ? guide.right : maxX;
   const converted = strokes.map((s) => ({
     points: s.map((p) => {
-      const out: number[] = [round3((p[0]! - minX) * k), round3((p[1]! - guide.baselineY) * k)];
+      const out: number[] = [round3((p[0]! - left) * k), round3((p[1]! - baselineY) * k)];
       if (p.length > 2 && Number.isFinite(t0)) out.push(Math.round((p[2]! - t0) * 10) / 10);
       if (p.length > 3) out.push(Math.round(p[3]! * 1000) / 1000);
       return out as SamplePoint;
@@ -338,7 +385,7 @@ export function normalizeCapture(
     grapheme,
     kind: grapheme.includes(' ') || g.length > 3 ? 'word' : g.length > 1 ? 'ligature' : 'glyph',
     strokes: converted,
-    advance: round3((maxX - minX) * k),
+    advance: round3(Math.max(0, right - left) * k),
     entry: [first[0], first[1]],
     exit: [last[0], last[1]],
     position: 'any',

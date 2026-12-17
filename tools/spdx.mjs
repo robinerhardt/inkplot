@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Checks (or with --fix, adds) SPDX license headers on source files.
-// Hershey-derived font data carries its own identifier; see THIRD_PARTY_NOTICES.md.
+// Hershey-derived font data and Unihan-derived kanji lists carry their own identifiers; see THIRD_PARTY_NOTICES.md.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
@@ -12,6 +12,7 @@ const fix = process.argv.includes('--fix');
 
 function idFor(rel) {
   if (rel.startsWith('packages/core/src/fonts/data/')) return 'LicenseRef-Hershey-Fonts';
+  if (rel.startsWith('packages/core/src/handwriting/data/')) return 'Unicode-3.0';
   return 'AGPL-3.0-only';
 }
 

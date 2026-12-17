@@ -17,6 +17,10 @@ export * from './text/variation.js';
 
 export * from './handwriting/types.js';
 export * from './handwriting/profile.js';
+export * from './handwriting/collections.js';
+export * from './handwriting/training.js';
+export * from './handwriting/segment.js';
+export * from './handwriting/data/kanji.js';
 
 export * from './plot/geometry.js';
 export * from './plot/hatch.js';

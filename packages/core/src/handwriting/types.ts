@@ -64,7 +64,16 @@ export interface HandwritingProfile {
   createdAt: string;
   updatedAt: string;
   styles: HandwritingStyle[];
+  /** Character collections the writer made for training (names, words they use, a word list). */
+  collections?: CustomCollection[];
   extra?: Record<string, unknown>;
+}
+
+export interface CustomCollection {
+  id: string;
+  name: string;
+  /** Graphemes, each once. */
+  chars: string[];
 }
 
 /** Stand-alone style export (`.inkfont.json`). */

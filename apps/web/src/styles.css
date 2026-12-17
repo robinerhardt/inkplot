@@ -334,3 +334,13 @@ button.issue-char:hover { border-color: var(--accent); color: var(--accent); }
 .join-toggle { opacity: .45; }
 .join-toggle.on { opacity: 1; color: var(--accent); }
 @media (max-width: 700px) { .compare-row { grid-template-columns: 40px minmax(0, 1fr); } .compare-row > .compare-cells:last-child { grid-column: 2; } }
+
+/* Training: suggestion chips, segmentation editor */
+.chip { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--bg-elev); color: var(--text); font-size: 15px; cursor: pointer; }
+.chip:hover { background: var(--bg-hover); }
+.chip.active { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent) inset; }
+.chip small { font-size: 11px; color: var(--text-muted); }
+.chip.missing { border-color: var(--danger); }
+.chip.composed { border-color: var(--warning); }
+.segment-editor .segment-box { position: relative; width: 100%; background: var(--paper); border-radius: var(--radius); border: 1px solid var(--border-strong); overflow: hidden; }
+.segment-editor svg text { font-family: inherit; }

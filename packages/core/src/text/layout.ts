@@ -383,6 +383,15 @@ function findTcy(gs: readonly string[], hidden: ReadonlySet<number>, rubyOf: rea
 }
 
 /** Lay out text using a glyph provider. */
+/** How a grapheme is drawn by a provider alone, before any fallback font: as captured, by an equivalent form, composed from parts, or not at all. */
+export function graphemeCoverage(provider: GlyphProvider, g: string): 'sample' | 'equivalent' | 'composed' | 'missing' {
+  if (provider.variants(g).length) return 'sample';
+  if (equivalents(g).some((c) => provider.variants(c).length > 0)) return 'equivalent';
+  const parts = decompose(g);
+  if (parts && (provider.variants(parts.base).length || provider.variants(widthVariant(parts.base) ?? '').length)) return 'composed';
+  return 'missing';
+}
+
 export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOptions): TextLayout {
   const presetName: VariationPreset = opts.preset ?? 'natural';
   const deterministic = presetName === 'exact';
