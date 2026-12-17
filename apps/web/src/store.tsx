@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { DocumentSummary, HandwritingProfile, ResourceResolver } from '@inkplot/core';
 import { api, type PrinterSummary, type Settings } from './api';
-import type { MessageKey } from './i18n';
+import { detectLang } from './i18n';
 
 /* ---------------- Routing (hash based, works behind any reverse proxy path) ---------------- */
 
@@ -73,7 +73,7 @@ interface AppData {
   setLastDocumentId: (id: string | null) => void;
 }
 
-const DEFAULT_SETTINGS: Settings = { theme: 'system', language: navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en', defaultPrinterId: null };
+const DEFAULT_SETTINGS: Settings = { theme: 'system', language: detectLang(navigator.language), defaultPrinterId: null };
 
 const AppContext = createContext<AppData | null>(null);
 
@@ -202,10 +202,3 @@ export function useApplyTheme(theme: Settings['theme']): void {
   }, [theme]);
 }
 
-/** Human-readable labels for what calibration still needs: steps plus missing values, without duplicates. */
-export function calibrationTodo(status: { missingSteps: string[]; missingValues: string[] }, t: (k: MessageKey) => string): string[] {
-  const valueStep: Record<string, string> = { 'pen.offset': 'xy-offset', 'pen.zDown': 'pen-contact', 'pen.zUp': 'pen-clearance', 'paper.origin': 'paper-origin' };
-  const steps = new Set(status.missingSteps);
-  for (const v of status.missingValues) if (valueStep[v]) steps.add(valueStep[v]!);
-  return [...steps].map((s) => t(`cal.${s}` as MessageKey));
-}

@@ -37,7 +37,7 @@ section lists the foundation they build on.
 | Local file storage, atomic writes, backup / restore with archive limits | Tested | |
 | Docker image (amd64 + arm64, non-root, health check, read-only root) | Tested | Built and smoke-tested locally and in CI |
 | CI on the SHA-256 repository | Tested | Custom checkout step; `actions/checkout` cannot fetch SHA-256 commits |
-| Light / dark theme, English / German UI | Verified in browser | Core safety messages are English only (see Phase 6) |
+| Light / dark theme, English / German / Japanese UI | Verified in browser | |
 
 ## Phase 1 — Natural handwriting engine
 
@@ -112,8 +112,8 @@ need the writer's own samples.
 | JLPT groupings | Blocked | The community lists (tanos.co.uk, CC BY) could not be reached to confirm their licence version; paste a list into your own collection meanwhile |
 | KanjiVG import (local copy only) | Missing | Planned: stroke order hints and fallback kanji from a copy the user downloads |
 | Genkō yōshi, hagaki, nengajō, envelopes, JIS paper sizes | Tested, verified in browser | 原稿用紙 (one character per square), はがき both sides, 年賀状 with the Reiwa date, 便箋, 長形3号/4号; JIS B sizes |
-| Japanese user interface and documentation | Missing | |
-| IME input without shortcut conflicts | Missing | Not yet verified |
+| Japanese user interface and documentation | Tested, verified in browser | 日本語 in Settings, detected from the browser; installed Japanese fonts and strict line breaking; Japanese glyph forms for kanji in other interface languages; [user guide](ja/README.md). The other docs are English |
+| IME input without shortcut conflicts | Tested | Enter and Escape that confirm or cancel a conversion never act, submit or close a dialog; editor shortcuts ignore text fields. Checked in the browser with simulated composition events (Chrome and Safari behaviour), not yet typed with a real IME |
 
 ## Phase 4 — iPad and Apple Pencil
 
@@ -157,7 +157,7 @@ need the writer's own samples.
 | Dependabot or Renovate | Missing | |
 | CodeQL or equivalent scanning | Missing | Must work with the SHA-256 repository |
 | Accessibility and keyboard navigation | Partial | Labels, focus trap, shortcuts; no audit |
-| Complete German and English translations | Partial | Core safety and warning messages are English only |
+| Complete German, English and Japanese translations | Tested, verified in browser | Every message in all three languages, safety checks included; a test checks completeness and placeholders. Technical details (server validation paths, importer details) stay in English |
 | Installation, configuration, troubleshooting, calibration docs | Partial | README, security and calibration guides |
 | Semantic versioning and changelog | Missing | Version 0.1.0, no changelog |
 | Scanners and Actions work with SHA-256 objects | Partial | Actions verified; scanners not yet set up |

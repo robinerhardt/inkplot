@@ -50,7 +50,8 @@ SPDX header check. `node tools/spdx.mjs --fix` adds missing headers to new files
 - Never add real personal files as fixtures. Generate synthetic data in the test helpers.
 - Update `docs/roadmap.md` when a feature's status changes, and the relevant format or
   architecture doc when behaviour changes.
-- UI text must be added in English and German (`apps/web/src/i18n.ts`).
+- UI text must be added in English, German and Japanese (`apps/web/src/i18n.ts`); the type
+  checker and `i18n.test.ts` report missing translations and mismatched placeholders.
 
 ## Licence of contributions
 

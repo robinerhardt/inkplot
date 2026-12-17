@@ -34,6 +34,7 @@ import {
 } from '@inkplot/core';
 import { api } from '../api';
 import { useT, type MessageKey } from '../i18n';
+import { defaultNamesFor, gcodeFindingName } from '../messages';
 import { navigate, useApp } from '../store';
 import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
 import { MAX_PDF_BYTES } from '../pdf';
@@ -324,7 +325,7 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
               className="btn primary"
               disabled={busy}
               onClick={() => {
-                const doc = createDocument(baseName);
+                const doc = createDocument(baseName, undefined, undefined, defaultNamesFor(t));
                 const page = doc.pages[0]!;
                 const o = makeText();
                 if (o.type === 'text') {
@@ -372,12 +373,12 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
               className="btn primary"
               disabled={busy}
               onClick={() => {
-                const doc = createDocument(baseName);
+                const doc = createDocument(baseName, undefined, undefined, defaultNamesFor(t));
                 const p = doc.pages[0]!;
-                p.layers[0]!.name = 'Reference';
+                p.layers[0]!.name = t('names.reference');
                 p.layers[0]!.locked = true;
                 p.layers[0]!.objects.push(make(p.width - p.margins.left - p.margins.right, p.height - p.margins.top - p.margins.bottom, p.margins.left, p.margins.top));
-                p.layers.push({ id: newId('layer'), name: 'Layer 2', visible: true, locked: false, objects: [] });
+                p.layers.push({ id: newId('layer'), name: t('editor.layerName', { n: 2 }), visible: true, locked: false, objects: [] });
                 void saveNewDocument(doc);
               }}
             >
@@ -419,11 +420,12 @@ function SvgImport({ text, name, target, onClose, onNewDocument, busy }: { text:
   const [fill, setFill] = useState<FillStrategy>('outline');
   const result = useMemo<{ r: SvgImportResult | null; error: string | null }>(() => {
     try {
-      return { r: importSvg(text, { fillStrategy: fill, pens: target?.doc.pens ?? createDocument().pens, name }), error: null };
+      const names = defaultNamesFor(t);
+      return { r: importSvg(text, { fillStrategy: fill, pens: target?.doc.pens ?? createDocument(name, undefined, undefined, names).pens, name, names }), error: null };
     } catch (e) {
       return { r: null, error: errorMessage(e) };
     }
-  }, [text, fill, target, name]);
+  }, [text, fill, target, name, t]);
   const r = result.r;
   const pens = useMemo(() => new Map((r?.pens ?? []).map((p) => [p.id, p])), [r]);
   const rep = r?.report;
@@ -454,7 +456,7 @@ function SvgImport({ text, name, target, onClose, onNewDocument, busy }: { text:
             disabled={!r || busy}
             onClick={() => {
               if (!r || !rep) return;
-              const doc = createDocument(name, Math.max(10, Math.ceil(rep.widthMm)), Math.max(10, Math.ceil(rep.heightMm)));
+              const doc = createDocument(name, Math.max(10, Math.ceil(rep.widthMm)), Math.max(10, Math.ceil(rep.heightMm)), defaultNamesFor(t));
               doc.pens = r.pens;
               doc.pages[0]!.margins = { top: 0, right: 0, bottom: 0, left: 0 };
               doc.pages[0]!.layers[0]!.objects.push(r.group);
@@ -508,7 +510,7 @@ function SvgImport({ text, name, target, onClose, onNewDocument, busy }: { text:
 function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { gn: GnDocument; name: string; target?: ImportTarget; onClose: () => void; onNewDocument: (d: InkDocument) => void; busy: boolean }) {
   const t = useT();
   const [selected, setSelected] = useState<Set<number>>(() => new Set(gn.pages.map((p) => p.index)));
-  const convert = (pens: Pen[]) => goodnotesToPages(gn, { pages: [...selected], pens });
+  const convert = (pens: Pen[]) => goodnotesToPages(gn, { pages: [...selected], pens, names: defaultNamesFor(t) });
   const hl = gn.pages.filter((p) => selected.has(p.index)).reduce((n, p) => n + p.strokes.filter((s) => s.alpha < 0.95 && s.kind !== 'shape').length, 0);
   return (
     <Dialog
@@ -537,7 +539,7 @@ function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { g
             className="btn primary"
             disabled={!selected.size || busy}
             onClick={() => {
-              const doc = createDocument(name);
+              const doc = createDocument(name, undefined, undefined, defaultNamesFor(t));
               const r = convert(doc.pens);
               doc.pens = r.pens;
               doc.pages = r.pages;
@@ -727,7 +729,9 @@ export function GcodeReport({ inspection: g }: { inspection: GcodeInspection }) 
                 <tr key={i}>
                   <td className="mono">{f.line}</td>
                   <td>
-                    <span className={`badge ${f.severity === 'danger' ? 'err' : f.severity === 'warning' ? 'warn' : ''}`}>{f.code}</span>
+                    <span className={`badge ${f.severity === 'danger' ? 'err' : f.severity === 'warning' ? 'warn' : ''}`} title={f.code}>
+                      {gcodeFindingName(t, f.code)}
+                    </span>
                   </td>
                   <td className="mono">{f.text}</td>
                 </tr>

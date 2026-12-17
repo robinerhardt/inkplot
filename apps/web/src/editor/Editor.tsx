@@ -59,6 +59,7 @@ import { useEditorState, type EditorApi } from './history';
 import { Inspector } from './Inspector';
 import { LayersPanel, PagesPanel } from './Panels';
 import { AssignStrokesDialog } from './AssignStrokes';
+import { isComposing, isEnter } from '../keys';
 import { InsertSignatureDialog, inkStrokesOnPage, NewSignatureDialog } from '../components/Signatures';
 import {
   addObjects,
@@ -297,6 +298,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (isComposing(e)) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
       if (document.querySelector('.overlay')) return;
@@ -490,7 +492,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
             const v = e.currentTarget.value;
             ed.change((d) => ({ ...d, name: v }), { key: 'docname' });
           }}
-          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          onKeyDown={(e) => isEnter(e) && e.currentTarget.blur()}
         />
         <div className="toolbar-group">
           <button className="icon-btn" title={`${t('editor.undo')} (⌘Z)`} aria-label={t('editor.undo')} disabled={!state.past.length} onClick={ed.undo}>

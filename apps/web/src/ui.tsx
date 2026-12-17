@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { isComposing } from './keys';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useT } from './i18n';
 
@@ -70,6 +71,7 @@ export function Dialog({
     const first = el?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close])');
     (first ?? el)?.focus();
     const onKey = (e: KeyboardEvent) => {
+      if (isComposing(e)) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();
@@ -177,6 +179,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
       if (!ref.current?.contains(e.target as Node)) onClose();
     };
     const key = (e: KeyboardEvent) => {
+      if (isComposing(e)) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();
@@ -298,6 +301,7 @@ export function NumField({
         }}
         onChange={(e) => setText(e.currentTarget.value)}
         onKeyDown={(e) => {
+          if (isComposing(e)) return;
           if (e.key === 'Enter') {
             commit(e.currentTarget.value);
             e.currentTarget.blur();
@@ -349,7 +353,8 @@ export function Seg<T extends string>({
   disabled,
 }: {
   value: T;
-  options: { value: T; label: string; title?: string }[];
+  /** `lang` marks a label in another language (e.g. language names) for screen readers. */
+  options: { value: T; label: string; title?: string; lang?: string }[];
   onChange: (v: T) => void;
   label?: string;
   disabled?: boolean;
@@ -357,7 +362,7 @@ export function Seg<T extends string>({
   return (
     <div className="seg" role="group" aria-label={label}>
       {options.map((o) => (
-        <button key={o.value} type="button" aria-pressed={o.value === value} title={o.title} disabled={disabled} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" aria-pressed={o.value === value} title={o.title} lang={o.lang} disabled={disabled} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}

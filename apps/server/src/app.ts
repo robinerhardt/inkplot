@@ -39,7 +39,7 @@ export interface AppConfig {
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark';
-  language: 'en' | 'de';
+  language: 'en' | 'de' | 'ja';
   defaultPrinterId: string | null;
 }
 
@@ -50,7 +50,7 @@ function validateSettings(data: unknown): Settings {
   const d = data as Record<string, unknown>;
   const issues: string[] = [];
   if (!['system', 'light', 'dark'].includes(d.theme as string)) issues.push('$.theme: invalid');
-  if (!['en', 'de'].includes(d.language as string)) issues.push('$.language: invalid');
+  if (!['en', 'de', 'ja'].includes(d.language as string)) issues.push('$.language: invalid');
   if (d.defaultPrinterId !== null && (typeof d.defaultPrinterId !== 'string' || d.defaultPrinterId.length > 64)) issues.push('$.defaultPrinterId: invalid');
   if (issues.length) throw new ValidationError(issues);
   return { theme: d.theme as Settings['theme'], language: d.language as Settings['language'], defaultPrinterId: d.defaultPrinterId as string | null };

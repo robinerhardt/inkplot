@@ -27,7 +27,7 @@ import {
   type Segmentation,
 } from '@inkplot/core';
 import { api } from '../api';
-import { useT, type MessageKey } from '../i18n';
+import { textLang, useT, type MessageKey } from '../i18n';
 import { useApp } from '../store';
 import { Dialog, errorMessage, Notice, useConfirm, useToast } from '../ui';
 import { SegmentEditor, segmentColor } from '../components/SegmentEditor';
@@ -409,6 +409,7 @@ export function CaptureView({
                 role="option"
                 aria-selected={on}
                 className={`char-cell ${n === 0 ? 'missing' : n >= goal ? 'good' : ''}`}
+                lang={textLang(ch)}
                 onClick={() => choose(ch)}
                 style={[...ch].length > 1 ? { fontSize: 13 } : undefined}
               >
@@ -422,7 +423,7 @@ export function CaptureView({
       <div className="card section">
         <div className="btn-row" style={{ justifyContent: 'space-between' }}>
           <div className="btn-row">
-            <span className="target-glyph" aria-live="polite" style={written.length > 2 ? { fontSize: 24 } : undefined}>
+            <span className="target-glyph" aria-live="polite" lang={textLang(current)} style={written.length > 2 ? { fontSize: 24 } : undefined}>
               {current}
             </span>
             <div>

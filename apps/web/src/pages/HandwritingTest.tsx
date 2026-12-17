@@ -23,7 +23,8 @@ import {
   type Vec2,
 } from '@inkplot/core';
 import { api } from '../api';
-import { useT, type MessageKey } from '../i18n';
+import { textLang, useT, type MessageKey } from '../i18n';
+import { defaultNamesFor } from '../messages';
 import { navigate, useApp } from '../store';
 import { errorMessage, NumField, Seg, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
@@ -128,7 +129,7 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
             <button
               className="btn small"
               onClick={async () => {
-                const doc = createDocument(`${profile.name} — ${style.name}`);
+                const doc = createDocument(`${profile.name} — ${style.name}`, undefined, undefined, defaultNamesFor(t));
                 const pg = doc.pages[0]!;
                 pg.layers[0]!.objects.push({
                   id: newId('txt'),
@@ -192,12 +193,12 @@ function IssueList({ issues, onCapture }: { issues: GlyphIssue[]; onCapture: (g:
             <div className="issue-chars">
               {list.map((i) =>
                 r === 'equivalent' ? (
-                  <span key={i.grapheme} className="issue-char">
+                  <span key={i.grapheme} className="issue-char" lang={textLang(i.grapheme)}>
                     {i.grapheme}
                     {i.count > 1 && <small>×{i.count}</small>}
                   </span>
                 ) : (
-                  <button key={i.grapheme} className="issue-char" title={t('hw.captureThis', { char: i.grapheme })} aria-label={t('hw.captureThis', { char: i.grapheme })} onClick={() => onCapture(i.grapheme)}>
+                  <button key={i.grapheme} className="issue-char" lang={textLang(i.grapheme)} title={t('hw.captureThis', { char: i.grapheme })} aria-label={t('hw.captureThis', { char: i.grapheme })} onClick={() => onCapture(i.grapheme)}>
                     {i.grapheme}
                     {i.count > 1 && <small>×{i.count}</small>}
                     <PenLine size={12} />
@@ -324,7 +325,9 @@ function CompareView({ style, text, layout }: { style: HandwritingStyle; text: s
         const generated = layout.glyphs.map((g, gi) => (g.unit === u && g.resolution === 'sample' ? gi : -1)).filter((gi) => gi >= 0).slice(0, 8);
         return (
           <div key={u} className="compare-row">
-            <div className="compare-label big">{u}</div>
+            <div className="compare-label big" lang={textLang(u)}>
+              {u}
+            </div>
             <div className="compare-cells">
               <span className="compare-tag">{t('hw.captured')}</span>
               {captured.map((s) => (

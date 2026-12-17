@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { copyDocument, createDocument, findTemplate, newId, PAGE_TEMPLATES, PAPER_SIZES, pageFromTemplate, type DocumentSummary } from '@inkplot/core';
 import { api } from '../api';
 import { useT, type MessageKey } from '../i18n';
+import { defaultNamesFor } from '../messages';
+import { isEnter } from '../keys';
 import { navigate, useApp } from '../store';
 import { Dialog, errorMessage, NumField, Notice, Seg } from '../ui';
 
@@ -40,8 +42,9 @@ export function NewDocumentDialog({ onClose, templates: given, initialTemplate }
     setBusy(true);
     try {
       const title = name.trim() || t('common.untitled');
-      let doc = createDocument(title, w, h);
-      if (template) doc.pages = [pageFromTemplate(template)];
+      const names = defaultNamesFor(t);
+      let doc = createDocument(title, w, h, names);
+      if (template) doc.pages = [pageFromTemplate(template, names.layer)];
       if (mine) doc = copyDocument(await api.templates.get(mine.id), newId('doc'), title);
       await api.documents.put(doc.id, doc);
       await app.refreshDocuments();
@@ -71,7 +74,7 @@ export function NewDocumentDialog({ onClose, templates: given, initialTemplate }
       {error && <Notice kind="err">{error}</Notice>}
       <label className="field">
         <span>{t('common.name')}</span>
-        <input className="input" value={name} maxLength={200} onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && create()} />
+        <input className="input" value={name} maxLength={200} onChange={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => isEnter(e) && create()} />
       </label>
       <div className="grid2">
         <label className="field">

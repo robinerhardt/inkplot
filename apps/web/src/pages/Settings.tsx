@@ -3,25 +3,26 @@ import { useEffect, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { api } from '../api';
 import { Logo, Wordmark } from '../components/Brand';
-import { useT } from '../i18n';
+import { LANGUAGES, useT, type MessageKey } from '../i18n';
 import { useApp } from '../store';
 import { errorMessage, Notice, pickFile, Seg, useConfirm, useToast } from '../ui';
 
-const SHORTCUTS: [string, string][] = [
-  ['V / H / P / L / R / O / T', 'Select · Pan · Pen · Line · Rectangle · Ellipse · Text'],
-  ['Space + drag', 'Pan'],
-  ['⌘/Ctrl + scroll, pinch', 'Zoom'],
-  ['⌘Z / ⇧⌘Z', 'Undo / Redo'],
-  ['⌘C / ⌘X / ⌘V / ⌘D', 'Copy / Cut / Paste / Duplicate'],
-  ['⌘G / ⇧⌘G', 'Group / Ungroup'],
-  ['⌘A', 'Select all'],
-  ['Arrows (⇧ ×10, ⌥ ×0.1)', 'Nudge 1 mm'],
-  ['[ / ] (⇧ = to back/front)', 'Stacking order'],
-  ['⌫', 'Delete'],
-  ['⌘0 / ⌘+ / ⌘−', 'Fit / Zoom in / Zoom out'],
-  ['PageUp / PageDown', 'Previous / next page'],
-  ['⇧ while dragging', 'Constrain'],
-  ['⌥ while dragging', 'Disable snapping'],
+/** Keys (a translated description, or key caps that read the same everywhere) and what they do. */
+const SHORTCUTS: [keys: MessageKey | { caps: string }, action: MessageKey][] = [
+  [{ caps: 'V / H / P / L / R / O / T' }, 'kb.tools'],
+  ['kb.pan.keys', 'kb.pan'],
+  ['kb.zoom.keys', 'kb.zoom'],
+  [{ caps: '⌘Z / ⇧⌘Z' }, 'kb.undo'],
+  [{ caps: '⌘C / ⌘X / ⌘V / ⌘D' }, 'kb.clipboard'],
+  [{ caps: '⌘G / ⇧⌘G' }, 'kb.group'],
+  [{ caps: '⌘A' }, 'kb.selectAll'],
+  ['kb.nudge.keys', 'kb.nudge'],
+  ['kb.order.keys', 'kb.order'],
+  [{ caps: '⌫' }, 'kb.delete'],
+  [{ caps: '⌘0 / ⌘+ / ⌘−' }, 'kb.view'],
+  ['kb.pages.keys', 'kb.pages'],
+  ['kb.constrain.keys', 'kb.constrain'],
+  ['kb.noSnap.keys', 'kb.noSnap'],
 ];
 
 export function SettingsPage() {
@@ -68,10 +69,8 @@ export function SettingsPage() {
             <Seg
               value={s.language}
               onChange={(v) => update({ language: v })}
-              options={[
-                { value: 'en', label: 'English' },
-                { value: 'de', label: 'Deutsch' },
-              ]}
+              label={t('settings.language')}
+              options={LANGUAGES.map((l) => ({ value: l.value, label: l.label, lang: l.value }))}
             />
           </div>
           <label className="field" style={{ maxWidth: 360 }}>
@@ -135,15 +134,16 @@ export function SettingsPage() {
           <table className="simple">
             <tbody>
               {SHORTCUTS.map(([k, v]) => (
-                <tr key={k}>
+                <tr key={v}>
                   <td style={{ width: '45%' }}>
-                    <span className="kbd">{k}</span>
+                    <span className="kbd">{typeof k === 'string' ? t(k) : k.caps}</span>
                   </td>
-                  <td>{v}</td>
+                  <td>{t(v)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          <p className="hint">{t('kb.ime')}</p>
         </section>
 
         <section className="card section about" aria-labelledby="about-h">

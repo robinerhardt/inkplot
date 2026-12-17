@@ -5,6 +5,7 @@ import { createLayer, type DocObject, type ResourceResolver } from '@inkplot/cor
 import { useT, type MessageKey } from '../i18n';
 import { PageView } from '../components/render';
 import { useConfirm } from '../ui';
+import { isEnter, isEscape } from '../keys';
 import type { EditorApi } from './history';
 import { addPage, deleteLayer, deletePage, duplicatePage, mapObjects, moveLayer, movePage, updateLayer, updatePage } from './model';
 
@@ -17,7 +18,7 @@ export function PagesPanel({ ed, resolver }: { ed: EditorApi; resolver: Resource
       <div className="panel-title">
         <span>{t('editor.pages')}</span>
         <span className="btn-row" style={{ gap: 0 }}>
-          <button className="icon-btn small" title={t('editor.addPage')} aria-label={t('editor.addPage')} disabled={doc.pages.length >= 500} onClick={() => ed.change((d, s) => addPage(d, s.pageIndex), { pageIndex: pageIndex + 1 })}>
+          <button className="icon-btn small" title={t('editor.addPage')} aria-label={t('editor.addPage')} disabled={doc.pages.length >= 500} onClick={() => ed.change((d, s) => addPage(d, s.pageIndex, t('editor.layerName', { n: 1 })), { pageIndex: pageIndex + 1 })}>
             <Plus size={15} />
           </button>
           <button className="icon-btn small" title={t('editor.duplicatePage')} aria-label={t('editor.duplicatePage')} disabled={doc.pages.length >= 500} onClick={() => ed.change((d, s) => duplicatePage(d, s.pageIndex), { pageIndex: pageIndex + 1 })}>
@@ -136,8 +137,8 @@ export function LayersPanel({ ed }: { ed: EditorApi }) {
                   defaultValue={l.name}
                   onKeyDown={(e) => {
                     e.stopPropagation();
-                    if (e.key === 'Enter') e.currentTarget.blur();
-                    if (e.key === 'Escape') setRenaming(null);
+                    if (isEnter(e)) e.currentTarget.blur();
+                    if (isEscape(e)) setRenaming(null);
                   }}
                   onBlur={(e) => {
                     const v = e.currentTarget.value.trim().slice(0, 200);

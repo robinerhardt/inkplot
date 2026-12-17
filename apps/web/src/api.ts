@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { DocumentSummary, HandwritingProfile, InkDocument, PrinterProfile, ProfileSummary, SignatureRecord, SignatureSummary } from '@inkplot/core';
+import type { Lang } from './i18n';
 
 export interface PrinterSummary {
   id: string;
@@ -10,7 +11,7 @@ export interface PrinterSummary {
 
 export interface Settings {
   theme: 'system' | 'light' | 'dark';
-  language: 'en' | 'de';
+  language: Lang;
   defaultPrinterId: string | null;
 }
 

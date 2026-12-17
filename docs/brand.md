@@ -2,7 +2,8 @@
 
 **InkPlot** is one word with a capital I and P. The tagline is
 *Your handwriting. Your printer. Your privacy.*
-(German: *Deine Handschrift. Dein Drucker. Deine Privatsphäre.*)
+(German: *Deine Handschrift. Dein Drucker. Deine Privatsphäre.*;
+Japanese: *あなたの手書き文字。あなたのプリンター。あなたのプライバシー。*)
 
 ## Logo
 

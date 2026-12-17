@@ -560,7 +560,7 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
         <div className="field-label">{t('editor.margins')}</div>
         <div className="grid2">
           {(['top', 'right', 'bottom', 'left'] as const).map((k) => (
-            <NumField key={k} label={k[0]!.toUpperCase()} title={k} value={page.margins[k]} min={0} max={500} suffix="mm" onChange={(v) => v !== null && setPage((p) => ({ ...p, margins: { ...p.margins, [k]: v } }))} />
+            <NumField key={k} label={[...t(`editor.margin.${k}`)][0]!.toUpperCase()} title={t(`editor.margin.${k}`)} value={page.margins[k]} min={0} max={500} suffix="mm" onChange={(v) => v !== null && setPage((p) => ({ ...p, margins: { ...p.margins, [k]: v } }))} />
           ))}
         </div>
         <label className="field">
@@ -608,7 +608,7 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
             title={t('editor.addPen')}
             aria-label={t('editor.addPen')}
             disabled={doc.pens.length >= 64}
-            onClick={() => setPens([...doc.pens, { id: newId('pen'), name: `Pen ${doc.pens.length + 1}`, color: '#2f5bd3', width: 0.4 }])}
+            onClick={() => setPens([...doc.pens, { id: newId('pen'), name: t('names.newPen', { n: doc.pens.length + 1 }), color: '#2f5bd3', width: 0.4 }])}
           >
             <Plus size={15} />
           </button>
@@ -618,7 +618,7 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
             <input
               type="color"
               value={pen.color}
-              aria-label={`${pen.name} colour`}
+              aria-label={t('editor.penColour', { name: pen.name })}
               style={{ width: 26, height: 26, border: 0, padding: 0, background: 'none' }}
               onChange={(e) => {
                 const color = e.currentTarget.value;
@@ -629,7 +629,7 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
               const name = e.currentTarget.value;
               setPens(doc.pens.map((p) => (p.id === pen.id ? { ...p, name } : p)), `penname:${pen.id}`);
             }} />
-            <NumField value={pen.width} min={0.05} max={5} step={0.05} suffix="mm" title="Width" onChange={(v) => v !== null && setPens(doc.pens.map((p) => (p.id === pen.id ? { ...p, width: v } : p)))} />
+            <NumField value={pen.width} min={0.05} max={5} step={0.05} suffix="mm" title={t('editor.penWidth')} onChange={(v) => v !== null && setPens(doc.pens.map((p) => (p.id === pen.id ? { ...p, width: v } : p)))} />
             <button
               className="icon-btn small"
               aria-label={t('common.delete')}

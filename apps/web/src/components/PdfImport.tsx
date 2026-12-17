@@ -4,6 +4,7 @@
 import { createDocument, createLayer, createPage, identityTransform, importSvg, newId, type DocObject, type FillStrategy, type InkDocument, type Layer, type Page, type Pen, type PdfVectorReport } from '@inkplot/core';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n';
+import { defaultNamesFor } from '../messages';
 import { openPdf, pageSizeMm, pageVectors, pdfErrorKind, renderPage, renderThumb, type OpenPdf } from '../pdf';
 import { Dialog, errorMessage, Notice, Seg } from '../ui';
 import type { ImportTarget } from './ImportDialog';
@@ -128,7 +129,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
       if (mode !== 'reference') {
         const v = vectors[index] ?? (await pageVectors(pdf!.lib, pdf!.doc, page));
         if (v.report.paths > 0) {
-          const r = importSvg(v.svg, { fillStrategy: fill, pens, name: `${name} ${index + 1}` });
+          const r = importSvg(v.svg, { fillStrategy: fill, pens, name: `${name} ${index + 1}`, names: defaultNamesFor(t) });
           pens = r.pens;
           objects.push({ ...r.group, transform: identityTransform(0, 0) });
         }
@@ -222,7 +223,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
               disabled={nothing || analysing || working}
               data-testid="pdf-new-document"
               onClick={() => {
-                const doc = createDocument(name);
+                const doc = createDocument(name, undefined, undefined, defaultNamesFor(t));
                 void run((r) => {
                   doc.pens = r.pens;
                   doc.pages = pagesFrom(r.layers);

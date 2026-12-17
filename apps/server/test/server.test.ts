@@ -96,6 +96,9 @@ describe('storage API', () => {
     expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null });
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
     expect((await app.inject('/api/settings')).json().language).toBe('de');
+    await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'ja', defaultPrinterId: null } });
+    expect((await app.inject('/api/settings')).json().language).toBe('ja');
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'fr', defaultPrinterId: null } })).statusCode).toBe(422);
     expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'neon' } })).statusCode).toBe(422);
   });
 });

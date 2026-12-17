@@ -149,7 +149,14 @@ index *beside* the files without changing the formats.
   "plot view", so the user sees exactly what the pen will do.
 - Pointer Events are used for every input device, with `getCoalescedEvents()` for
   full-rate Apple Pencil samples. Pressure and timestamps are kept.
-- i18n: typed dictionaries (en and de) with a fallback to English.
+- i18n: typed dictionaries (en, de, ja) with a fallback to English; `<key>_one` holds a
+  singular form (Japanese has none). Core messages that users see carry a key and
+  parameters (`SafetyIssue.key`, `params`), so the app shows them in its language.
+- Japanese text in the interface: elements that show kana or kanji get `lang="ja"`, so
+  browsers draw unified Han characters in their Japanese forms, and a Japanese interface
+  uses installed Japanese fonts with strict line breaking. No web fonts are loaded.
+- Input methods: `keys.ts` ignores Enter and Escape while an IME composes, so confirming
+  a conversion never submits a form or closes a dialog.
 - Theme: CSS custom properties, light/dark/system.
 
 ## Server

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Eraser, Plus, Trash2, Undo2 } from 'lucide-react';
 import { apply, newId, normalizeSignatureStrokes, SIGNATURE_FORMAT, SIGNATURE_VERSION, transformMatrix, type InkObject, type InkStroke, type SignatureRecord, type SignatureSummary } from '@inkplot/core';
 import { api } from '../api';
-import { useT } from '../i18n';
+import { formatDay, useLang, useT } from '../i18n';
 import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 
 /** Strokes of the given ink objects in page mm, in their order, ready to become a signature. */
@@ -268,6 +268,7 @@ export function NewSignatureDialog({ initial, onClose, onSaved }: { initial?: nu
 /** The signature library: saved signatures with their consent record, and how to remove them. */
 export function SignatureLibrary() {
   const t = useT();
+  const lang = useLang();
   const toast = useToast();
   const confirm = useConfirm();
   const [list, setList] = useState<SignatureSummary[] | null>(null);
@@ -325,7 +326,7 @@ export function SignatureLibrary() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <strong>{s.name}</strong>
             <div className="faint" style={{ fontSize: 12 }}>
-              {s.basis === 'own' ? t('sig.ownOf', { signer: s.signer }) : t('sig.permissionOf', { signer: s.signer })} · {Math.round(s.width)} × {Math.round(s.height)} mm · {new Date(s.updatedAt).toLocaleDateString()}
+              {s.basis === 'own' ? t('sig.ownOf', { signer: s.signer }) : t('sig.permissionOf', { signer: s.signer })} · {Math.round(s.width)} × {Math.round(s.height)} mm · {formatDay(lang, s.updatedAt)}
             </div>
           </div>
           <button className="icon-btn" title={t('common.delete')} aria-label={`${t('common.delete')}: ${s.name}`} onClick={() => void remove(s)}>

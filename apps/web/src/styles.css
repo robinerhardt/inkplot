@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 :root {
   --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Installed fonts with Japanese glyph forms (no web fonts are loaded). */
+  --font-ja: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic UI', 'Yu Gothic', Meiryo, 'Noto Sans CJK JP', 'Noto Sans JP', sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --radius: 8px;
   --radius-sm: 6px;
@@ -65,6 +67,13 @@
   --selection: #7aa2ff;
   color-scheme: dark;
 }
+
+/* Japanese interface: Latin from the usual stack, kana and kanji from a Japanese font; strict
+   line breaking keeps small kana, ー and closing punctuation off the start of a line (禁則処理). */
+:root:lang(ja) { --font: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, var(--font-ja); }
+:lang(ja) { line-break: strict; }
+/* Japanese text inside another interface language, e.g. a kanji to capture. */
+body [lang|='ja'] { font-family: var(--font-ja); }
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }

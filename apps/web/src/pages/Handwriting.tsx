@@ -17,7 +17,7 @@ import {
   type StyleMetrics,
 } from '@inkplot/core';
 import { downloadBlob, safeFilename } from '../api';
-import { useT, type MessageKey } from '../i18n';
+import { textLang, useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
 import { SignatureLibrary } from '../components/Signatures';
 import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
@@ -439,7 +439,7 @@ function QualityView({ profile, style }: { profile: HandwritingProfile; style: H
       <h3>{t('hw.variants', { n: '' }).trim()}</h3>
       <div className="char-grid">
         {q.graphemes.map((g) => (
-          <div key={g.grapheme} className={`char-cell ${g.count >= g.target ? 'good' : ''}`} title={`${g.count}/${g.target}`}>
+          <div key={g.grapheme} className={`char-cell ${g.count >= g.target ? 'good' : ''}`} title={`${g.count}/${g.target}`} lang={textLang(g.grapheme)}>
             {g.grapheme}
             <span className="count">
               {g.count}/{g.target}

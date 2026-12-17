@@ -43,6 +43,8 @@ These rules apply to anyone, human or AI, changing this repository.
   TypeScript source in tests and in Vite.
 - Web state is immutable. Recipes passed to the editor's `change()` must be pure (React
   StrictMode runs them twice), so generate ids *outside* the recipe.
-- UI strings go through `i18n.ts` in English **and** German.
+- UI strings go through `i18n.ts` in English, German **and** Japanese (Japanese has no
+  `_one` singular forms). Messages from `packages/core` that users see carry a key and
+  parameters (like `SafetyIssue.key`) so the app can translate them.
 - Before you finish: `npm run check` (lint, typecheck, tests, build, SPDX). For UI
   changes, also run the app and try the change in a browser.

@@ -17,6 +17,7 @@ import {
 import { useT } from '../i18n';
 import { useApp } from '../store';
 import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
+import { isEnter } from '../keys';
 import { polylinesToD } from '../components/render';
 import { SegmentEditor } from '../components/SegmentEditor';
 
@@ -270,7 +271,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
             }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (e.key === 'Enter' && !seg) void save(false);
+              if (isEnter(e) && !seg) void save(false);
             }}
             autoFocus
             data-testid="assign-grapheme"

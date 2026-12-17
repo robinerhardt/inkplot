@@ -20,6 +20,7 @@ import {
 import { useT } from '../i18n';
 import { matrixAttr, objectBounds, objectGeometry, ObjectView, PageBackdrop, polylinesToD, selectionBounds } from '../components/render';
 import type { EditorApi } from './history';
+import { isComposing } from '../keys';
 import {
   addObjects,
   editableIds,
@@ -615,7 +616,6 @@ export function Canvas(props: CanvasProps) {
     const obj: InkObject = {
       id: newId('ink'),
       type: 'ink',
-      name: 'Ink',
       transform: identityTransform(ox, oy),
       strokes: [{ points: d.points.map((q) => [q[0]! - ox, q[1]! - oy, ...q.slice(2)].map((v, i) => (i < 2 ? Math.round(v * 1000) / 1000 : v)) as InkPoint) }],
       source: { kind: 'freehand', exact: true },
@@ -867,6 +867,7 @@ export const randomSeed = () => Math.floor(Math.random() * 1e9);
 const nowMs = () => Date.now();
 
 function isTyping(e: KeyboardEvent): boolean {
+  if (isComposing(e)) return true;
   const el = e.target as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 }

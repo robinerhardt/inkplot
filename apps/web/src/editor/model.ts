@@ -196,7 +196,6 @@ export function groupObjects(page: Page, ids: readonly string[], resolver: Resou
   const group: GroupObject = {
     id: groupId,
     type: 'group',
-    name: 'Group',
     transform: { x: ox, y: oy, rotation: 0, scaleX: 1, scaleY: 1 },
     children: members.map((m) => moveObject(m.obj, -ox, -oy)),
   };
@@ -313,9 +312,9 @@ export function distributeObjects(page: Page, ids: readonly string[], axis: 'h' 
 
 /* ---------------- Pages & layers ---------------- */
 
-export function addPage(doc: InkDocument, after: number): InkDocument {
+export function addPage(doc: InkDocument, after: number, layerName?: string): InkDocument {
   const ref = doc.pages[after] ?? doc.pages[doc.pages.length - 1];
-  const page = ref ? { ...createPage(ref.width, ref.height, ref.margins), background: ref.background } : createPage();
+  const page = ref ? { ...createPage(ref.width, ref.height, ref.margins, layerName), background: ref.background } : createPage(undefined, undefined, undefined, layerName);
   const pages = doc.pages.slice();
   pages.splice(after + 1, 0, page);
   return { ...doc, pages };

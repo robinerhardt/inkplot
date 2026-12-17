@@ -25,7 +25,8 @@ import {
 } from '@inkplot/core';
 import { api, downloadBlob, safeFilename } from '../api';
 import { formatDuration, formatNumber, useLang, useT } from '../i18n';
-import { calibrationTodo, navigate, useApp } from '../store';
+import { navigate, useApp } from '../store';
+import { calibrationTodo, safetyMessage } from '../messages';
 import { Empty, errorMessage, Notice, Seg, useToast } from '../ui';
 
 interface Computed {
@@ -133,7 +134,12 @@ export function PlotPage({ id }: { id?: string }) {
   const pageLabel = page.name ?? t('editor.page', { n: pageIndex + 1 });
   const base = safeFilename(`${doc.name}-${pageIndex + 1}`);
 
-  const failure = (e: unknown) => (e instanceof CalibrationRequiredError ? `${t('printers.incomplete')}: ${e.missing.join(', ')}` : e instanceof SafetyError ? e.message : errorMessage(e));
+  const failure = (e: unknown) =>
+    e instanceof CalibrationRequiredError
+      ? `${t('printers.incomplete')}: ${calibrationTodo({ missingSteps: [], missingValues: e.missing }, t).join(' · ')}`
+      : e instanceof SafetyError
+        ? t('plot.exportBlocked', { issues: e.report.issues.filter((i) => i.severity === 'error').map((i) => safetyMessage(t, lang, i)).join('; ') })
+        : errorMessage(e);
 
   /** G-code for one page; throws SafetyError / CalibrationRequiredError like the single export. */
   const gcodeFor = (plot: Pick<PagePlot, 'paths' | 'pens'>, index: number, dryRun: boolean) => {
@@ -297,7 +303,7 @@ export function PlotPage({ id }: { id?: string }) {
               {computed.safety?.ok && <Notice kind="ok">{t('plot.safetyOk')}</Notice>}
               {computed.safety?.issues.map((i, k) => (
                 <Notice key={k} kind={i.severity === 'error' ? 'err' : 'warn'}>
-                  {i.message}
+                  {safetyMessage(t, lang, i)}
                   {i.count ? ` (×${i.count})` : ''}
                 </Notice>
               ))}

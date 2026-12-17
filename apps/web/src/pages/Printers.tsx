@@ -21,7 +21,8 @@ import {
 } from '@inkplot/core';
 import { api, downloadBlob, safeFilename } from '../api';
 import { useT, type MessageKey } from '../i18n';
-import { calibrationTodo, navigate, useApp } from '../store';
+import { navigate, useApp } from '../store';
+import { calibrationTodo } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { firstHandwritingFont } from '../components/ImportDialog';
 
@@ -318,7 +319,7 @@ function PrinterEditor({ id }: { id: string }) {
           <span>{t('printers.limits')}</span>
           <div className="grid3">
             {(['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax'] as const).map((k) => (
-              <NumField key={k} label={k} value={p.limits[k]} step={1} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, limits: { ...x.limits, [k]: v } }))} />
+              <NumField key={k} label={`${k[0]!.toUpperCase()} ${t(k.endsWith('Min') ? 'printers.min' : 'printers.max')}`} value={p.limits[k]} step={1} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, limits: { ...x.limits, [k]: v } }))} />
             ))}
           </div>
         </div>

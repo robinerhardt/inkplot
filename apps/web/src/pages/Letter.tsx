@@ -24,6 +24,7 @@ import {
 } from '@inkplot/core';
 import { api } from '../api';
 import { useLang, useT, type MessageKey } from '../i18n';
+import { defaultNamesFor } from '../messages';
 import { navigate, useApp } from '../store';
 import { errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { PageView } from '../components/render';
@@ -121,9 +122,9 @@ export function LetterPage({ id }: { id?: string }) {
   const template = findTemplate(spec.template) ?? PAGE_TEMPLATES[0]!;
   const deferred = useDeferredValue(spec);
   const sigReady = !!sigRecord && sigRecord.id === spec.signature?.id && (sigRecord.consent.basis === 'own' || sigAgreed);
-  const letterOptions = useMemo(() => ({ signature: sigReady && sigRecord ? sigRecord : undefined }), [sigReady, sigRecord]);
+  const letterOptions = useMemo(() => ({ signature: sigReady && sigRecord ? sigRecord : undefined, layerName: t('editor.layerName', { n: 1 }) }), [sigReady, sigRecord, t]);
   const result = useMemo(() => buildLetter(placeable(deferred, sigReady, sigFailed), app.resolver, letterOptions), [deferred, sigReady, sigFailed, app.resolver, letterOptions]);
-  const preview = useMemo<InkDocument>(() => ({ ...createDocument(name), pens: existing?.pens ?? createDocument().pens, pages: result.pages }), [result.pages, existing, name]);
+  const preview = useMemo<InkDocument>(() => ({ ...createDocument(name), pens: existing?.pens ?? createDocument(name, undefined, undefined, defaultNamesFor(t)).pens, pages: result.pages }), [result.pages, existing, name, t]);
   const set = (patch: Partial<LetterSpec>) => setSpec((s) => ({ ...s, ...patch }));
   const setField = (role: FrameRole, value: string) => setSpec((s) => ({ ...s, fields: { ...s.fields, [role]: value } }));
 
@@ -163,7 +164,7 @@ export function LetterPage({ id }: { id?: string }) {
         await api.documents.put(doc.id, doc);
         setExisting(doc);
       } else {
-        const doc = createDocument(title, template.width, template.height);
+        const doc = createDocument(title, template.width, template.height, defaultNamesFor(t));
         doc.pages = built.pages;
         doc.letter = spec;
         await api.documents.put(doc.id, doc);
@@ -235,6 +236,7 @@ export function LetterPage({ id }: { id?: string }) {
                 rows={r === 'body' ? 12 : r === 'name' || r === 'date' || r === 'greeting' ? 1 : 3}
                 value={spec.fields[r] ?? ''}
                 placeholder={t(`letter.placeholder.${r}` as MessageKey)}
+                lang={template.group === 'japanese' ? 'ja' : undefined}
                 onChange={(e) => setField(r, e.currentTarget.value)}
                 data-testid={`letter-${r}`}
               />
