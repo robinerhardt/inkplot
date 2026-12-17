@@ -1,113 +1,135 @@
 # Roadmap and feature status
 
 This page is the single source of truth for what InkPlot can and cannot do. It is
-updated with every change that affects a feature. Labels:
+updated with every change that affects a feature.
 
 | Label | Meaning |
 | --- | --- |
-| **Tested** | Implemented and covered by automated tests (`npm run check`). |
+| **Hardware-verified** | Tested on a physical plotter. |
+| **Tested** | Implemented and covered by automated tests (`npm run check`; Playwright where noted). |
 | **Verified in browser** | Implemented and exercised by hand in the web UI; no automated browser test yet. |
-| **Not verified** | Implemented but not yet exercised end to end. |
+| **Implemented** | Implemented but not yet exercised end to end. |
+| **Partial** | Part of the requirement exists; the note says what is missing. |
 | **Experimental** | Works in some cases; results may be wrong or change. |
-| **Planned** | Not implemented. |
+| **Missing** | Not implemented yet. |
 | **Blocked** | Cannot proceed without something outside the project (noted). |
 
-> **Hardware:** no G-code from InkPlot has been run on a physical printer yet. Every
-> plotting feature below is verified in simulation and unit tests only. The first
-> hardware test on the Artillery Sidewinder X1 is the next milestone.
+> **Hardware:** no G-code from InkPlot has been run on a physical printer yet. Nothing
+> below is hardware-verified. Plotting features are verified in simulation and tests only.
 
-## Core document model and editor
+The six phases below come from the development plan of December 2026. The first
+section lists the foundation they build on.
+
+## Foundation
 
 | Feature | Status | Notes |
 | --- | --- | --- |
 | mm document model, pages, layers, pens, validation | Tested | `packages/core/src/document` |
-| Paper sizes, orientation, margins, background guides | Verified in browser | |
-| Zoom / pan (wheel, pinch, Space, middle button), rulers, guides, grid | Verified in browser | Pinch only checked with mouse emulation, not on a real iPad |
-| Snapping (page, margins, guides, grid, other objects) | Verified in browser | |
-| Selection, marquee, move / scale / rotate handles, numeric fields | Verified in browser | Model operations unit-tested (`apps/web/src/editor/model.test.ts`) |
-| Group / ungroup, arrange, align, distribute, move to layer | Tested | Unit tests for geometry preservation |
-| Undo / redo with gesture coalescing | Tested | `history` reducer unit tests |
-| Copy / paste / duplicate, paste SVG or images from the clipboard | Not verified | Clipboard paste of system content not yet exercised |
-| Freehand ink with pen pressure | Verified in browser | Pressure only checked with mouse (no pressure); Apple Pencil untested |
-| Lines, rectangles, ellipses, text, handwritten text | Verified in browser | |
+| Editor: selection, transforms, snapping, guides, rulers, grid | Verified in browser | Model operations unit-tested |
+| Group / ungroup, arrange, align, distribute, move to layer | Tested | |
+| Undo / redo with gesture coalescing | Tested | |
+| Shapes, freehand ink, single-line text | Verified in browser | |
 | Plot preview in the editor (same geometry as the exporter) | Verified in browser | |
-| Keyboard shortcuts, context menus | Verified in browser | |
-| Light / dark theme, English / German | Verified in browser | |
-| Tablet layout | Verified in browser | 768 px viewport emulation only |
-| Automated browser tests (Playwright) | Planned | |
+| SVG import with sanitising; outline / hatch / skip fills | Tested | |
+| Native Goodnotes stroke extraction | Tested | Verified against one real notebook (717 visible strokes); synthetic fixtures in tests |
+| Images as non-plotted references | Verified in browser | |
+| G-code inspection (read-only) | Tested | |
+| Local file storage, atomic writes, backup / restore with archive limits | Tested | |
+| Docker image (amd64 + arm64, non-root, health check, read-only root) | Tested | Built and smoke-tested locally and in CI |
+| CI on the SHA-256 repository | Tested | Custom checkout step; `actions/checkout` cannot fetch SHA-256 commits |
+| Light / dark theme, English / German UI | Verified in browser | Core safety messages are English only (see Phase 6) |
 
-## Import
+## Phase 1 — Natural handwriting engine
 
-| Feature | Status | Notes |
+| Requirement | Status | Notes |
 | --- | --- | --- |
-| SVG import with sanitising (scripts, handlers, external refs removed) | Tested | Also verified in browser |
-| SVG fill strategies: outline / hatch / skip | Tested | |
-| Native Goodnotes import: stroke extraction | Tested | Verified against one real notebook (717 visible strokes); synthetic fixtures in tests |
-| Goodnotes: pen colour and width, highlighters skipped and reported | Tested | Highlighters are counted, not imported |
-| Goodnotes: text boxes, images, shapes, PDF backgrounds | Planned | Not decoded yet |
-| Goodnotes: manual stroke → character assignment | Verified in browser | "Add to handwriting profile" in the editor |
-| Goodnotes: automatic segmentation into characters | Experimental | Only clustering into words / stroke groups |
-| Images (PNG / JPEG) as non-plotted references | Verified in browser | |
-| G-code inspection (read-only report) | Tested | |
-| PDF import (vector / trace / reference) | Planned | The import dialog says so |
-| Scans → approximate strokes | Planned | |
+| Multiple captured variants per character | Tested | Weighted choice, no repeat within a sliding window |
+| Variation of letter / word spacing, baseline, size, slant | Partial | Independent per glyph; no word- or line-level correlation, no slow drift of slant or size |
+| Configurable intensity, completely deterministic mode | Partial | Intensity 0–2 and a "consistent" preset; that preset still rotates variants, so output depends on the seed |
+| Reproducible seeded variation | Tested | |
+| Context-aware glyph selection | Partial | Positional variants and longest-match ligatures only; neighbours are not considered |
+| Cursive connections and ligatures from captured handwriting | Partial | Ligature samples are used. Joins draw a straight synthetic connector between almost any two glyphs, also in print writing |
+| Preserve stroke direction and order | Tested | Optimiser never reverses or reorders handwriting strokes |
+| Use captured pressure and timing | Partial | Captured and stored losslessly; not used when generating |
+| Missing-character detection and fallback reporting | Partial | Missing and fallback lists exist; no counts, positions, composition from captured parts or capture suggestions |
+| Live comparison of samples and generated writing | Missing | |
+| Variation never compromises legibility or plotter safety | Partial | Presets are moderate, but nothing clamps extreme intensities or prevents glyph collisions |
 
-## Handwriting
+## Phase 2 — Handwriting training
 
-| Feature | Status | Notes |
+| Requirement | Status | Notes |
 | --- | --- | --- |
-| Profile format (lossless JSON, persons → styles → samples) | Tested | `docs/handwriting-format.md` |
-| Consent required before a profile can be created | Verified in browser | |
-| Profile / style CRUD, duplicate, export | Verified in browser | |
-| Profile / style import, merge of samples | Not verified | `mergeSamples` is tested; UI import path not exercised |
-| Capture pad with baseline / x-height guides, timing, pressure | Verified in browser | Pressure untested on real stylus |
-| Character sets (lowercase, uppercase, digits, German, punctuation, symbols, combos, words) | Verified in browser | |
-| Sample review (disable / delete), quality report, coverage | Verified in browser | |
-| Variant selection without immediate repeats, variation presets, seeds | Tested | Deterministic |
-| Ligatures / multi-letter samples | Tested | Longest match first |
-| Fallback to single-line font, clearly marked | Tested | Shown in red in previews, listed in warnings |
-| Japanese | Planned | Not claimed |
-| ML-based synthesis | Planned | Optional, local only, never required |
+| Characters, words and sentences as exercises | Partial | Single characters and typed custom strings; a sentence is saved as one unusable sample |
+| Training recommendations | Partial | Coverage and variant counts per character; no prioritised "capture next" list |
+| Assisted segmentation of words and sentences, manual correction | Missing | Goodnotes strokes are only clustered into groups |
+| Goodnotes import and sample assignment | Partial | Manual stroke assignment dialog in the editor |
+| German, English, Japanese (kana, user-defined kanji) | Partial | German and English character sets only |
+| Japanese without capturing thousands of characters | Missing | |
+| Grapheme clusters, Japanese punctuation and layout | Partial | Grapheme clusters tested; no Japanese line breaking or punctuation handling |
+| Import, export, duplicate, manage profiles | Partial | Export, style duplicate and JSON import exist; profile duplicate only used on import conflicts |
+| Profile quality metrics and visual comparisons | Partial | Coverage, counts, duplicates; no consistency metrics or visual comparison |
+| Handwriting data stays local | Tested | No external requests; CSP `connect-src 'self'` |
 
-## Fonts
+## Phase 3 — Document and letter studio
 
-| Feature | Status | Notes |
+| Requirement | Status | Notes |
 | --- | --- | --- |
-| Single-line Hershey fonts | Tested | |
-| TTF / OTF outline fonts (outline, hatch, centreline) | Planned | No silent substitution: missing glyphs are reported |
+| Word wrapping | Tested | Within one text box |
+| Pagination and multi-page text flows | Missing | |
+| Margins, alignment, paragraph spacing, line height, indentation | Partial | Margins, alignment, line height; no paragraph spacing, indentation or justification |
+| Letter, postcard, envelope and custom paper templates | Partial | A3–A6, US Letter, US Legal and custom sizes; no postcards, envelopes or letter layouts |
+| Ruled, dotted and grid writing guides | Verified in browser | Visual only, never plotted |
+| Reusable document templates | Missing | |
+| PDF background import (reference-only or plottable) | Missing | |
+| Signature library with privacy safeguards | Missing | |
+| Print-ready previews with accurate dimensions | Partial | Plot preview; no physical-size print view or PDF export |
+| Batch document and page export | Missing | One page at a time |
+| Backgrounds and guides never plotted unintentionally | Tested | Images are `plot: false`; guides are not geometry |
+| Paste a letter → profile → layout → multi-page plot | Partial | Works for one page; no automatic continuation |
 
-## Plot engine and printers
+## Phase 4 — iPad and Apple Pencil
 
-| Feature | Status | Notes |
+| Requirement | Status | Notes |
 | --- | --- | --- |
-| Path collection, optimisation that keeps handwriting order | Tested | |
-| Plot program IR, simulation, statistics | Tested | Time estimate assumes constant speed |
-| G-code export for Marlin / Klipper / GRBL | Tested | **Not yet run on hardware** |
-| Safety checks (bounds, Z range, feeds, forbidden commands) | Tested | No heating, extrusion or homing by default |
-| Calibration gating (no export until calibrated) | Tested | Also verified in browser |
-| Dry-run export (pen stays up) | Tested | |
-| Printer profiles, Sidewinder X1 template, calibration walkthrough | Verified in browser | Suggested values are starting points |
-| Calibration test page | Verified in browser | |
-| Multiple pens / pen changes | Tested | Pause-based pen change |
-| OctoPrint / Moonraker / serial sending | Planned | Will always require an explicit user action |
+| Desktop, tablet and mobile layouts | Partial | Desktop and 768 px tablet checked; phones not |
+| Stylus input through Pointer Events | Implemented | Not tested with a real stylus |
+| Pressure, timing and tilt | Partial | Pressure and timing; tilt not captured |
+| Distinguish stylus from touch | Partial | Editor: once a pen is seen, touch pans. Capture pad accepts any pointer |
+| Palm rejection | Partial | Editor only, via the rule above |
+| Pinch-to-zoom and panning | Verified in browser | Mouse emulation only |
+| Installable PWA | Missing | |
+| Offline editing and capture with sync and conflict handling | Missing | |
+| Documented browser limitations | Missing | |
 
-## Exports, storage, deployment
+## Phase 5 — Advanced plotting
 
-| Feature | Status | Notes |
+| Requirement | Status | Notes |
 | --- | --- | --- |
-| Plot SVG export | Tested | |
-| Project (document JSON) export | Verified in browser | |
-| PDF export | Planned | |
-| Local file storage, atomic writes, validation | Tested | |
-| Backup / restore (ZIP) with archive protection | Tested | Zip-bomb and path-traversal checks |
-| Docker image (multi-arch, non-root, health check) | Not verified | Runtime layout tested locally without Docker; CI builds and smoke-tests the image |
-| GitHub Actions CI | Not verified | Runs on the first push |
-| GHCR publishing | Not verified | Only when `PUBLISH_IMAGE` is `true`; no releases are created |
+| Travel optimisation that keeps handwriting order | Tested | |
+| Configurable writing and travel speeds | Tested | Per printer profile |
+| Multiple printer, pen and paper profiles | Partial | Printer profiles; pens are per document; no paper profiles |
+| Calibration test patterns | Verified in browser | One combined test page |
+| Plot duration estimates | Partial | Constant speed; ignores acceleration |
+| Manual pen changes for multi-colour documents | Tested | Pause with a message |
+| Multi-page plotting queues | Missing | |
+| Safe interruption and recovery | Missing | |
+| OctoPrint and Moonraker integrations (off by default) | Missing | |
+| Strict G-code validation, calibration requirement, bounds checks | Tested | |
 
-## Next steps
+## Phase 6 — Production readiness
 
-1. First hardware test on the Sidewinder X1: calibration walkthrough, test page, dry run, then a real plot.
-2. Playwright browser tests for the editor, handwriting capture and plot export.
-3. TTF / OTF fonts.
-4. PDF import (vector paths first) and PDF export.
-5. OctoPrint / Moonraker sending behind an explicit "send" action.
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| Optional authentication; reverse-proxy authentication docs | Missing | No login; bound to localhost by default |
+| Secure session handling | Missing | |
+| Automated backups, restore validation | Partial | Manual backup; restore validates everything before writing |
+| Document revision history and recovery | Partial | Deleted items go to a trash folder; no revisions |
+| Playwright end-to-end tests | Missing | |
+| Desktop and tablet viewport regression tests | Missing | |
+| Dependabot or Renovate | Missing | |
+| CodeQL or equivalent scanning | Missing | Must work with the SHA-256 repository |
+| Accessibility and keyboard navigation | Partial | Labels, focus trap, shortcuts; no audit |
+| Complete German and English translations | Partial | Core safety and warning messages are English only |
+| Installation, configuration, troubleshooting, calibration docs | Partial | README, security and calibration guides |
+| Semantic versioning and changelog | Missing | Version 0.1.0, no changelog |
+| Scanners and Actions work with SHA-256 objects | Partial | Actions verified; scanners not yet set up |
