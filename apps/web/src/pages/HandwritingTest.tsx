@@ -7,14 +7,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, FilePlus2, PenLine, Play, Square } from 'lucide-react';
 import {
-  BUILTIN_FONTS,
   createDocument,
-  DEFAULT_FONT_ID,
+  fallbacksFor,
   handwritingProvider,
   identityTransform,
   layoutText,
   newId,
-  singleLineProvider,
   textGraphemes,
   type GlyphIssue,
   type HandwritingProfile,
@@ -27,12 +25,12 @@ import {
 import { api } from '../api';
 import { useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
-import { errorMessage, NumField, useToast } from '../ui';
+import { errorMessage, NumField, Seg, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
 import { PRESETS } from '../editor/Inspector';
 
 const INK = { own: '#1b1f27', composed: '#b7791f', fallback: '#c43d3d' } as const;
-const fallbackFont = singleLineProvider(BUILTIN_FONTS[DEFAULT_FONT_ID]!);
+const fallbackFonts = fallbacksFor(null);
 
 export function TestView({ profile, style, onCapture }: { profile: HandwritingProfile; style: HandwritingStyle; onCapture: (grapheme: string) => void }) {
   const t = useT();
@@ -44,13 +42,15 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
   const [seed, setSeed] = useState(1);
   const [xHeight, setXHeight] = useState(3);
   const [connect, setConnect] = useState(false);
+  const [vertical, setVertical] = useState(false);
   const [playing, setPlaying] = useState(0);
   const width = 170;
+  const columnLength = 110;
   const layout = useMemo(
-    () => layoutText(text, handwritingProvider(style), { xHeight, width, preset, intensity, seed, connect, fallback: fallbackFont }),
-    [text, style, preset, intensity, seed, xHeight, connect],
+    () => layoutText(text, handwritingProvider(style), { xHeight, width, preset, intensity, seed, connect, fallback: fallbackFonts, vertical, height: vertical ? columnLength : 0 }),
+    [text, style, preset, intensity, seed, xHeight, connect, vertical],
   );
-  const h = Math.max(20, layout.height + xHeight * 3);
+  const h = vertical ? columnLength + xHeight : Math.max(20, layout.height + xHeight * 3);
   const kindOf = (strokeIndex: number) => {
     const r = layout.glyphs[layout.strokeGlyph[strokeIndex]!]?.resolution;
     return r === 'fallback' ? 'fallback' : r === 'composed' ? 'composed' : 'own';
@@ -90,6 +90,15 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
             <input type="checkbox" checked={connect} onChange={(e) => setConnect(e.currentTarget.checked)} />
             {t('editor.connect')}
           </label>
+          <Seg
+            label={t('editor.writingMode')}
+            value={vertical ? 'vertical' : 'horizontal'}
+            onChange={(v) => setVertical(v === 'vertical')}
+            options={[
+              { value: 'horizontal', label: t('editor.horizontal') },
+              { value: 'vertical', label: t('editor.vertical'), title: t('editor.verticalHint') },
+            ]}
+          />
         </div>
         <IssueList issues={layout.issues} onCapture={onCapture} />
         <div className="preview-paper" style={{ padding: 8 }}>
@@ -128,6 +137,7 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
                   font: { kind: 'handwriting', profileId: profile.id, styleId: style.id },
                   xHeight,
                   width: pg.width - pg.margins.left - pg.margins.right,
+                  ...(vertical ? { writingMode: 'vertical' as const, height: pg.height - pg.margins.top - pg.margins.bottom } : {}),
                   align: 'left',
                   lineHeight: 1,
                   variation: { preset, intensity, seed, connect },

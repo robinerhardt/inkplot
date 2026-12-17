@@ -65,7 +65,7 @@ section lists the foundation they build on.
 | Goodnotes import and sample assignment | Partial | Manual stroke assignment dialog in the editor |
 | German, English, Japanese (kana, user-defined kanji) | Partial | German and English character sets only |
 | Japanese without capturing thousands of characters | Missing | |
-| Grapheme clusters, Japanese punctuation and layout | Partial | Grapheme clusters, kinsoku line breaking, hanging 、。, full-width forms tested; vertical writing missing |
+| Grapheme clusters, Japanese punctuation and layout | Tested | See [Japanese](#japanese) |
 | Import, export, duplicate, manage profiles | Partial | Export, style duplicate and JSON import exist; profile duplicate only used on import conflicts |
 | Profile quality metrics and visual comparisons | Partial | Coverage, counts, duplicates; no consistency metrics or visual comparison |
 | Handwriting data stays local | Tested | No external requests; CSP `connect-src 'self'` |
@@ -86,6 +86,32 @@ section lists the foundation they build on.
 | Batch document and page export | Missing | One page at a time |
 | Backgrounds and guides never plotted unintentionally | Tested | Images are `plot: false`; guides are not geometry |
 | Paste a letter → profile → layout → multi-page plot | Partial | Works for one page; no automatic continuation |
+
+## Japanese
+
+Japanese is developed across the phases; this section collects its status. Japanese
+fallback glyphs come from the Hershey fonts: all kana and 24 kanji, so most kanji
+need the writer's own samples.
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| Hiragana, katakana, small kana, dakuten and handakuten | Partial | Layout and composition (か + ゛ → が) tested; capture uses the Latin guides, no square cell guide yet |
+| Kanji (Jōyō, Jinmeiyō, user-defined) | Partial | Any kanji can be captured and laid out; no kanji collections yet |
+| Japanese punctuation, iteration marks, ー, full-width forms | Tested | Full-width and ASCII forms stand in for each other and are reported |
+| Line breaking (kinsoku), hanging 、。 | Tested | Latin words inside Japanese stay whole |
+| Vertical writing (縦書き), columns right to left | Tested, verified in browser | Orientation after Unicode UAX #50: upright, sideways, moved (、。, small kana) or turned (brackets, ー, …) |
+| Tate-chū-yoko (縦中横) | Tested | Numbers of one or two digits and !? marks in vertical text |
+| Furigana | Tested, verified in browser | Aozora notation 漢字《かんじ》 and ｜base《reading》; horizontal and vertical |
+| Mixed Japanese and Latin in one text | Tested | |
+| Fallback glyphs with reporting | Tested | Hershey Japanese: kana, 。、ー and 24 kanji; small kana scaled from full-size kana; reported as fallback, never as handwriting |
+| Natural variation without distorting complex kanji | Tested | Tighter limits for cells, damped by stroke count |
+| Punctuation spacing (約物の詰め) | Missing | Brackets and punctuation always take a full cell |
+| Ruby positioning refinements (overhang, mono-ruby) | Missing | Readings are centred over the whole base |
+| Kana and kanji exercises, collections by grade, Jōyō, JLPT | Missing | Phase 2 |
+| KanjiVG import (local copy only) | Missing | Phase 2 |
+| Genkō yōshi, hagaki, nengajō, envelopes, JIS paper sizes | Missing | Phase 3 |
+| Japanese user interface and documentation | Missing | |
+| IME input without shortcut conflicts | Missing | Not yet verified |
 
 ## Phase 4 — iPad and Apple Pencil
 

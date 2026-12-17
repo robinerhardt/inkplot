@@ -79,6 +79,10 @@ advance box). y grows *down*, with the **baseline at y = 0**, so ascending parts
 have negative y. Strokes keep their captured order. Each stroke is one pen-down
 segment; the gap between strokes is a pen lift.
 
+**Kanji and kana** are written in a square cell of `metrics.cellSize`. The cell's bottom
+edge is 0.12 cells below the baseline and its top 0.88 cells above it, like the
+ideographic em box of fonts. Vertical text keeps a character's position in its cell.
+
 **`source.type`** is `capture`, `goodnotes`, `pdf-vector`, `scan` or `import`.
 `exact: false` marks *approximate reconstructions* (for example centreline-traced
 scans). The UI shows them differently and the quality report counts them apart.
@@ -165,7 +169,16 @@ Input: text, style, box width, target x-height (mm), a variation preset and a se
 9. **Japanese and other cell characters** are laid out in square cells. Lines may break
    between any two of them, except where Japanese line-breaking rules (kinsoku) forbid
    it. 、 and 。 may hang past the line end. Latin words inside Japanese text stay whole.
-10. **Timing and pressure:** captured timing is carried into one timeline for the whole
+10. **Vertical writing (縦書き):** lines become columns from top to bottom, ordered
+    right to left. Each character is set by its Unicode vertical orientation (UAX #50):
+    upright in its cell, sideways with its run (Latin words, longer numbers), moved to
+    the upper right (、。 and small kana) or turned inside its cell (brackets, ー, …).
+    Numbers of one or two digits are set across one cell (tate-chū-yoko).
+11. **Furigana** in Aozora notation (`漢字《かんじ》`, `｜base《reading》`) are laid out
+    at half size above the base, or to its right in vertical text, and written after
+    it. A base shorter than its reading is spaced out. Characters of the reading are
+    reported like any other.
+12. **Timing and pressure:** captured timing is carried into one timeline for the whole
     text, and pressure is kept per point. The studio uses them to play the writing back
     and to show pressure as line width. Neither is sent to the printer: a pen plotter
     with a passive pen holder cannot vary pressure.

@@ -3,7 +3,7 @@ import { apply, ellipsePoints, multiply, type Matrix, type Vec2 } from '../geome
 import { flattenArc, flattenPathData } from '../geometry/svgpath.js';
 import { transformMatrix } from '../document/factory.js';
 import type { DocObject, FillStyle, TextObject } from '../document/types.js';
-import { BUILTIN_FONTS, DEFAULT_FONT_ID } from '../fonts/index.js';
+import { BUILTIN_FONTS, DEFAULT_FONT_ID, FALLBACK_FONT_IDS } from '../fonts/index.js';
 import type { HandwritingStyle } from '../handwriting/types.js';
 import { handwritingProvider, layoutText, singleLineProvider, type GlyphProvider, type TextLayout } from '../text/layout.js';
 import { hatchPolygons } from './hatch.js';
@@ -50,13 +50,17 @@ function providerFor(obj: TextObject, resources: ResourceResolver): { provider: 
   return { provider: handwritingProvider(style), style };
 }
 
-const fallbackProvider = singleLineProvider(BUILTIN_FONTS[DEFAULT_FONT_ID]!);
+const fallbackProviders = new Map(FALLBACK_FONT_IDS.map((id) => [id, singleLineProvider(BUILTIN_FONTS[id]!)]));
+/** Fallback fonts for a text: the bundled fallback fonts except the one it is set in. */
+export function fallbacksFor(fontId: string | null): GlyphProvider[] {
+  return FALLBACK_FONT_IDS.filter((id) => id !== fontId).map((id) => fallbackProviders.get(id)!);
+}
 
 export function textLayoutFor(obj: TextObject, resources: ResourceResolver): TextLayout | null {
   const p = providerFor(obj, resources);
   if (!p) return null;
   const styleKey = p.style ? `${p.style.id}:${p.style.samples.length}:${p.style.samples.at(-1)?.id ?? ''}:${JSON.stringify(p.style.metrics)}` : p.provider.id;
-  const key = JSON.stringify([obj.text, styleKey, obj.xHeight, obj.width, obj.align, obj.lineHeight, obj.variation]);
+  const key = JSON.stringify([obj.text, styleKey, obj.xHeight, obj.width, obj.align, obj.lineHeight, obj.variation, obj.writingMode ?? 'horizontal', obj.height ?? 0, obj.ruby ?? true]);
   const hit = layoutCache.get(key);
   if (hit) return hit;
   const layout = layoutText(obj.text, p.provider, {
@@ -67,8 +71,11 @@ export function textLayoutFor(obj: TextObject, resources: ResourceResolver): Tex
     preset: obj.variation.preset,
     intensity: obj.variation.intensity,
     seed: obj.variation.seed,
-    fallback: p.provider.kind === 'handwriting' ? fallbackProvider : undefined,
+    fallback: fallbacksFor(p.provider.kind === 'handwriting' ? null : p.provider.id),
     connect: obj.variation.connect ?? false,
+    vertical: obj.writingMode === 'vertical',
+    height: obj.height ?? 0,
+    ruby: obj.ruby ?? true,
   });
   if (layoutCache.size >= LAYOUT_CACHE_MAX) layoutCache.delete(layoutCache.keys().next().value!);
   layoutCache.set(key, layout);

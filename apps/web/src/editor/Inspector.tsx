@@ -342,6 +342,8 @@ function TextSection({
   const upd = (patch: Partial<TextObject>, key?: string) => set((o) => (o.type === 'text' ? { ...o, ...patch } : o), key);
   const warnings = objectGeometry(obj, resolver).warnings;
   const chars = (code: GeometryWarning['code']) => warnings.find((w) => w.code === code)?.detail ?? '';
+  const vertical = obj.writingMode === 'vertical';
+  const japanese = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}《]/u.test(obj.text);
   return (
     <div className="panel-section">
       <label className="field">
@@ -361,6 +363,19 @@ function TextSection({
         <span>{t('editor.font')}</span>
         <FontSelect value={obj.font} profiles={profiles} disabled={locked} onChange={(f) => upd({ font: f })} />
       </label>
+      <div className="field">
+        <span>{t('editor.writingMode')}</span>
+        <Seg
+          label={t('editor.writingMode')}
+          value={vertical ? 'vertical' : 'horizontal'}
+          disabled={locked}
+          onChange={(v) => upd({ writingMode: v, ...(v === 'vertical' && !obj.height ? { height: 0 } : {}) })}
+          options={[
+            { value: 'horizontal', label: t('editor.horizontal') },
+            { value: 'vertical', label: t('editor.vertical'), title: t('editor.verticalHint') },
+          ]}
+        />
+      </div>
       {warnings.some((w) => w.code === 'missing-style') && <Notice kind="err">{t('editor.missingStyle')}</Notice>}
       {chars('missing-glyphs') && <Notice kind="warn">{t('editor.skippedGlyphs', { chars: chars('missing-glyphs') })}</Notice>}
       {chars('fallback-font') && <Notice kind="warn">{t('editor.missingGlyphs', { chars: chars('fallback-font') })}</Notice>}
@@ -375,6 +390,12 @@ function TextSection({
           <span>{t('editor.boxWidth')}</span>
           <NumField value={obj.width} min={0} max={2000} step={1} suffix="mm" disabled={locked} onChange={(v) => v !== null && upd({ width: v })} />
         </label>
+        {vertical && (
+          <label className="field">
+            <span>{t('editor.columnLength')}</span>
+            <NumField value={obj.height ?? 0} min={0} max={2000} step={1} suffix="mm" disabled={locked} onChange={(v) => v !== null && upd({ height: v })} />
+          </label>
+        )}
         <label className="field">
           <span>{t('editor.lineHeight')}</span>
           <NumField value={obj.lineHeight} min={0.5} max={5} step={0.05} digits={2} suffix="×" disabled={locked} onChange={(v) => v !== null && upd({ lineHeight: v })} />
@@ -382,9 +403,9 @@ function TextSection({
         <label className="field">
           <span>{t('editor.align')}</span>
           <select className="input small" value={obj.align} disabled={locked} onChange={(e) => upd({ align: e.currentTarget.value as TextObject['align'] })}>
-            <option value="left">←</option>
-            <option value="center">↔</option>
-            <option value="right">→</option>
+            <option value="left">{vertical ? '↑' : '←'}</option>
+            <option value="center">{vertical ? '↕' : '↔'}</option>
+            <option value="right">{vertical ? '↓' : '→'}</option>
           </select>
         </label>
       </div>
@@ -420,6 +441,15 @@ function TextSection({
         </button>
       </div>
       {obj.variation.preset === 'exact' && <p className="hint">{t('editor.exactHint')}</p>}
+      {(japanese || obj.ruby === false) && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={obj.ruby ?? true} disabled={locked} onChange={(e) => upd({ ruby: e.currentTarget.checked })} />
+            {t('editor.ruby')}
+          </label>
+          <p className="hint">{t('editor.rubyHint')}</p>
+        </>
+      )}
       {obj.font.kind === 'handwriting' && (
         <label className="check" title={t('editor.connectHint')}>
           <input type="checkbox" checked={!!obj.variation.connect} disabled={locked} onChange={(e) => upd({ variation: { ...obj.variation, connect: e.currentTarget.checked } })} />

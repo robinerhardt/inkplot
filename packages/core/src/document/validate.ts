@@ -105,6 +105,9 @@ export function validateDocument(data: unknown): InkDocument {
         c.num(`${path}.width`, o.width, 0, 1e5);
         c.oneOf(`${path}.align`, o.align, ['left', 'center', 'right'] as const);
         c.num(`${path}.lineHeight`, o.lineHeight, 0.3, 10);
+        if (o.writingMode !== undefined) c.oneOf(`${path}.writingMode`, o.writingMode, ['horizontal', 'vertical'] as const);
+        if (o.height !== undefined) c.num(`${path}.height`, o.height, 0, 1e5);
+        if (o.ruby !== undefined) c.bool(`${path}.ruby`, o.ruby);
         if (c.obj(`${path}.font`, o.font)) {
           const f = o.font;
           if (f.kind === 'single-line') c.str(`${path}.font.fontId`, f.fontId, 64);

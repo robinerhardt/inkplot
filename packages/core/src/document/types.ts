@@ -108,9 +108,16 @@ export interface TextObject extends ObjectBase {
   font: FontRef;
   /** x-height in mm (the height of lowercase "x"). */
   xHeight: number;
-  /** Box width in mm for wrapping; 0 = no wrapping. */
+  /** Box width in mm: horizontal text wraps at it (0 = no wrapping); vertical columns fill it from the right edge (0 = as wide as needed). */
   width: number;
+  /** Start, centre or end of each line (for vertical text: top, middle, bottom of each column). */
   align: 'left' | 'center' | 'right';
+  /** Horizontal lines (default) or vertical columns from right to left (縦書き). */
+  writingMode?: 'horizontal' | 'vertical';
+  /** Vertical text: column length in mm for wrapping; 0 or absent = no wrapping. */
+  height?: number;
+  /** Read furigana written as 漢字《かんじ》 or ｜base《reading》 (default true). */
+  ruby?: boolean;
   /** Line height as a multiple of the font's natural line height. */
   lineHeight: number;
   /** `connect`: join letters within words where the samples have lead-in / lead-out strokes. */

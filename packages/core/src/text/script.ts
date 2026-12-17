@@ -118,3 +118,42 @@ export function widthVariant(g: string): string | null {
   }
   return null;
 }
+
+/**
+ * How a character is set in vertical text, after Unicode UAX #50 (Vertical_Orientation):
+ * - `U`: upright in its cell (kanji, kana, full-width forms, most symbols)
+ * - `R`: sideways, turned 90° clockwise together with its run (Latin words, longer numbers)
+ * - `Tu`: upright but moved to the upper right of its cell (small kana, 、。)
+ * - `Tr`: turned 90° clockwise inside its cell (brackets, ー, 〜, …)
+ * Handwriting has no separate vertical glyphs, so `Tu` and `Tr` are made by moving and
+ * turning the horizontal ones, as typesetters do with their vertical forms.
+ */
+export type VerticalOrientation = 'U' | 'R' | 'Tu' | 'Tr';
+
+const TURNED = new Set([...'〈〉《》「」『』【】〔〕〖〗〘〙〚〛（）［］｛｝｟｠＜＞＝ー〜～゠〰：；｜＿…‥—―']);
+const SHIFTED = new Set([...SMALL_KANA, ...'、。，．']);
+
+export function verticalOrientation(g: string): VerticalOrientation {
+  if (TURNED.has(g)) return 'Tr';
+  if (SHIFTED.has(g)) return 'Tu';
+  if (isCellClass(charClass(g))) return 'U';
+  return isUprightSymbol(g.codePointAt(0) ?? 0) ? 'U' : 'R';
+}
+
+/** Symbols that stay upright in vertical text (UAX #50 `U` outside the CJK blocks). */
+function isUprightSymbol(cp: number): boolean {
+  if ([0xa7, 0xa9, 0xae, 0xb1, 0xbc, 0xbd, 0xbe, 0xd7, 0xf7, 0x2016, 0x2020, 0x2021, 0x2030, 0x2031, 0x203b, 0x203c, 0x2042, 0x2047, 0x2048, 0x2049, 0x2051].includes(cp)) return true;
+  return (
+    (cp >= 0x2100 && cp <= 0x218f) || // letterlike symbols, number forms (℃ № Ⅻ)
+    (cp >= 0x2460 && cp <= 0x24ff) || // enclosed alphanumerics (①)
+    (cp >= 0x25a0 && cp <= 0x27bf) || // geometric shapes, miscellaneous symbols, dingbats (○ ☆ ♪)
+    (cp >= 0x3200 && cp <= 0x33ff) || // enclosed CJK letters, CJK compatibility (㈱ ㌔)
+    (cp >= 0xfe10 && cp <= 0xfe19) || // vertical forms
+    (cp >= 0x1f000 && cp <= 0x1faff) // emoji and pictographs
+  );
+}
+
+/** Ruby base characters that need no ｜ marker: a run of these before 《 takes the reading. */
+export function isRubyBase(g: string): boolean {
+  return charClass(g) === 'han' || g === 'ヶ' || g === 'ヵ';
+}

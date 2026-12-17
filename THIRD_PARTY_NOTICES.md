@@ -17,7 +17,7 @@ This is an engineering record, not legal advice.
 
 | Component | Kind | How it is used | License | Compatible with AGPL-3.0-only |
 | --- | --- | --- | --- | --- |
-| Hershey fonts (`futural`, `scripts`) | font data | converted and bundled in `packages/core/src/fonts/data/` | Hershey/Usenet distribution notice (permissive, attribution) | Yes, see below |
+| Hershey fonts (`futural`, `scripts`, `japanese`) | font data | converted and bundled in `packages/core/src/fonts/data/` | Hershey/Usenet distribution notice (permissive, attribution) | Yes, see below |
 | parser-for-goodnotes wiki (Kaih1825) | documentation | read as format description only, **no code copied** | MIT | n/a (nothing copied); credited |
 | React, React DOM, scheduler | npm runtime | web UI | MIT | Yes |
 | lucide-react | npm runtime | icons in the web UI | ISC | Yes |
@@ -32,12 +32,19 @@ handwriting samples are included.
 
 ## Hershey fonts
 
-- **Files:** `tools/hershey/futural.jhf`, `tools/hershey/scripts.jhf` (source data),
-  `tools/hershey/hershey.txt` (original notice, unchanged), converted by
-  `tools/hershey/convert.mjs` into `packages/core/src/fonts/data/hersheySans.ts` and
-  `hersheyScript.ts`. The German umlauts and ß are composed by InkPlot code from the
-  Hershey base glyphs.
-- **Source:** the Usenet distribution of the Hershey fonts.
+- **Files:** `tools/hershey/futural.jhf`, `tools/hershey/scripts.jhf`,
+  `tools/hershey/japanese.jhf` (source data), `tools/hershey/hershey.txt` (original
+  notice, unchanged), converted by `tools/hershey/convert.mjs` into
+  `packages/core/src/fonts/data/hersheySans.ts`, `hersheyScript.ts` and
+  `hersheyJapanese.ts`. The German umlauts and ß, and the small kana, are composed by
+  InkPlot code from the Hershey base glyphs.
+- **Source:** the Usenet distribution of the Hershey fonts. `japanese.jhf` is taken
+  unchanged from the hershey-fonts 0.1 source package by Kamal Mostafa (Debian
+  `hershey-fonts-data`, SHA-256 `9935d0c696fb16d02c8929ccfe98ba3045fbd9416855a09aafbb3b98a58f0039`), whose `futural.jhf` and
+  `hershey.txt` are byte-identical to the copies above. That package's C library is
+  GPL-2.0-or-later; InkPlot uses none of it. The Japanese file carries no character
+  codes, so InkPlot identified its 173 glyphs by their shapes (see
+  `tools/hershey/convert.mjs`).
 - **Terms:** use for any purpose, commercial or otherwise, provided that the
   acknowledgements below are distributed with the font data, and that the data is not
   redistributed in the U.S. NTIS format.

@@ -8,7 +8,8 @@ export interface SingleLineFont {
   id: string;
   name: string;
   attribution: string;
-  metrics: { baseline: number; xHeight: number; capHeight: number; ascender: number; descender: number };
+  /** `cellSize`: square cell of fonts for kanji and kana (see ProviderMetrics.cellSize). */
+  metrics: { baseline: number; xHeight: number; capHeight: number; ascender: number; descender: number; cellSize?: number };
   glyphs: Record<string, { advance: number; strokes: number[][][] }>;
 }
 
@@ -83,5 +84,19 @@ export function getSingleLineGlyph(font: SingleLineFont, ch: string): SingleLine
     ];
     return { advance: x0 * 2 + w * 1.1, strokes: [stroke] };
   }
+  const big = SMALL_KANA_BASE[nfc];
+  if (big && font.metrics.cellSize) {
+    // Small kana: the full-size kana at 70 %, kept on the line and slightly left, as in print.
+    const base = getSingleLineGlyph(font, big);
+    if (!base) return null;
+    const ax = base.advance * 0.42;
+    const ay = font.metrics.baseline + font.metrics.cellSize * 0.04;
+    return { advance: base.advance, strokes: base.strokes.map((s) => s.map((p) => [ax + (p[0] - ax) * 0.7, ay + (p[1] - ay) * 0.7] as Vec2)) };
+  }
   return null;
 }
+
+/** Small kana and the full-size kana they are made from in fonts that lack them. */
+const SMALL_KANA_BASE: Record<string, string> = Object.fromEntries(
+  [...'ぁあぃいぅうぇえぉおっつゃやゅゆょよゎわゕかゖけァアィイゥウェエォオッツャヤュユョヨヮワヵカヶケ'].flatMap((c, i, all) => (i % 2 === 0 ? [[c, all[i + 1]!]] : [])),
+);

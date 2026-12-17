@@ -457,6 +457,13 @@ const en = {
   'editor.skippedGlyphs': 'Left out – not in this handwriting or the fallback font: {chars}',
   'editor.composedGlyphs': 'Composed from your letters and marks: {chars}',
   'plot.w.missing': 'Characters left out (not in the handwriting or the fallback font): {chars}',
+  'editor.writingMode': 'Writing direction',
+  'editor.horizontal': 'Horizontal',
+  'editor.vertical': 'Vertical',
+  'editor.verticalHint': 'Columns from top to bottom, right to left (縦書き)',
+  'editor.columnLength': 'Column length',
+  'editor.ruby': 'Furigana',
+  'editor.rubyHint': 'Write the reading in 《》 right after the kanji: 漢字《かんじ》. Mark any other text with ｜: ｜東京タワー《とうきょうタワー》.',
 };
 
 export type MessageKey = keyof typeof en;
@@ -908,6 +915,13 @@ const de: Record<MessageKey, string> = {
   'editor.skippedGlyphs': 'Ausgelassen – weder in dieser Handschrift noch in der Ersatzschrift: {chars}',
   'editor.composedGlyphs': 'Aus deinen Buchstaben und Zeichen zusammengesetzt: {chars}',
   'plot.w.missing': 'Ausgelassene Zeichen (weder in der Handschrift noch in der Ersatzschrift): {chars}',
+  'editor.writingMode': 'Schreibrichtung',
+  'editor.horizontal': 'Waagerecht',
+  'editor.vertical': 'Senkrecht',
+  'editor.verticalHint': 'Spalten von oben nach unten, von rechts nach links (縦書き)',
+  'editor.columnLength': 'Spaltenlänge',
+  'editor.ruby': 'Furigana',
+  'editor.rubyHint': 'Schreibe die Lesung in 《》 direkt hinter die Kanji: 漢字《かんじ》. Anderen Text markierst du mit ｜: ｜東京タワー《とうきょうタワー》.',
 };
 
 export type Lang = 'en' | 'de';

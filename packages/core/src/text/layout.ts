@@ -2,9 +2,10 @@
 /**
  * Text layout for single-line fonts and personal handwriting.
  *
- * Pipeline: graphemes → units (longest captured match) → variant choice (context-aware,
- * seeded) → per-glyph variation (clamped) → segments between break opportunities
- * (spaces, or kinsoku-aware breaks between cell characters) → lines → placement.
+ * Pipeline: graphemes (furigana notation set aside) → units (longest captured match) →
+ * variant choice (context-aware, seeded) → per-glyph variation (clamped) and, in vertical
+ * text, orientation → segments between break opportunities (spaces, or kinsoku-aware
+ * breaks between cell characters) → lines or columns → placement, furigana last.
  * Pure and deterministic for identical inputs.
  */
 import { apply, compose, rotateDeg, scale, skewXDeg, translate, type Bounds, type Matrix, type Vec2 } from '../geometry/index.js';
@@ -13,7 +14,7 @@ import type { VariationPreset } from '../document/types.js';
 import { getSingleLineGlyph, type SingleLineFont } from '../fonts/single-line.js';
 import type { HandwritingSample, HandwritingStyle, SamplePosition } from '../handwriting/types.js';
 import { segmentGraphemes } from './graphemes.js';
-import { canBreakBetween, charClass, equivalents, HANGING, isCellClass, widthVariant } from './script.js';
+import { canBreakBetween, charClass, equivalents, HANGING, isCellClass, isRubyBase, SMALL_KANA, verticalOrientation, widthVariant, type VerticalOrientation } from './script.js';
 import { decompose, MARKS, placeMark, strokeBounds } from './compose.js';
 import { cellDamping, VariationModel, VARIATION_LIMITS, type WordVariation } from './variation.js';
 
@@ -80,12 +81,20 @@ export interface LayoutOptions {
   /** 0..2 multiplier on the preset. */
   intensity?: number;
   seed?: number;
-  /** Provider used for graphemes missing from the main provider. */
-  fallback?: GlyphProvider;
+  /** Providers for graphemes missing from the main provider, tried in order (also their other width or typographic form). */
+  fallback?: GlyphProvider | readonly GlyphProvider[];
   /** Join letters inside a word where both samples have lead-in / lead-out strokes (default false). */
   connect?: boolean;
   /** Largest vertical mismatch a join may bridge, in x-heights (default 0.35). */
   connectDistance?: number;
+  /** Vertical writing (縦書き): columns from top to bottom, ordered right to left. */
+  vertical?: boolean;
+  /** Vertical text: column length in mm (0 = no wrapping). `width` is then the width of the box the columns fill from its right edge (0 = as wide as needed). */
+  height?: number;
+  /** Read furigana in Aozora notation: 漢字《かんじ》, or ｜base《reading》 for any base (default true). */
+  ruby?: boolean;
+  /** Vertical text: runs of up to this many ASCII digits are set across one cell (縦中横). Default 2; 0 = off. */
+  tcyDigits?: number;
 }
 
 export interface PlacedGlyph {
@@ -252,28 +261,45 @@ function selectVariant(list: readonly GlyphVariant[], ctx: SelectContext): Glyph
   return chosen;
 }
 
+/** Furigana size relative to the base text. */
+const RUBY_SCALE = 0.5;
+const ROTATE_CW = rotateDeg(90);
+
+/** `H`: horizontal text. Otherwise the vertical orientation, or `TCY` for tate-chū-yoko. */
+type Orientation = 'H' | VerticalOrientation | 'TCY';
+
 /** One glyph or cell blank, positioned within its segment. */
 interface Atom {
   unit: string;
   index: number;
   /** Last grapheme of the unit (for break rules with the next atom). */
   last: string;
+  /** Set in a cell: kanji and kana, and in vertical text everything not set sideways. */
   cell: boolean;
+  orient: Orientation;
   variant: GlyphVariant | null;
   provider: GlyphProvider;
   resolution: GlyphResolution;
-  /** Scale/rotate/skew, provider units → mm (no translation). */
+  /** Scale/rotate/skew, provider units → mm in the glyph's own frame (no translation). */
   m: Matrix;
-  /** Advance in mm. */
+  /** Provider units → mm from the atom's origin on the line: `m`, plus the orientation in vertical text. */
+  vm: Matrix;
+  /** Advance along the line (or column), mm. */
   advance: number;
-  /** Ink bounds after `m` (mm, relative to the origin); null for blanks. */
-  ext: Bounds | null;
+  /** Horizontal advance of the glyph itself, mm. */
+  width: number;
+  /** Ink extent along the line (or column) relative to the origin; null for blanks. */
+  inl: readonly [number, number] | null;
   word: WordVariation;
   /** Letter-gap jitter before this atom, x-heights. */
   spacing: number;
   x: number;
   joinPrev: boolean;
   hang: boolean;
+  /** Index of the furigana span this atom is a base of, or -1. */
+  ruby: number;
+  /** Tate-chū-yoko group, or -1. */
+  tcy: number;
 }
 
 interface Segment {
@@ -284,6 +310,76 @@ interface Segment {
   /** Gap before this segment when it doesn't start a line. */
   gap: number;
   hard: boolean;
+}
+
+/** Furigana: graphemes `baseStart..baseEnd` carry the reading `rubyStart..rubyEnd` (indices into the text's graphemes). */
+export interface RubySpan {
+  baseStart: number;
+  baseEnd: number;
+  rubyStart: number;
+  rubyEnd: number;
+}
+
+/**
+ * Find furigana in Aozora Bunko notation: `漢字《かんじ》` gives the reading to the run of
+ * kanji before 《, `｜東京タワー《とうきょうタワー》` to everything after ｜ (or |).
+ * `hidden` holds the graphemes of the notation itself (｜, 《, the reading, 》).
+ * 《 without a base, a closing 》 or a reading stays an ordinary character.
+ */
+export function parseRuby(gs: readonly string[]): { spans: RubySpan[]; hidden: Set<number> } {
+  const spans: RubySpan[] = [];
+  const hidden = new Set<number>();
+  let bar = -1;
+  for (let j = 0; j < gs.length; j++) {
+    const g = gs[j]!;
+    if (g === '\n') bar = -1;
+    else if (g === '｜' || g === '|') bar = j;
+    if (g !== '《') continue;
+    let e = j + 1;
+    while (e < gs.length && e - j <= 40 && gs[e] !== '》' && gs[e] !== '《' && gs[e] !== '\n') e++;
+    if (gs[e] !== '》' || e === j + 1) continue;
+    let start = j;
+    if (bar >= 0 && bar < j - 1) {
+      start = bar + 1;
+      hidden.add(bar);
+    } else {
+      while (start > 0 && !hidden.has(start - 1) && isRubyBase(gs[start - 1]!)) start--;
+      if (start === j) continue;
+    }
+    spans.push({ baseStart: start, baseEnd: j - 1, rubyStart: j + 1, rubyEnd: e - 1 });
+    for (let h = j; h <= e; h++) hidden.add(h);
+    bar = -1;
+    j = e;
+  }
+  return { spans, hidden };
+}
+
+/** Tate-chū-yoko: short runs of ASCII digits (or !? marks) that vertical text sets across one cell. */
+function findTcy(gs: readonly string[], hidden: ReadonlySet<number>, rubyOf: readonly number[], maxDigits: number): number[] {
+  const out = new Array<number>(gs.length).fill(-1);
+  if (maxDigits <= 0) return out;
+  const idx = [...gs.keys()].filter((j) => !hidden.has(j));
+  const near = /^[A-Za-z0-9.,:]$/;
+  let group = 0;
+  for (let p = 0; p < idx.length; ) {
+    const g = gs[idx[p]!]!;
+    const re = /^[0-9]$/.test(g) ? /^[0-9]$/ : /^[!?]$/.test(g) ? /^[!?]$/ : null;
+    if (!re) {
+      p++;
+      continue;
+    }
+    let q = p;
+    while (q < idx.length && re.test(gs[idx[q]!]!) && rubyOf[idx[q]!] === rubyOf[idx[p]!]) q++;
+    const before = p > 0 ? gs[idx[p - 1]!]! : '';
+    const after = q < idx.length ? gs[idx[q]!]! : '';
+    const max = re.source.includes('0-9') ? maxDigits : 2;
+    if (q - p <= max && !near.test(before) && !near.test(after) && !/^[!?]$/.test(before) && !/^[!?]$/.test(after)) {
+      for (let r = p; r < q; r++) out[idx[r]!] = group;
+      group++;
+    }
+    p = q;
+  }
+  return out;
 }
 
 /** Lay out text using a glyph provider. */
@@ -299,9 +395,13 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     drift: root.fork('drift'),
   });
   const recent = new Map<string, string[]>();
+  const vertical = opts.vertical ?? false;
   const xh = opts.xHeight;
   const k = xh / provider.metrics.xHeight;
   const cellUnits = provider.metrics.cellSize ?? provider.metrics.xHeight * 2.1;
+  const cellMm = cellUnits * k;
+  /** Length available along a line (horizontal) or column (vertical); 0 = no wrapping. */
+  const wrap = vertical ? (opts.height ?? 0) : opts.width;
   const lineAdvance = provider.metrics.lineHeight * k * (opts.lineHeight ?? 1);
   const baseWordGap = provider.metrics.wordSpacing * k;
   const baseLetterGap = provider.metrics.letterSpacing * k;
@@ -310,16 +410,34 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   const joinTolerance = (opts.connectDistance ?? 0.35) * xh;
 
   const issues = new Map<string, GlyphIssue>();
-  const report = (g: string, resolution: GlyphIssue['resolution'], index: number, approximate = false) => {
+  const addIssue = (g: string, resolution: GlyphIssue['resolution'], count: number, positions: readonly number[], approximate = false) => {
     const key = `${resolution}\u0000${g}`;
     const it = issues.get(key) ?? { grapheme: g, resolution, count: 0, positions: [] };
-    it.count++;
-    if (it.positions.length < 50) it.positions.push(index);
+    it.count += count;
+    for (const p of positions) if (it.positions.length < 50) it.positions.push(p);
     if (approximate) it.approximate = true;
     issues.set(key, it);
   };
+  const report = (g: string, resolution: GlyphIssue['resolution'], index: number, approximate = false) => addIssue(g, resolution, 1, [index], approximate);
+
+  const fallbacks = [opts.fallback ?? []].flat();
+  const findFallback = (g: string): { provider: GlyphProvider; list: readonly GlyphVariant[] } | null => {
+    for (const p of fallbacks)
+      for (const c of [g, ...equivalents(g)]) {
+        const list = p.variants(c);
+        if (list.length) return { provider: p, list };
+      }
+    return null;
+  };
 
   const gs = textGraphemes(text);
+  const { spans, hidden } = opts.ruby === false ? { spans: [] as RubySpan[], hidden: new Set<number>() } : parseRuby(gs);
+  const rubyOf = new Array<number>(gs.length).fill(-1);
+  spans.forEach((sp, si) => {
+    for (let q = sp.baseStart; q <= sp.baseEnd; q++) rubyOf[q] = si;
+  });
+  const tcyOf = vertical ? findTcy(gs, hidden, rubyOf, opts.tcyDigits ?? 2) : new Array<number>(gs.length).fill(-1);
+
   const segments: Segment[] = [];
   let seg: Segment | null = null;
   let prevAtom: Atom | null = null;
@@ -336,9 +454,24 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
 
   /** Word (Latin run) boundaries for positional variants. */
   const isWordChar = (g: string | undefined) => g !== undefined && g !== '\n' && !isBreakSpace(g) && !isCellClass(charClass(g));
+  /** Neighbouring graphemes, skipping furigana notation. */
+  const visibleBefore = (j: number) => {
+    let q = j - 1;
+    while (q >= 0 && hidden.has(q)) q--;
+    return q;
+  };
+  const visibleFrom = (j: number) => {
+    let q = j;
+    while (q < gs.length && hidden.has(q)) q++;
+    return q;
+  };
 
   let i = 0;
   while (i < gs.length) {
+    if (hidden.has(i)) {
+      i++;
+      continue;
+    }
     const g = gs[i]!;
     if (g === '\n') {
       flush();
@@ -355,8 +488,8 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       i++;
       continue;
     }
-    const cls = charClass(g);
-    const cell = isCellClass(cls);
+    const orient: Orientation = !vertical ? 'H' : tcyOf[i]! >= 0 ? 'TCY' : verticalOrientation(g);
+    const cell = vertical ? orient !== 'R' : isCellClass(charClass(g));
     // New word variation at each Latin word and every few cell characters.
     if (!word || wordStart || (cell && cellRun >= 8) || (prevAtom && prevAtom.cell !== cell)) {
       word = model.word();
@@ -365,12 +498,17 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     wordStart = false;
     if (cell) cellRun++;
 
-    // Longest captured unit starting here (never across whitespace or newlines).
+    // Longest captured unit starting here: never across whitespace, line ends, furigana
+    // notation or the edge of a furigana base; in vertical text only runs set sideways.
     let matched: { unit: string; list: readonly GlyphVariant[]; len: number } | null = null;
     for (let len = Math.min(provider.maxUnitLength, gs.length - i); len >= 1; len--) {
-      const parts = gs.slice(i, i + len);
-      if (parts.some((p) => p === '\n' || isBreakSpace(p))) continue;
-      const unit = parts.join('');
+      let ok = true;
+      for (let q = i; q < i + len && ok; q++) {
+        const p = gs[q]!;
+        ok = !hidden.has(q) && rubyOf[q] === rubyOf[i] && tcyOf[q] === tcyOf[i] && p !== '\n' && !isBreakSpace(p) && (!vertical || len === 1 || verticalOrientation(p) === 'R');
+      }
+      if (!ok) continue;
+      const unit = gs.slice(i, i + len).join('');
       const list = provider.variants(unit);
       if (list.length) {
         matched = { unit, list, len };
@@ -380,16 +518,18 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     const len = matched?.len ?? 1;
     const unit = matched?.unit ?? g;
     const lastG = gs[i + len - 1]!;
-    const before = i > 0 && !isBreakSpace(gs[i - 1]!) && gs[i - 1] !== '\n' ? gs[i - 1] : undefined;
-    const afterG = gs[i + len];
+    const pv = visibleBefore(i);
+    const before = pv >= 0 && !isBreakSpace(gs[pv]!) && gs[pv] !== '\n' ? gs[pv] : undefined;
+    const afterG = gs[visibleFrom(i + len)];
     const after = afterG !== undefined && !isBreakSpace(afterG) && afterG !== '\n' ? afterG : undefined;
     let position: SamplePosition = 'any';
-    if (!cell) {
+    if (!isCellClass(charClass(g))) {
       const first = !isWordChar(before);
       const lastInWord = !isWordChar(after);
       position = first && lastInWord ? 'isolated' : first ? 'initial' : lastInWord ? 'final' : 'medial';
     }
-    const canJoin = connect && !cell && prevAtom !== null && !pendingSpace && !skipped && prevAtom.variant?.joinOut === true && prevAtom.resolution === 'sample' && !prevAtom.cell;
+    const canJoin =
+      connect && !cell && prevAtom !== null && !pendingSpace && !skipped && prevAtom.variant?.joinOut === true && prevAtom.resolution === 'sample' && !prevAtom.cell && prevAtom.ruby === rubyOf[i];
     const joinFromY = canJoin && prevAtom!.variant!.exit ? prevAtom!.variant!.exit[1] / prevAtom!.provider.metrics.xHeight : undefined;
     const ctx: SelectContext = { position, before, after, joinFromY, xh: provider.metrics.xHeight, deterministic, recent, rng: rngChoice };
 
@@ -404,6 +544,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       const eqChar = equivalents(g).find((c) => provider.variants(c).length > 0);
       const eq = eqChar ? provider.variants(eqChar) : [];
       const parts = decompose(g);
+      const fb = findFallback(g);
       if (eq.length) {
         variant = selectVariant(eq, ctx);
         resolution = 'equivalent';
@@ -411,13 +552,13 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       } else if (parts && (provider.variants(parts.base).length || provider.variants(widthVariant(parts.base) ?? '').length)) {
         const baseList = provider.variants(parts.base).length ? provider.variants(parts.base) : provider.variants(widthVariant(parts.base)!);
         const base = selectVariant(baseList, ctx);
-        const composed = composeVariant(base, parts.marks, g, provider, cell ? cellUnits : provider.metrics.xHeight, ctx);
+        const composed = composeVariant(base, parts.marks, g, provider, isCellClass(charClass(g)) ? cellUnits : provider.metrics.xHeight, ctx);
         variant = composed.variant;
         resolution = 'composed';
         report(g, 'composed', i, composed.approximate);
-      } else if (opts.fallback && opts.fallback.variants(g).length) {
-        variant = selectVariant(opts.fallback.variants(g), { ...ctx, joinFromY: undefined, xh: opts.fallback.metrics.xHeight });
-        used = opts.fallback;
+      } else if (fb) {
+        variant = selectVariant(fb.list, { ...ctx, joinFromY: undefined, xh: fb.provider.metrics.xHeight });
+        used = fb.provider;
         resolution = 'fallback';
         report(g, 'fallback', i);
       } else {
@@ -428,12 +569,13 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       }
     }
 
-    // Geometry: variation, transform, ink extents.
-    const pk = xh / used.metrics.xHeight;
+    // Geometry: variation, transform, orientation, ink extent along the line. A fallback
+    // font's kanji and kana take the size of the handwriting's cell.
+    const pk = used !== provider && used.metrics.cellSize && isCellClass(charClass(g)) ? cellMm / used.metrics.cellSize : xh / used.metrics.xHeight;
+    const common = { unit, index: i, last: lastG, orient, provider: used, resolution, word, x: 0, joinPrev: false, ruby: rubyOf[i]!, tcy: tcyOf[i]! };
     let atom: Atom;
     if (!variant) {
-      const advance = cellUnits * k;
-      atom = { unit, index: i, last: lastG, cell: true, variant: null, provider: used, resolution, m: scale(pk, pk), advance, ext: null, word, spacing: 0, x: 0, joinPrev: false, hang: false };
+      atom = { ...common, cell: true, variant: null, m: scale(pk, pk), vm: scale(pk, pk), advance: cellMm, width: cellMm, inl: null, spacing: 0, hang: false };
     } else {
       const gv = model.glyph(word, cell, cell ? cellDamping(variant.strokes.length) : 1);
       const s = pk * gv.scale;
@@ -441,8 +583,34 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       const cx = variant.advance / 2;
       const cy = cell ? -usedCell * 0.38 : 0;
       const m = compose(translate(cx * s, cy * s), rotateDeg(gv.rotation), skewXDeg(-gv.slant), scale(s, s), translate(-cx, -cy));
-      const ext = strokeBounds(variant.strokes.map((st) => st.map((p) => apply(m, p))));
-      atom = { unit, index: i, last: lastG, cell, variant, provider: used, resolution, m, advance: variant.advance * s, ext, word, spacing: gv.spacing, x: 0, joinPrev: false, hang: HANGING.has(unit) };
+      let vm = m;
+      let advance = variant.advance * s;
+      if (vertical) {
+        // Captured in a cell (kanji, kana): keep its place in the cell; otherwise centre the ink.
+        const inCell = isCellClass(charClass(segmentGraphemes(variant.unit)[0] ?? ''));
+        const C = inCell ? usedCell * s : cellMm * gv.scale;
+        const ink = strokeBounds(variant.strokes.map((st) => st.map((p) => apply(m, p))));
+        const centre: Vec2 = inCell || !ink ? [cx * s, -usedCell * 0.38 * s] : [(ink.minX + ink.maxX) / 2, (ink.minY + ink.maxY) / 2];
+        if (orient === 'R') {
+          const central = ((used.metrics.descender - used.metrics.ascender) / 2) * pk;
+          vm = compose(translate(central, 0), ROTATE_CW, m);
+        } else if (orient === 'Tu') {
+          const c: Vec2 = ink ? [(ink.minX + ink.maxX) / 2, (ink.minY + ink.maxY) / 2] : centre;
+          const target: Vec2 = SMALL_KANA.has(g) ? [0.1 * C, 0.45 * C] : [0.25 * C, 0.25 * C];
+          vm = compose(translate(target[0] - c[0], target[1] - c[1]), m);
+          advance = C;
+        } else if (orient === 'Tr') {
+          vm = compose(translate(0, C / 2), ROTATE_CW, translate(-centre[0], -centre[1]), m);
+          advance = C;
+        } else {
+          // U, and TCY until its group is complete.
+          vm = compose(translate(-centre[0], C / 2 - centre[1]), m);
+          advance = C;
+        }
+      }
+      const ext = strokeBounds(variant.strokes.map((st) => st.map((p) => apply(vm, p))));
+      const inl: readonly [number, number] | null = ext ? (vertical ? [ext.minY, ext.maxY] : [ext.minX, ext.maxX]) : null;
+      atom = { ...common, cell, variant, m, vm, advance, width: variant.advance * s, inl, spacing: gv.spacing, hang: HANGING.has(unit) };
     }
 
     // Join with the previous glyph when both ends are real lead-out / lead-in strokes.
@@ -458,18 +626,22 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       }
     }
 
-    const breakHere = !seg || pendingSpace || (!joined && prevAtom !== null && canBreakBetween(prevAtom.last, gs[i]!));
+    // Furigana bases and tate-chū-yoko groups never break inside.
+    const together = prevAtom !== null && ((atom.ruby >= 0 && prevAtom.ruby === atom.ruby) || (atom.tcy >= 0 && prevAtom.tcy === atom.tcy));
+    const breakHere = !seg || (!together && (pendingSpace || (!joined && prevAtom !== null && canBreakBetween(prevAtom.last, g))));
     if (breakHere) {
       const gap = pendingSpace ? baseWordGap * word.gap : interGap(prevAtom, atom);
       flush();
       seg = { atoms: [], width: 0, hang: 0, gap: prevAtom ? gap : 0, hard: false };
       atom.x = 0;
+    } else if (atom.tcy >= 0 && prevAtom!.tcy === atom.tcy) {
+      atom.x = prevAtom!.x;
     } else if (!joined && prevAtom) {
-      atom.x = prevAtom.x + prevAtom.advance + interGap(prevAtom, atom);
+      atom.x = prevAtom.x + prevAtom.advance + (pendingSpace ? baseWordGap * word.gap : interGap(prevAtom, atom));
       // Never let jitter, rotation or slant push ink into the previous glyph.
-      if (prevAtom.ext && atom.ext && used.kind === 'handwriting') {
-        const minX = prevAtom.x + prevAtom.ext.maxX + 0.03 * xh;
-        if (atom.x + atom.ext.minX < minX) atom.x = minX - atom.ext.minX;
+      if (prevAtom.inl && atom.inl && used.kind === 'handwriting') {
+        const minX = prevAtom.x + prevAtom.inl[1] + 0.03 * xh;
+        if (atom.x + atom.inl[0] < minX) atom.x = minX - atom.inl[0];
       }
     }
     const current: Segment = seg!;
@@ -490,6 +662,78 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     return Math.max(minLetterGap, baseLetterGap + jitter);
   }
 
+  const atoms = segments.flatMap((s) => s.atoms);
+
+  // Tate-chū-yoko: set each group across one cell, narrowed if it would not fit.
+  const tcyGroups = new Map<number, Atom[]>();
+  for (const a of atoms) if (a.tcy >= 0 && a.variant) tcyGroups.set(a.tcy, [...(tcyGroups.get(a.tcy) ?? []), a]);
+  for (const members of tcyGroups.values()) {
+    const offsets: number[] = [];
+    let x = 0;
+    let box: Bounds | null = null;
+    for (const a of members) {
+      offsets.push(x);
+      const b = strokeBounds(a.variant!.strokes.map((st) => st.map((p) => apply(compose(translate(x, 0), a.m), p))));
+      if (b) box = box ? { minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY), maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY) } : b;
+      x += a.width + baseLetterGap;
+    }
+    if (!box) continue;
+    const C = members[0]!.advance;
+    const f = Math.min(1, (0.9 * C) / Math.max(box.maxX - box.minX, 1e-9));
+    const centre = compose(translate((-(box.minX + box.maxX) / 2) * f, C / 2 - ((box.minY + box.maxY) / 2) * f), scale(f, f));
+    members.forEach((a, j) => {
+      a.vm = compose(centre, translate(offsets[j]!, 0), a.m);
+      a.inl = null;
+    });
+  }
+
+  // Furigana: lay out each reading small, and space out a base that is shorter than its reading.
+  interface RubyPlan {
+    span: RubySpan;
+    layout: TextLayout;
+    first: Atom;
+    last: Atom;
+  }
+  const rubyPlans = new Map<Atom, RubyPlan>();
+  const rubyFirst = new Set<Atom>();
+  spans.forEach((sp, si) => {
+    const members = atoms.filter((a) => a.ruby === si);
+    const reading = gs.slice(sp.rubyStart, sp.rubyEnd + 1);
+    if (!members.length) {
+      reading.forEach((r, j) => !isBreakSpace(r) && report(r, 'missing', sp.rubyStart + j));
+      return;
+    }
+    const rl = layoutText(reading.join(''), provider, {
+      xHeight: xh * RUBY_SCALE,
+      width: 0,
+      height: 0,
+      vertical,
+      preset: presetName,
+      intensity: opts.intensity,
+      seed: ((opts.seed ?? 1) * 7919 + (si + 1) * 104729) >>> 0,
+      fallback: opts.fallback,
+      ruby: false,
+    });
+    for (const it of rl.issues) addIssue(it.grapheme, it.resolution, it.count, it.positions.map((p) => p + sp.rubyStart), it.approximate);
+    const first = members[0]!;
+    const last = members[members.length - 1]!;
+    const s = segments.find((x) => x.atoms.includes(first))!;
+    const baseLen = last.x + last.advance - first.x;
+    const rubyLen = vertical ? rl.height : rl.width;
+    if (rubyLen > baseLen) {
+      const pad = (rubyLen - baseLen) / 2;
+      let after = false;
+      for (const a of s.atoms) {
+        if (a.ruby === si) a.x += pad;
+        else if (after) a.x += 2 * pad;
+        if (a === last) after = true;
+      }
+      s.width = Math.max(...s.atoms.map((a) => a.x + a.advance)) + (s.atoms[s.atoms.length - 1] === last ? pad : 0);
+    }
+    rubyPlans.set(last, { span: sp, layout: rl, first, last });
+    rubyFirst.add(first);
+  });
+
   // Line breaking (greedy; hanging punctuation may protrude).
   interface Line {
     segs: Segment[];
@@ -504,45 +748,56 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     }
     const line = lines[lines.length - 1]!;
     const gap = line.segs.length ? s.gap : 0;
-    const fits = opts.width <= 0 || line.width + gap + s.width - s.hang <= opts.width + 1e-9;
+    const fits = wrap <= 0 || line.width + gap + s.width - s.hang <= wrap + 1e-9;
     if (!fits && line.segs.length) {
       lines.push({ segs: [s], width: s.width });
     } else {
       line.segs.push(s);
       line.width += gap + s.width;
     }
-    if (opts.width > 0 && s.width - s.hang > opts.width + 1e-9) overflow = true;
+    if (wrap > 0 && s.width - s.hang > wrap + 1e-9) overflow = true;
   }
 
-  // Placement.
+  // Placement. Horizontal: lines downwards from the top. Vertical: columns leftwards from the right edge.
   const strokes: Vec2[][] = [];
   const strokeGlyph: number[] = [];
   const strokeData: (StrokeData | null)[] = [];
   const placed: PlacedGlyph[] = [];
-  const hasCells = segments.some((s) => s.atoms.some((a) => a.cell));
+  const hasCells = atoms.some((a) => a.cell);
+  const hasSideways = atoms.some((a) => a.orient === 'R');
+  const rubyExtra = rubyPlans.size ? RUBY_SCALE * cellMm * 1.2 : 0;
+  const pitch = lineAdvance + rubyExtra;
   const ascent = Math.max(provider.metrics.ascender, hasCells ? cellUnits * 0.88 : 0) * k;
   const widest = Math.max(0, ...lines.map((l) => l.width));
-  const boxW = opts.width > 0 ? opts.width : widest;
+  const span = wrap > 0 ? wrap : widest;
+  const colHalf = Math.max(cellMm, hasSideways ? (provider.metrics.ascender + provider.metrics.descender) * k : 0) / 2;
+  const blockWidth = rubyExtra + 2 * colHalf + Math.max(0, lines.length - 1) * pitch;
+  const right = opts.width > 0 ? opts.width : blockWidth;
+  if (vertical && opts.width > 0 && blockWidth > opts.width + 1e-9) overflow = true;
   const align = opts.align ?? 'left';
-  let baselineY = ascent;
+  let block = vertical ? right - rubyExtra - colHalf : ascent + rubyExtra;
   let maxRight = 0;
   let clock = 0;
+  let rubyStroke = 0;
   lines.forEach((line, li) => {
     const lv = model.line();
     model.newLine();
-    if (li > 0) baselineY += lineAdvance * (1 + lv.spacing);
-    const x0 = (align === 'center' ? (boxW - line.width) / 2 : align === 'right' ? boxW - line.width : 0) + (align === 'left' ? lv.indent * xh : 0);
+    if (li > 0) block += (vertical ? -pitch : pitch) * (1 + lv.spacing);
+    const start = (align === 'center' ? (span - line.width) / 2 : align === 'right' ? span - line.width : 0) + (align === 'left' ? lv.indent * xh : 0);
     const slope = Math.tan((lv.slope * Math.PI) / 180);
-    let x = x0;
+    let u = start;
     line.segs.forEach((s, si) => {
-      if (si > 0) x += s.gap;
+      if (si > 0) u += s.gap;
       for (const a of s.atoms) {
-        const ax = x + a.x;
+        const au = u + a.x;
         if (!a.variant) continue;
-        const y = baselineY + slope * (ax - x0) + a.word.baseline * xh + model.baselineStep(a.cell) * xh;
-        const m = compose(translate(ax, y), a.m);
+        const off = slope * (au - start) + a.word.baseline * xh + model.baselineStep(a.cell) * xh;
+        const gx = vertical ? block + off : au;
+        const gy = vertical ? au : block + off;
+        const m = compose(translate(gx, gy), a.vm);
         const glyphIndex = placed.length;
-        placed.push({ unit: a.unit, variantId: a.variant.id, line: li, fallback: a.resolution === 'fallback', resolution: a.resolution, index: a.index, joined: a.joinPrev, x: ax, y });
+        placed.push({ unit: a.unit, variantId: a.variant.id, line: li, fallback: a.resolution === 'fallback', resolution: a.resolution, index: a.index, joined: a.joinPrev, x: gx, y: gy });
+        if (rubyFirst.has(a)) rubyStroke = strokes.length;
         const data = a.variant.strokeData;
         const t0 = data?.[0]?.t?.[0] ?? 0;
         if (a.joinPrev) clock = Math.max(0, clock - 120); // joined: no pen-up pause
@@ -569,21 +824,56 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
           strokeData.push(sd);
         });
         clock = glyphEnd + (data ? 160 : 0);
+        const plan = rubyPlans.get(a);
+        if (plan) clock = placeRuby(plan, u, li, clock);
       }
-      x += s.width;
+      u += s.width;
     });
-    maxRight = Math.max(maxRight, x);
+    maxRight = Math.max(maxRight, u);
   });
-  const height = baselineY + provider.metrics.descender * k;
+
+  /** Furigana above (horizontal) or to the right of (vertical) its base, written after it. */
+  function placeRuby(plan: RubyPlan, u: number, li: number, at: number): number {
+    const rl = plan.layout;
+    const base = strokeBounds(strokes.slice(rubyStroke));
+    const ink = strokeBounds(rl.strokes);
+    if (!base || !ink) return at;
+    const mid = u + (plan.first.x + plan.last.x + plan.last.advance) / 2;
+    const gap = 0.06 * cellMm;
+    const dx = vertical ? base.maxX + gap - ink.minX : mid - (ink.minX + ink.maxX) / 2;
+    const dy = vertical ? mid - (ink.minY + ink.maxY) / 2 : base.minY - gap - ink.maxY;
+    const g0 = placed.length;
+    for (const rg of rl.glyphs) placed.push({ ...rg, line: li, index: rg.index + plan.span.rubyStart, x: rg.x + dx, y: rg.y + dy });
+    let end = at;
+    rl.strokes.forEach((st, j) => {
+      strokes.push(st.map((p) => [p[0] + dx, p[1] + dy] as Vec2));
+      strokeGlyph.push(g0 + rl.strokeGlyph[j]!);
+      const d = rl.strokeData[j];
+      if (!d) {
+        strokeData.push(null);
+        return;
+      }
+      const nd: StrokeData = {};
+      if (d.t) {
+        nd.t = d.t.map((v) => v + at);
+        end = Math.max(end, nd.t[nd.t.length - 1] ?? end);
+      }
+      if (d.p) nd.p = [...d.p];
+      strokeData.push(nd);
+    });
+    return end + 160;
+  }
+
   const list = [...issues.values()];
+  for (const it of list) it.positions.sort((a, b) => a - b);
   const by = (r: GlyphIssue['resolution']) => list.filter((it) => it.resolution === r).map((it) => it.grapheme);
   return {
     strokes,
     strokeGlyph,
     strokeData,
     glyphs: placed,
-    width: opts.width > 0 ? opts.width : maxRight,
-    height,
+    width: vertical ? right : opts.width > 0 ? opts.width : maxRight,
+    height: vertical ? span : block + provider.metrics.descender * k,
     lineCount: lines.length,
     missing: by('missing'),
     fallbackUsed: by('fallback'),
@@ -662,6 +952,7 @@ export function singleLineProvider(font: SingleLineFont): GlyphProvider {
       lineHeight: (m.ascender + m.descender) * 1.45,
       wordSpacing: space * 0.75,
       letterSpacing: 0,
+      ...(m.cellSize ? { cellSize: m.cellSize } : {}),
     },
     maxUnitLength: 1,
     variants(unit) {
