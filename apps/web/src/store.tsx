@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { DocumentSummary, HandwritingProfile, ResourceResolver } from '@inkplot/core';
+import { api, type PrinterSummary, type Settings } from './api';
+import type { MessageKey } from './i18n';
+
+/* ---------------- Routing (hash based, works behind any reverse proxy path) ---------------- */
+
+export type Route =
+  | { name: 'home' }
+  | { name: 'editor'; id?: string }
+  | { name: 'handwriting'; id?: string }
+  | { name: 'plot'; id?: string }
+  | { name: 'printers'; id?: string }
+  | { name: 'settings' };
+
+export function parseHash(hash: string): Route {
+  const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  const [head, id] = parts;
+  switch (head) {
+    case 'editor':
+    case 'handwriting':
+    case 'plot':
+    case 'printers':
+      return id ? { name: head, id } : { name: head };
+    case 'settings':
+      return { name: 'settings' };
+    default:
+      return { name: 'home' };
+  }
+}
+
+export function routeHref(r: Route): string {
+  if (r.name === 'home') return '#/';
+  const id = 'id' in r && r.id ? `/${encodeURIComponent(r.id)}` : '';
+  return `#/${r.name}${id}`;
+}
+
+export function navigate(r: Route): void {
+  const h = routeHref(r);
+  if (location.hash !== h) location.hash = h;
+}
+
+export function useRoute(): Route {
+  const [route, setRoute] = useState(() => parseHash(location.hash));
+  useEffect(() => {
+    const f = () => setRoute(parseHash(location.hash));
+    window.addEventListener('hashchange', f);
+    return () => window.removeEventListener('hashchange', f);
+  }, []);
+  return route;
+}
+
+/* ---------------- Shared data ---------------- */
+
+interface AppData {
+  online: boolean | null;
+  settings: Settings;
+  updateSettings: (patch: Partial<Settings>) => Promise<void>;
+  documents: DocumentSummary[];
+  printers: PrinterSummary[];
+  /** Fully loaded handwriting profiles (needed to lay out handwritten text). */
+  profiles: HandwritingProfile[];
+  resolver: ResourceResolver;
+  refreshDocuments: () => Promise<void>;
+  refreshPrinters: () => Promise<void>;
+  refreshProfiles: () => Promise<void>;
+  saveProfile: (p: HandwritingProfile) => Promise<void>;
+  deleteProfile: (id: string) => Promise<void>;
+  lastDocumentId: string | null;
+  setLastDocumentId: (id: string | null) => void;
+}
+
+const DEFAULT_SETTINGS: Settings = { theme: 'system', language: navigator.language?.toLowerCase().startsWith('de') ? 'de' : 'en', defaultPrinterId: null };
+
+const AppContext = createContext<AppData | null>(null);
+
+export function useApp(): AppData {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp outside AppProvider');
+  return ctx;
+}
+
+const LAST_DOC_KEY = 'inkplot.lastDocument';
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [online, setOnline] = useState<boolean | null>(null);
+  const [settings, setSettings] = useState<Settings>(() => {
+    try {
+      const cached = localStorage.getItem('inkplot.settings');
+      if (cached) return { ...DEFAULT_SETTINGS, ...(JSON.parse(cached) as Partial<Settings>) };
+    } catch {
+      /* ignore */
+    }
+    return DEFAULT_SETTINGS;
+  });
+  const [documents, setDocuments] = useState<DocumentSummary[]>([]);
+  const [printers, setPrinters] = useState<PrinterSummary[]>([]);
+  const [profiles, setProfiles] = useState<HandwritingProfile[]>([]);
+  const [lastDocumentId, setLastDoc] = useState<string | null>(() => localStorage.getItem(LAST_DOC_KEY));
+
+  const refreshDocuments = useCallback(async () => setDocuments(await api.documents.list()), []);
+  const refreshPrinters = useCallback(async () => setPrinters(await api.printers.list()), []);
+  const refreshProfiles = useCallback(async () => {
+    const list = await api.profiles.list();
+    const full = await Promise.all(list.map((p) => api.profiles.get(p.id)));
+    setProfiles(full);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const s = await api.getSettings();
+        if (cancelled) return;
+        setSettings(s);
+        localStorage.setItem('inkplot.settings', JSON.stringify(s));
+        await Promise.all([refreshDocuments(), refreshPrinters(), refreshProfiles()]);
+        if (!cancelled) setOnline(true);
+      } catch {
+        if (!cancelled) setOnline(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshDocuments, refreshPrinters, refreshProfiles]);
+
+  const updateSettings = useCallback(
+    async (patch: Partial<Settings>) => {
+      const next = { ...settings, ...patch };
+      setSettings(next);
+      localStorage.setItem('inkplot.settings', JSON.stringify(next));
+      await api.putSettings(next);
+    },
+    [settings],
+  );
+
+  const saveProfile = useCallback(async (p: HandwritingProfile) => {
+    const updated = { ...p, updatedAt: new Date().toISOString() };
+    setProfiles((list) => {
+      const i = list.findIndex((x) => x.id === p.id);
+      if (i < 0) return [...list, updated];
+      const copy = list.slice();
+      copy[i] = updated;
+      return copy;
+    });
+    await api.profiles.put(p.id, updated);
+  }, []);
+
+  const deleteProfile = useCallback(async (id: string) => {
+    await api.profiles.remove(id);
+    setProfiles((list) => list.filter((p) => p.id !== id));
+  }, []);
+
+  const setLastDocumentId = useCallback((id: string | null) => {
+    setLastDoc(id);
+    if (id) localStorage.setItem(LAST_DOC_KEY, id);
+    else localStorage.removeItem(LAST_DOC_KEY);
+  }, []);
+
+  const resolver = useMemo<ResourceResolver>(() => {
+    const map = new Map(profiles.map((p) => [p.id, p]));
+    return { getStyle: (pid, sid) => map.get(pid)?.styles.find((s) => s.id === sid) };
+  }, [profiles]);
+
+  const value = useMemo<AppData>(
+    () => ({
+      online,
+      settings,
+      updateSettings,
+      documents,
+      printers,
+      profiles,
+      resolver,
+      refreshDocuments,
+      refreshPrinters,
+      refreshProfiles,
+      saveProfile,
+      deleteProfile,
+      lastDocumentId,
+      setLastDocumentId,
+    }),
+    [online, settings, updateSettings, documents, printers, profiles, resolver, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
+  );
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+}
+
+/** Applies the theme setting to <html data-theme>. */
+export function useApplyTheme(theme: Settings['theme']): void {
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && mq.matches);
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    };
+    apply();
+    mq.addEventListener('change', apply);
+    return () => mq.removeEventListener('change', apply);
+  }, [theme]);
+}
+
+/** Human-readable labels for what calibration still needs: steps plus missing values, without duplicates. */
+export function calibrationTodo(status: { missingSteps: string[]; missingValues: string[] }, t: (k: MessageKey) => string): string[] {
+  const valueStep: Record<string, string> = { 'pen.offset': 'xy-offset', 'pen.zDown': 'pen-contact', 'pen.zUp': 'pen-clearance', 'paper.origin': 'paper-origin' };
+  const steps = new Set(status.missingSteps);
+  for (const v of status.missingValues) if (valueStep[v]) steps.add(valueStep[v]!);
+  return [...steps].map((s) => t(`cal.${s}` as MessageKey));
+}

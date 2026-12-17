@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useEffect, useRef, useState } from 'react';
+import { Copy, Download, FilePen, FileUp, MoreHorizontal, Plus, Printer, Signature, Trash2 } from 'lucide-react';
+import { calibrationStatus, newId, type DocumentSummary, type InkDocument } from '@inkplot/core';
+import { api, downloadBlob, safeFilename } from '../api';
+import { formatDate, useLang, useT } from '../i18n';
+import { navigate, useApp } from '../store';
+import { ContextMenu, Empty, errorMessage, Notice, pickFile, useConfirm, useToast } from '../ui';
+import { NewDocumentDialog } from '../components/NewDocument';
+import { ImportDialog } from '../components/ImportDialog';
+import { PageView } from '../components/render';
+
+export function HomePage() {
+  const t = useT();
+  const lang = useLang();
+  const app = useApp();
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [newOpen, setNewOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; doc: DocumentSummary } | null>(null);
+  const docs = [...app.documents].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+  const docAction = async (action: 'duplicate' | 'export' | 'delete', s: DocumentSummary) => {
+    try {
+      if (action === 'delete') {
+        if (!(await confirm(t('common.confirmDelete', { name: s.name }), { danger: true }))) return;
+        await api.documents.remove(s.id);
+        if (app.lastDocumentId === s.id) app.setLastDocumentId(null);
+        await app.refreshDocuments();
+        return;
+      }
+      const d = await api.documents.get(s.id);
+      if (action === 'export') {
+        downloadBlob(JSON.stringify(d, null, 1), `${safeFilename(d.name)}.inkplot.json`, 'application/json');
+        return;
+      }
+      const now = new Date().toISOString();
+      const copy = { ...d, id: newId('doc'), name: `${d.name} (copy)`, createdAt: now, updatedAt: now };
+      await api.documents.put(copy.id, copy);
+      await app.refreshDocuments();
+    } catch (e) {
+      toast(errorMessage(e), 'err');
+    }
+  };
+
+  return (
+    <div
+      className="page-scroll"
+      onDragOver={(e) => e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={(e) => {
+        const f = e.dataTransfer.files[0];
+        if (f) {
+          e.preventDefault();
+          setImportFile(f);
+        }
+      }}
+    >
+      <div className="page-inner">
+        <header className="page-header">
+          <div>
+            <h1>{t('home.title')}</h1>
+            <p className="muted">{t('home.subtitle')}</p>
+          </div>
+          <div className="btn-row">
+            <button
+              className="btn"
+              onClick={async () => {
+                const f = await pickFile('.svg,.goodnotes,.json,.txt,.md,.png,.jpg,.jpeg,.gcode,.gco,.nc,.pdf');
+                if (f) setImportFile(f);
+              }}
+            >
+              <FileUp size={16} /> {t('home.import')}
+            </button>
+            <button className="btn primary" onClick={() => setNewOpen(true)} data-testid="new-document">
+              <Plus size={16} /> {t('home.newDocument')}
+            </button>
+          </div>
+        </header>
+
+        {app.online === false && <Notice kind="err">{t('home.serverUnavailable')}</Notice>}
+
+        <section className="section" aria-labelledby="docs-h">
+          <h2 id="docs-h">{t('home.documents')}</h2>
+          {docs.length === 0 ? (
+            <div className="card">
+              <Empty icon={<FilePen size={36} />} title={t('home.noDocuments')} hint={t('home.noDocumentsHint')}>
+                <button className="btn primary" onClick={() => setNewOpen(true)}>
+                  <Plus size={16} /> {t('home.newDocument')}
+                </button>
+              </Empty>
+            </div>
+          ) : (
+            <div className="tiles">
+              {docs.map((d) => {
+                const w = d.firstPage?.width ?? 210;
+                const h = d.firstPage?.height ?? 297;
+                const k = 110 / Math.max(w, h);
+                return (
+                  <div
+                    key={d.id}
+                    className="tile"
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => navigate({ name: 'editor', id: d.id })}
+                    onKeyDown={(e) => e.key === 'Enter' && navigate({ name: 'editor', id: d.id })}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setMenu({ x: e.clientX, y: e.clientY, doc: d });
+                    }}
+                  >
+                    <div className="tile-thumb">
+                      <DocThumb summary={d} width={w * k} height={h * k} />
+                    </div>
+                    <div className="tile-body">
+                      <div style={{ minWidth: 0 }}>
+                        <div className="tile-title">{d.name}</div>
+                        <div className="faint" style={{ fontSize: 12 }}>
+                          {d.pageCount === 1 ? t('common.page') : t('common.pages', { n: d.pageCount })} · {formatDate(lang, d.updatedAt)}
+                        </div>
+                      </div>
+                      <button
+                        className="icon-btn small"
+                        aria-label={`${d.name}: menu`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const r = e.currentTarget.getBoundingClientRect();
+                          setMenu({ x: r.left, y: r.bottom + 4, doc: d });
+                        }}
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <div className="grid2" style={{ gap: 18, alignItems: 'start' }}>
+          <section className="card" aria-labelledby="prof-h">
+            <div className="card-header">
+              <h2 id="prof-h">{t('home.profiles')}</h2>
+              <a className="btn small" href="#/handwriting">
+                <Signature size={14} /> {t('nav.handwriting')}
+              </a>
+            </div>
+            {app.profiles.length === 0 ? (
+              <p className="muted">{t('home.noProfilesHint')}</p>
+            ) : (
+              <div className="list">
+                {app.profiles.map((p) => (
+                  <a key={p.id} className="list-item" href={`#/handwriting/${encodeURIComponent(p.id)}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+                    <Signature size={16} className="faint" />
+                    <span style={{ flex: 1 }}>{p.name}</span>
+                    <span className="badge">{t('home.samples', { n: p.styles.reduce((n, s) => n + s.samples.length, 0) })}</span>
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+          <PrinterSummaryCard />
+        </div>
+      </div>
+      {newOpen && <NewDocumentDialog onClose={() => setNewOpen(false)} />}
+      {importFile && <ImportDialog file={importFile} onClose={() => setImportFile(null)} />}
+      {menu && (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          items={[
+            { label: t('common.open'), icon: <FilePen size={14} />, onSelect: () => navigate({ name: 'editor', id: menu.doc.id }) },
+            { label: t('common.duplicate'), icon: <Copy size={14} />, onSelect: () => void docAction('duplicate', menu.doc) },
+            { label: t('common.export'), icon: <Download size={14} />, onSelect: () => void docAction('export', menu.doc) },
+            'separator',
+            { label: t('common.delete'), icon: <Trash2 size={14} />, danger: true, onSelect: () => void docAction('delete', menu.doc) },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
+
+function PrinterSummaryCard() {
+  const t = useT();
+  const app = useApp();
+  const [status, setStatus] = useState<Record<string, boolean>>({});
+  // Calibration status needs the full printer profile (small files).
+  useEffect(() => {
+    let cancelled = false;
+    Promise.all(app.printers.map((p) => api.printers.get(p.id).then((full) => [p.id, calibrationStatus(full).ready] as const)))
+      .then((entries) => !cancelled && setStatus(Object.fromEntries(entries)))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [app.printers]);
+  return (
+    <section className="card" aria-labelledby="pr-h">
+      <div className="card-header">
+        <h2 id="pr-h">{t('home.printers')}</h2>
+        <a className="btn small" href="#/printers">
+          <Printer size={14} /> {t('nav.printers')}
+        </a>
+      </div>
+      {app.printers.length === 0 ? (
+        <p className="muted">{t('home.noPrintersHint')}</p>
+      ) : (
+        <div className="list">
+          {app.printers.map((p) => (
+            <a key={p.id} className="list-item" href={`#/printers/${encodeURIComponent(p.id)}`} style={{ color: 'inherit', textDecoration: 'none' }}>
+              <Printer size={16} className="faint" />
+              <span style={{ flex: 1 }}>{p.name}</span>
+              {p.id in status && <span className={`badge ${status[p.id] ? 'ok' : 'warn'}`}>{status[p.id] ? t('home.calibrated') : t('home.notCalibrated')}</span>}
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Documents loaded for thumbnails, keyed by id + updatedAt so edits refresh them. */
+const thumbCache = new Map<string, Promise<InkDocument | null>>();
+
+function DocThumb({ summary, width, height }: { summary: DocumentSummary; width: number; height: number }) {
+  const app = useApp();
+  const ref = useRef<HTMLDivElement>(null);
+  const [doc, setDoc] = useState<InkDocument | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let alive = true;
+    // Only fetch when the tile scrolls into view: large notebooks must not slow down the dashboard.
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      const key = `${summary.id}@${summary.updatedAt}`;
+      let p = thumbCache.get(key);
+      if (!p) {
+        p = api.documents.get(summary.id).catch(() => null);
+        thumbCache.set(key, p);
+      }
+      void p.then((d) => alive && setDoc(d));
+    });
+    io.observe(el);
+    return () => {
+      alive = false;
+      io.disconnect();
+    };
+  }, [summary.id, summary.updatedAt]);
+  const page = doc?.pages[0];
+  return (
+    <div ref={ref} className="paper-mini" style={{ width, height, overflow: 'hidden' }}>
+      {doc && page && <PageView doc={doc} page={page} resolver={app.resolver} style={{ width: '100%', height: '100%', display: 'block' }} />}
+    </div>
+  );
+}
