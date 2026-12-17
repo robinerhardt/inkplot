@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it } from 'vitest';
 import {
   buildProgram,
@@ -268,5 +269,25 @@ describe('G-code inspection', () => {
   });
   it('flags Klipper heating macros', () => {
     expect(inspectGcode('PRINT_START BED=60').findings[0]!.code).toBe('heating');
+  });
+});
+
+describe('collectPlotPaths with groups', () => {
+  it('keeps each group child on its own pen and applies the group transform', () => {
+    const doc = createDocument('g');
+    doc.pens.push({ id: 'red', name: 'Red', color: '#ff0000', width: 0.4 });
+    doc.pages[0]!.layers[0]!.objects.push({
+      id: 'grp',
+      type: 'group',
+      transform: identityTransform(10, 20),
+      children: [
+        { id: 'a', type: 'line', transform: identityTransform(0, 0), x2: 5, y2: 0 },
+        { id: 'b', type: 'line', transform: identityTransform(0, 5), x2: 5, y2: 0, penId: 'red' },
+      ],
+    });
+    const { paths, pens } = collectPlotPaths(doc, 0, NO_RESOURCES);
+    expect(paths.map((p) => p.penId)).toEqual([doc.pens[0]!.id, 'red']);
+    expect(pens.map((p) => p.id).sort()).toEqual([doc.pens[0]!.id, 'red'].sort());
+    expect(paths[1]!.points[0]).toEqual([10, 25]);
   });
 });

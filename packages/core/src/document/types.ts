@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * InkPlot document model (format "inkplot-document", version 1).
  * Units: millimetres. Page origin: top-left, y down. Rotation: degrees, clockwise on screen.
@@ -161,6 +162,8 @@ export interface Page {
   height: number;
   margins: Margins;
   background: PageBackground;
+  /** Editor guide lines in page mm (never plotted). */
+  guides?: { x: number[]; y: number[] };
   layers: Layer[];
 }
 

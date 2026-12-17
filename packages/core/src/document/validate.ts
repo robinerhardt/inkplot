@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Checker, COLOR_RE } from '../validate.js';
 import { parsePathData } from '../geometry/svgpath.js';
 import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type InkDocument } from './types.js';
@@ -144,6 +145,10 @@ export function validateDocument(data: unknown): InkDocument {
       if (c.obj(`${path}.background`, p.background)) {
         c.oneOf(`${path}.background.kind`, p.background.kind, ['none', 'grid', 'lines', 'dots'] as const);
         c.num(`${path}.background.spacing`, p.background.spacing, 1, 100);
+      }
+      if (p.guides !== undefined && c.obj(`${path}.guides`, p.guides)) {
+        for (const axis of ['x', 'y'] as const)
+          if (c.arr(`${path}.guides.${axis}`, p.guides[axis], 200)) p.guides[axis].forEach((g, k) => c.num(`${path}.guides.${axis}[${k}]`, g, -MAX_PAGE_MM, MAX_PAGE_MM * 2));
       }
       if (c.arr(`${path}.layers`, p.layers, 256)) {
         if (p.layers.length === 0) c.fail(`${path}.layers`, 'at least one layer is required');
