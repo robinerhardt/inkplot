@@ -40,3 +40,7 @@ fixtures-private/
 *.pdf
 !packages/core/test/fixtures/**/*.pdf
 apps/server/data/
+
+# local Claude Code files (machine-specific)
+.claude/launch.json
+.claude/settings.local.json

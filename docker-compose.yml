@@ -1,0 +1,28 @@
+# InkPlot — local, self-hosted. Data lives in ./inkplot-data on the host (git-ignored).
+#   docker compose up -d --build     → http://localhost:8787
+services:
+  inkplot:
+    build: .
+    image: inkplot:local
+    container_name: inkplot
+    restart: unless-stopped
+    ports:
+      # Bound to localhost by default. InkPlot has no login: only expose it on a
+      # network you trust (or behind a reverse proxy with authentication).
+      - "127.0.0.1:8787:8787"
+    environment:
+      INKPLOT_MAX_UPLOAD_MB: "64"
+      # Where users of a modified, network-accessible copy can get its source (AGPL §13).
+      # INKPLOT_SOURCE_URL: "https://example.com/your-fork"
+    volumes:
+      - ./inkplot-data:/data
+    # The container runs as uid 1000; on Linux hosts create ./inkplot-data owned by that uid,
+    # or set `user:` to match your host user (e.g. TrueNAS "apps" user 568).
+    # user: "568:568"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

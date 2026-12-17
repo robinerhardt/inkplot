@@ -1,0 +1,22 @@
+# Keep the build context small and free of personal data.
+**/node_modules
+**/dist
+**/coverage
+**/.vite
+.git
+.github
+.claude
+.vscode
+.idea
+data
+inkplot-data
+backups
+private
+samples
+**/*.goodnotes
+**/*.inkprofile.json
+**/*.pdf
+**/.env
+**/.env.*
+**/*.log
+docs

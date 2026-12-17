@@ -14,7 +14,7 @@ function envInt(name: string, fallback: number): number {
 }
 
 const config = {
-  host: process.env.INKPLOT_HOST ?? '0.0.0.0',
+  host: process.env.INKPLOT_HOST ?? '127.0.0.1', // no login: localhost unless explicitly exposed
   port: envInt('INKPLOT_PORT', envInt('PORT', 8787)),
   dataDir: path.resolve(process.env.INKPLOT_DATA_DIR ?? path.join(process.cwd(), 'data')),
   webDir: path.resolve(process.env.INKPLOT_WEB_DIR ?? path.join(here, '../../web/dist')),
