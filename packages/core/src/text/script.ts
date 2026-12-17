@@ -58,6 +58,35 @@ export const NO_LINE_END = new Set([...'（〔［｛〈《「『【〘〖〝‘�
 /** May hang past the line end instead of being pushed to the next line (ぶら下げ). */
 export const HANGING = new Set([...'、。，．,.']);
 
+/**
+ * Where punctuation leaves the blank half of its cell (JLREQ): opening brackets before the
+ * mark, closing brackets, commas and full stops after it, middle dots a quarter on each side.
+ */
+const OPENING_PUNCT = new Set([...'「『（〔［｛〈《【〘〖〝｟（［｛']);
+const CLOSING_PUNCT = new Set([...'」』）〕］｝〉》】〙〗〟｠、。，．']);
+const MIDDLE_PUNCT = new Set([...'・：；']);
+
+export function punctuationSpace(g: string): 'open' | 'close' | 'middle' | null {
+  if (OPENING_PUNCT.has(g)) return 'open';
+  if (CLOSING_PUNCT.has(g)) return 'close';
+  if (MIDDLE_PUNCT.has(g)) return 'middle';
+  return null;
+}
+
+/**
+ * How much of a cell (0–0.5) two adjacent punctuation marks give up between them (約物の詰め,
+ * after JLREQ 3.1.4): 。」, 」「, 「『, 」・ and ・「 lose the blank that would otherwise
+ * double the gap. Anything else keeps its full cells.
+ */
+export function punctuationSqueeze(a: string, b: string): number {
+  const pa = punctuationSpace(a);
+  const pb = punctuationSpace(b);
+  if (!pa || !pb) return 0;
+  if (pa === 'close') return 0.5;
+  if (pb === 'open') return 0.5;
+  return 0;
+}
+
 /** Pairs of these must not be split (……, ——). */
 const INSEPARABLE = new Set([...'…‥—―']);
 

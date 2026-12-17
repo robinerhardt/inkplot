@@ -204,9 +204,17 @@ Input: text, style, box width, target x-height (mm), a variation preset and a se
     Numbers of one or two digits are set across one cell (tate-chū-yoko).
 11. **Furigana** in Aozora notation (`漢字《かんじ》`, `｜base《reading》`) are laid out
     at half size above the base, or to its right in vertical text, and written after
-    it. A base shorter than its reading is spaced out. Characters of the reading are
-    reported like any other.
-12. **Timing and pressure:** captured timing is carried into one timeline for the whole
+    it. Following JLREQ, a reading longer than its base may overhang adjacent kana by up
+    to one reading character; only what remains spaces out the base (1:2:1 over several
+    kanji), and at a line edge the overhang's room comes back. A shorter reading of
+    several characters is spread 1:2:1 over the base. Marking each kanji separately
+    (`東《とう》京《きょう》`) gives every kanji its own reading. Characters of the
+    reading are reported like any other.
+12. **Punctuation spacing (約物の詰め):** two adjacent marks that would leave a whole
+    blank cell between them (。」, 」「, 「『, 」・, ・「) give up half of it, as JLREQ
+    3.1.4 describes. Handwritten marks sit anywhere in their cells, so their measured
+    ink limits how close they come. Manuscript paper keeps one square per character.
+13. **Timing and pressure:** captured timing is carried into one timeline for the whole
     text, and pressure is kept per point. The studio uses them to play the writing back
     and to show pressure as line width. Neither is sent to the printer: a pen plotter
     with a passive pen holder cannot vary pressure.

@@ -198,7 +198,7 @@ describe('furigana (ruby)', () => {
     expect(gs.filter((_, i) => !hidden.has(i)).join('')).toBe('東京タワーと漢字、あ《い》');
   });
 
-  it('writes the reading small and centred above its base, after the base', () => {
+  it('writes the reading small above its base, after the base, spread 1:2:1 when shorter', () => {
     const r = layoutText('漢字《かんじ》を', jp, H);
     // じ is not in the synthetic set: composed from し and a drawn ゛, reported where it stands.
     expect(r.issues).toEqual([{ grapheme: 'じ', resolution: 'composed', count: 1, positions: [5], approximate: true }]);
@@ -207,15 +207,42 @@ describe('furigana (ruby)', () => {
     const base = box([...strokesOf(r, 0), ...strokesOf(r, 1)]);
     const ruby = box([2, 3, 4].flatMap((g) => strokesOf(r, g)));
     expect(ruby.maxY).toBeLessThan(base.minY);
-    expect(ruby.cx).toBeCloseTo(C, 9);
-    expect(r.glyphs[3]!.x - r.glyphs[2]!.x).toBeCloseTo(C / 2, 9);
+    // Three reading characters over two cells: each centred in a third of the base (JLREQ 1:2:1).
+    [2, 3, 4].forEach((g, j) => expect(box(strokesOf(r, g)).cx).toBeCloseTo(((j + 0.5) * 2 * C) / 3, 9));
     expect(Math.min(...r.strokes.flat().map((p) => p[1]))).toBeGreaterThanOrEqual(0);
+    // A single reading character stays centred.
+    const one = layoutText('日本《ほ》', jp, H);
+    expect(box(strokesOf(one, 2)).cx).toBeCloseTo(C, 9);
   });
 
-  it('spaces out a base that is shorter than its reading', () => {
+  it('lets a longer reading overhang neighbouring kana before it spaces out the base', () => {
+    // Four reading characters (two cells) over one: half a cell is needed on each side.
     const r = layoutText('字《じじじじ》を', jp, H);
-    expect(r.glyphs[0]!.x).toBeCloseTo(C / 2, 9);
-    expect(r.glyphs.find((g) => g.unit === 'を')!.x).toBeCloseTo(2 * C, 9);
+    expect(r.glyphs[0]!.x).toBeCloseTo(C / 2, 9); // nothing before it: spaced out
+    expect(r.glyphs.find((g) => g.unit === 'を')!.x).toBeCloseTo(1.5 * C, 9); // overhung by half a cell
+    const both = layoutText('を字《じじじじ》を', jp, H);
+    expect(both.glyphs[1]!.x).toBeCloseTo(C, 9); // the base keeps its place right after を
+    expect(both.glyphs[6]!.x).toBeCloseTo(2 * C, 9);
+    const reading = box([2, 3, 4, 5].flatMap((g) => strokesOf(both, g)));
+    expect(reading.minX).toBeLessThan(C);
+    expect(reading.maxX).toBeGreaterThan(2 * C);
+    // Kanji are never overhung, so the base is spaced out on that side.
+    const k = layoutText('字《じじじじ》字', jp, H);
+    expect(k.glyphs.filter((g) => g.unit === '字')[1]!.x).toBeCloseTo(2 * C, 9);
+    // At a line end the overhang has no neighbour: the room comes back and を moves to the next line.
+    const w = layoutText('字《じじじじ》を', jp, { ...H, width: 2 * C });
+    expect(w.glyphs.find((g) => g.unit === 'を')!.line).toBe(1);
+    expect(Math.max(...w.strokes.flat().map((p) => p[0]))).toBeLessThanOrEqual(2 * C + 1e-9);
+  });
+
+  it('gives each kanji its own reading when each is marked (mono-ruby)', () => {
+    const r = layoutText('東《とう》京《きょう》', jp, H);
+    expect(r.glyphs.map((g) => g.unit)).toEqual(['東', 'と', 'う', '京', 'き', 'ょ', 'う']);
+    const east = box([1, 2].flatMap((g) => strokesOf(r, g)));
+    const capital = box([4, 5, 6].flatMap((g) => strokesOf(r, g)));
+    expect(east.cx).toBeCloseTo(r.glyphs[0]!.x + C / 2, 9);
+    expect(capital.cx).toBeCloseTo(r.glyphs[3]!.x + C / 2, 9);
+    expect(capital.minX).toBeGreaterThan(east.maxX);
   });
 
   it('puts the reading to the right of a vertical column', () => {
@@ -223,7 +250,7 @@ describe('furigana (ruby)', () => {
     const base = box([...strokesOf(r, 0), ...strokesOf(r, 1)]);
     const ruby = box([2, 3, 4].flatMap((g) => strokesOf(r, g)));
     expect(ruby.minX).toBeGreaterThan(base.maxX);
-    expect(ruby.cy).toBeCloseTo(C, 9);
+    [2, 3, 4].forEach((g, j) => expect(box(strokesOf(r, g)).cy).toBeCloseTo(((j + 0.5) * 2 * C) / 3, 9));
     expect(ruby.maxX).toBeLessThanOrEqual(r.width + 1e-9);
   });
 
@@ -254,6 +281,37 @@ describe('furigana (ruby)', () => {
     const o: LayoutOptions = { xHeight: 3, width: 50, height: 40, vertical: true, preset: 'natural', seed: 7 };
     const t = '東京《とうきょう》は12月、「にほんご」のabc。';
     expect(layoutText(t, jp, o)).toEqual(layoutText(t, jp, o));
+  });
+});
+
+describe('punctuation spacing (約物の詰め)', () => {
+  it('gives up the doubled blank between adjacent marks', () => {
+    const r = layoutText('あ。」「い', jp, H);
+    const x = r.glyphs.map((g) => g.x);
+    expect(x[1]).toBeCloseTo(C, 9);
+    expect(x[2]! - x[1]!).toBeCloseTo(C / 2, 9); // 。」
+    expect(x[3]! - x[2]!).toBeCloseTo(C / 2, 9); // 」「
+    expect(x[4]! - x[3]!).toBeCloseTo(C, 9); // 「い keeps its cell
+    // 「「 and 、」 too; 「」 (no blank between) and kana do not change.
+    const y = layoutText('「「あ、」', jp, H).glyphs.map((g) => g.x);
+    expect(y[1]! - y[0]!).toBeCloseTo(C / 2, 9);
+    expect(y[4]! - y[3]!).toBeCloseTo(C / 2, 9);
+    expect(layoutText('「」', jp, H).glyphs[1]!.x).toBeCloseTo(C, 9);
+  });
+
+  it('never brings handwritten marks closer than their ink allows', () => {
+    // 」 written across most of its cell leaves only a fifth of it blank.
+    const wide = handwritingProvider(style([inCell(smp('」', [[[0.2 * C, -0.7 * C], [0.8 * C, -0.7 * C], [0.8 * C, 0]]])), punct('。')]));
+    const r = layoutText('」。', wide, H);
+    expect(r.glyphs[1]!.x).toBeCloseTo(0.8 * C, 9);
+    expect(box(strokesOf(r, 1)).minX - box(strokesOf(r, 0)).maxX).toBeCloseTo(0.12 * C, 9);
+  });
+
+  it('works down a column too, but not on manuscript paper', () => {
+    const v = layoutText('あ。」', jp, V).glyphs.map((g) => g.y);
+    expect(v[2]! - v[1]!).toBeCloseTo(C / 2, 9);
+    const grid = layoutText('あ。」', jp, { ...H, ruling: { pitch: C, cell: C } }).glyphs.map((g) => g.x);
+    expect(grid[2]! - grid[1]!).toBeCloseTo(C, 9);
   });
 });
 

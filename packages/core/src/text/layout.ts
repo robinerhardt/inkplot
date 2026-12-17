@@ -14,7 +14,7 @@ import type { VariationPreset } from '../document/types.js';
 import { getSingleLineGlyph, type SingleLineFont } from '../fonts/single-line.js';
 import type { HandwritingSample, HandwritingStyle, SamplePosition } from '../handwriting/types.js';
 import { segmentGraphemes } from './graphemes.js';
-import { canBreakBetween, charClass, equivalents, HANGING, isCellClass, isRubyBase, SMALL_KANA, verticalOrientation, widthVariant, type VerticalOrientation } from './script.js';
+import { canBreakBetween, charClass, equivalents, HANGING, isCellClass, isRubyBase, punctuationSqueeze, SMALL_KANA, verticalOrientation, widthVariant, type VerticalOrientation } from './script.js';
 import { decompose, MARKS, placeMark, strokeBounds } from './compose.js';
 import { cellDamping, VariationModel, VARIATION_LIMITS, type WordVariation } from './variation.js';
 
@@ -344,6 +344,11 @@ interface Segment {
   at: number;
   /** A word space precedes the segment. */
   space: boolean;
+  /**
+   * Furigana that overhangs the neighbouring kana by this much (mm) before and after the
+   * segment; at a line edge, where that neighbour is missing, the room is added back.
+   */
+  overhang?: { before: number; after: number };
 }
 
 /** Furigana: graphemes `baseStart..baseEnd` carry the reading `rubyStart..rubyEnd` (indices into the text's graphemes). */
@@ -713,8 +718,21 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   function interGap(a: Atom | null, b: Atom): number {
     if (!a) return 0;
     const jitter = b.spacing * xh;
-    if (a.cell || b.cell) return grid ? 0 : Math.max(0, jitter * 0.5);
+    if (a.cell || b.cell) return grid ? 0 : Math.max(0, jitter * 0.5) - squeeze(a, b);
     return Math.max(minLetterGap, baseLetterGap + jitter);
+  }
+
+  /**
+   * Punctuation spacing (約物の詰め): 。」 or 」「 give up the blank half cell between them.
+   * Handwritten marks sit anywhere in their cells, so the measured ink limits how close they come.
+   */
+  function squeeze(a: Atom, b: Atom): number {
+    if (!a.cell || !b.cell || !a.inl || !b.inl) return 0;
+    const k = punctuationSqueeze(a.last, segmentGraphemes(b.unit)[0] ?? '');
+    if (!k) return 0;
+    const C = Math.min(a.advance, b.advance);
+    const room = a.advance - a.inl[1] + b.inl[0] - 0.12 * C;
+    return Math.max(0, Math.min(k * C, room));
   }
 
   // Manuscript paper: one square per cell character; a run of Latin letters starts on a square
@@ -774,7 +792,8 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     });
   }
 
-  // Furigana: lay out each reading small, and space out a base that is shorter than its reading.
+  // Furigana: lay out each reading small. A reading longer than its base may overhang adjacent
+  // kana by up to one reading character (JLREQ); only what remains spaces out the base, 1:2:1.
   interface RubyPlan {
     span: RubySpan;
     layout: TextLayout;
@@ -783,6 +802,8 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   }
   const rubyPlans = new Map<Atom, RubyPlan>();
   const rubyFirst = new Set<Atom>();
+  /** Kana without furigana of their own: a longer reading may reach over them. */
+  const overhangs = (a: Atom | undefined) => a !== undefined && a.variant !== null && a.ruby < 0 && a.tcy < 0 && charClass(a.last) === 'kana';
   spans.forEach((sp, si) => {
     const members = atoms.filter((a) => a.ruby === si);
     const reading = gs.slice(sp.rubyStart, sp.rubyEnd + 1);
@@ -808,14 +829,32 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     const baseLen = last.x + last.advance - first.x;
     const rubyLen = vertical ? rl.height : rl.width;
     if (!ruling && rubyLen > baseLen) {
-      const pad = (rubyLen - baseLen) / 2;
-      let after = false;
+      const excess = rubyLen - baseLen;
+      const at = segments.indexOf(s);
+      const prev = segments[at - 1];
+      const next = segments[at + 1];
+      const most = Math.min(RUBY_SCALE * cellMm, excess / 2);
+      const before = s.atoms[0] === first && prev && !prev.hard && !s.space && overhangs(prev.atoms[prev.atoms.length - 1]) ? most : 0;
+      const after = s.atoms[s.atoms.length - 1] === last && next && !next.hard && !next.space && overhangs(next.atoms[0]) ? most : 0;
+      const padBefore = excess / 2 - before;
+      const padAfter = excess / 2 - after;
+      // Several base characters share the space 1:2:1 (half at the ends) while the reading stays centred.
+      const n = members.length;
+      const even = n > 1 && Math.abs(padBefore - padAfter) < 1e-9;
+      const between = even ? (padBefore + padAfter) / n : 0;
+      const endBefore = even ? padBefore / n : padBefore;
+      const endAfter = even ? padAfter / n : padAfter;
+      let shift = 0;
+      let done = false;
       for (const a of s.atoms) {
-        if (a.ruby === si) a.x += pad;
-        else if (after) a.x += 2 * pad;
-        if (a === last) after = true;
+        if (a.ruby === si) {
+          shift += a === first ? endBefore : between;
+          a.x += shift;
+        } else if (done) a.x += shift + endAfter;
+        if (a === last) done = true;
       }
-      s.width = Math.max(...s.atoms.map((a) => a.x + a.advance)) + (s.atoms[s.atoms.length - 1] === last ? pad : 0);
+      s.width = Math.max(...s.atoms.map((a) => a.x + a.advance)) + (s.atoms[s.atoms.length - 1] === last ? endAfter : 0);
+      if (before || after) s.overhang = { before, after };
     }
     rubyPlans.set(last, { span: sp, layout: rl, first, last });
     rubyFirst.add(first);
@@ -843,25 +882,29 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   const startOf = (a: Atom) => (a.ruby >= 0 && a.index > 0 && hidden.has(a.index - 1) && /^[｜|]$/u.test(gs[a.index - 1]!) ? a.index - 1 : a.index);
   const lines: Line[] = [newLine(!opts.continued, 0)];
   let overflow = false;
+  // Furigana planned to overhang a neighbour needs that room back where the neighbour is on another line.
+  const lead = (s: Segment) => s.overhang?.before ?? 0;
+  const tail = (s: Segment) => s.overhang?.after ?? 0;
   for (const s of segments) {
     if (s.hard) {
       lines.push(newLine(true, s.at + 1));
       continue;
     }
     const line = lines[lines.length - 1]!;
-    const gap = line.segs.length ? s.gap : 0;
-    const fits = wrap <= 0 || line.width + gap + s.width - s.hang <= wrap + 1e-9;
+    const gap = line.segs.length ? s.gap : lead(s);
+    const fits = wrap <= 0 || line.width + gap + s.width + tail(s) - s.hang <= wrap + 1e-9;
     if (!fits && line.segs.length) {
       const next = newLine(false, startOf(s.atoms[0]!));
       next.segs.push(s);
-      next.width += s.width;
+      next.width += lead(s) + s.width;
       lines.push(next);
     } else {
       line.segs.push(s);
       line.width += gap + s.width;
     }
-    if (wrap > 0 && s.width - s.hang > wrap + 1e-9) overflow = true;
+    if (wrap > 0 && lead(s) + s.width + tail(s) - s.hang > wrap + 1e-9) overflow = true;
   }
+  for (const l of lines) if (l.segs.length) l.width += tail(l.segs[l.segs.length - 1]!);
 
   // Placement. Horizontal: lines downwards from the top. Vertical: columns leftwards from the right edge.
   const strokes: Vec2[][] = [];
@@ -927,7 +970,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     const slope = ruling ? 0 : Math.tan((lv.slope * Math.PI) / 180);
     let u = start;
     line.segs.forEach((s, si) => {
-      if (si > 0) u += s.gap + (extra && (!spacesOnly || s.space) ? extra : 0);
+      u += si > 0 ? s.gap + (extra && (!spacesOnly || s.space) ? extra : 0) : lead(s);
       for (const a of s.atoms) {
         const au = u + a.x;
         if (!a.variant) continue;
@@ -972,20 +1015,38 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
     maxRight = Math.max(maxRight, u);
   }
 
-  /** Furigana above (horizontal) or to the right of (vertical) its base, written after it. */
+  /**
+   * Furigana above (horizontal) or to the right of (vertical) its base, written after it. A
+   * reading at least as long as its base is centred on it; a shorter one of several characters
+   * is spread 1:2:1 (JLREQ), each character centred in an equal share of the base.
+   */
   function placeRuby(plan: RubyPlan, u: number, li: number, at: number): number {
     const rl = plan.layout;
     const base = strokeBounds(strokes.slice(rubyStroke));
     const ink = strokeBounds(rl.strokes);
     if (!base || !ink) return at;
-    const mid = u + (plan.first.x + plan.last.x + plan.last.advance) / 2;
+    const along = (b: Bounds) => (vertical ? (b.minY + b.maxY) / 2 : (b.minX + b.maxX) / 2);
+    const baseStart = u + plan.first.x;
+    const baseLen = plan.last.x + plan.last.advance - plan.first.x;
+    const n = rl.glyphs.length;
+    const shift = new Array<number>(n).fill(baseStart + baseLen / 2 - along(ink));
+    if (n > 1 && (vertical ? rl.height : rl.width) < baseLen - 1e-9) {
+      for (let g = 0; g < n; g++) {
+        const own = strokeBounds(rl.strokes.filter((_, j) => rl.strokeGlyph[j] === g));
+        if (own) shift[g] = baseStart + ((g + 0.5) * baseLen) / n - along(own);
+      }
+    }
     const gap = 0.06 * cellMm;
-    const dx = vertical ? base.maxX + gap - ink.minX : mid - (ink.minX + ink.maxX) / 2;
-    const dy = vertical ? mid - (ink.minY + ink.maxY) / 2 : base.minY - gap - ink.maxY;
+    const cross = vertical ? base.maxX + gap - ink.minX : base.minY - gap - ink.maxY;
+    const offset = (g: number): Vec2 => (vertical ? [cross, shift[g] ?? 0] : [shift[g] ?? 0, cross]);
     const g0 = placed.length;
-    for (const rg of rl.glyphs) placed.push({ ...rg, line: li, index: rg.index + plan.span.rubyStart, x: rg.x + dx, y: rg.y + dy });
+    rl.glyphs.forEach((rg, g) => {
+      const [dx, dy] = offset(g);
+      placed.push({ ...rg, line: li, index: rg.index + plan.span.rubyStart, x: rg.x + dx, y: rg.y + dy });
+    });
     let end = at;
     rl.strokes.forEach((st, j) => {
+      const [dx, dy] = offset(rl.strokeGlyph[j]!);
       strokes.push(st.map((p) => [p[0] + dx, p[1] + dy] as Vec2));
       strokeGlyph.push(g0 + rl.strokeGlyph[j]!);
       const d = rl.strokeData[j];

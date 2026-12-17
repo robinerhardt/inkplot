@@ -101,13 +101,13 @@ need the writer's own samples.
 | Line breaking (kinsoku), hanging 、。 | Tested | Latin words inside Japanese stay whole |
 | Vertical writing (縦書き), columns right to left | Tested, verified in browser | Orientation after Unicode UAX #50: upright, sideways, moved (、。, small kana) or turned (brackets, ー, …) |
 | Tate-chū-yoko (縦中横) | Tested | Numbers of one or two digits and !? marks in vertical text |
-| Furigana | Tested, verified in browser | Aozora notation 漢字《かんじ》 and ｜base《reading》; horizontal and vertical |
+| Furigana | Tested, verified in browser | Aozora notation 漢字《かんじ》 and ｜base《reading》; horizontal and vertical; one reading per kanji (mono-ruby) by marking each: 東《とう》京《きょう》 |
 | Mixed Japanese and Latin in one text | Tested | |
 | Fallback glyphs with reporting | Tested | Hershey Japanese: kana, 。、ー and 24 kanji; small kana scaled from full-size kana; reported as fallback, never as handwriting |
 | Natural variation without distorting complex kanji | Tested | Tighter limits for cells, damped by stroke count |
 | Missing kanji and kana | Tested | Reported, and kept as an empty space to write in by hand |
-| Punctuation spacing (約物の詰め) | Missing | Brackets and punctuation always take a full cell |
-| Ruby positioning refinements (overhang, mono-ruby) | Missing | Readings are centred over the whole base |
+| Punctuation spacing (約物の詰め) | Tested | Adjacent marks (。」, 」「, 「『, 」・, ・「) give up the doubled half-cell blank (JLREQ 3.1.4), never closer than the ink of handwritten marks allows; horizontal and vertical, not on manuscript paper. Not implemented: half-width brackets at line start and line end |
+| Ruby positioning refinements (overhang, mono-ruby) | Tested | A longer reading overhangs adjacent kana by up to one reading character before the base is spaced out (1:2:1 over several kanji); the room comes back at line edges. A shorter reading is spread 1:2:1 over its base. Not implemented: jukugo-ruby (熟語ルビ) |
 | Kana and kanji exercises, collections by grade, Jōyō | Tested, verified in browser | Grades 1–6 from MEXT (2017), the other Jōyō kanji, Jinmeiyō; exercises from any document |
 | JLPT groupings | Blocked | The community lists (tanos.co.uk, CC BY) could not be reached to confirm their licence version; paste a list into your own collection meanwhile |
 | KanjiVG import (local copy only) | Tested, verified in browser | Settings → Kanji from KanjiVG: reads `kanjivg-*.xml`, `.xml.gz`, single SVGs or the SVG zip in the browser (size limits, variants such as `-Kaisho` left out), stores only the stroke paths on the server, included in backups. Fallback glyphs for kanji and kana, before the bundled Japanese font; numbered stroke-order hints while capturing. Never bundled or downloaded by InkPlot. Tested with synthetic files in KanjiVG's format; not yet tried with a real KanjiVG release |
