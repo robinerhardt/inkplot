@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { api } from '../api';
+import { Logo, Wordmark } from '../components/Brand';
 import { useT } from '../i18n';
 import { useApp } from '../store';
 import { errorMessage, Notice, pickFile, Seg, useConfirm, useToast } from '../ui';
@@ -145,25 +146,29 @@ export function SettingsPage() {
           </table>
         </section>
 
-        <section className="card section" aria-labelledby="about-h">
+        <section className="card section about" aria-labelledby="about-h">
           <h2 id="about-h">{t('settings.about')}</h2>
-          <p>
-            InkPlot {about?.version ?? ''} · Copyright © 2026 Robin Erhardt and InkPlot contributors
-          </p>
+          <div className="about-brand">
+            <Logo size={48} />
+            <div>
+              <Wordmark height={20} />
+              <p className="about-tagline">{t('brand.tagline')}</p>
+            </div>
+          </div>
+          <p>{t('settings.aboutDescription')}</p>
           <p className="muted">
-            Free software under the GNU Affero General Public License v3.0 only (AGPL-3.0-only), without any warranty. Your documents, handwriting profiles and generated output are yours
-            and are not covered by this license.
+            {about?.version ? `${t('settings.aboutVersion', { version: about.version })} · ` : ''}Copyright © 2026 Robin Erhardt and InkPlot contributors
           </p>
+          <p className="muted">{t('settings.aboutLicense')}</p>
           {about?.sourceUrl ? (
             <p>
-              Source code: <a href={about.sourceUrl} rel="noreferrer noopener" target="_blank">{about.sourceUrl}</a>
+              {t('settings.aboutSource')}: <a href={about.sourceUrl} rel="noreferrer noopener" target="_blank">{about.sourceUrl}</a>
             </p>
           ) : (
             app.online === false && <Notice kind="warn">{t('home.serverUnavailable')}</Notice>
           )}
           <p className="faint" style={{ fontSize: 12.5 }}>
-            Third-party components and their licenses are listed in THIRD_PARTY_NOTICES.md in the source distribution. Hershey fonts: originally created by Dr. A. V. Hershey at the U. S. National
-            Bureau of Standards; data format by James Hurt, Cognition, Inc.
+            {t('settings.aboutNotices')}
           </p>
         </section>
       </div>

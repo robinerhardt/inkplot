@@ -97,6 +97,9 @@ a { color: var(--accent); }
 }
 .brand { display: flex; align-items: center; gap: 10px; padding: 6px 8px 14px; font-weight: 650; font-size: 16px; }
 .brand svg { flex: none; }
+.about-brand { display: flex; align-items: center; gap: 14px; margin: 4px 0 14px; }
+.about-brand svg { flex: none; display: block; }
+.about-tagline { margin: 6px 0 0; color: var(--text-muted); font-size: 13.5px; }
 .nav-item {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm);
   color: var(--text-muted); text-decoration: none; border: 0; background: none; cursor: pointer; text-align: left; width: 100%;

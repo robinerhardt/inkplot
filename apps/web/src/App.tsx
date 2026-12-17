@@ -10,22 +10,7 @@ import { PrintersPage } from './pages/Printers';
 import { PlotPage } from './pages/Plot';
 import { HandwritingPage } from './pages/Handwriting';
 import { EditorPage } from './editor/Editor';
-import { MARK, SMALL_MARK } from './brand';
-
-export function Logo({ size = 26 }: { size?: number }) {
-  // Below 40 px the travel line turns to noise: use the simplified mark, as the favicon does.
-  const small = size < 40;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${MARK.size} ${MARK.size}`} aria-hidden="true">
-      <rect width={MARK.size} height={MARK.size} rx={MARK.cornerRadius} fill="var(--accent)" />
-      <g fill="none" stroke="var(--accent-text)" strokeLinecap="round" strokeLinejoin="round">
-        <path d={MARK.stroke} strokeWidth={small ? SMALL_MARK.strokeWidth : MARK.strokeWidth} />
-        {!small && <path d={MARK.travel} strokeWidth={MARK.travelWidth} strokeOpacity={MARK.travelOpacity} strokeDasharray={MARK.travelDash} />}
-      </g>
-      <circle cx={MARK.dot.cx} cy={MARK.dot.cy} r={small ? SMALL_MARK.dotR : MARK.dot.r} fill="var(--accent-text)" />
-    </svg>
-  );
-}
+import { Logo, Wordmark } from './components/Brand';
 
 function Shell() {
   const app = useApp();
@@ -35,6 +20,17 @@ function Shell() {
   useEffect(() => {
     document.documentElement.lang = app.settings.language;
   }, [app.settings.language]);
+  useEffect(() => {
+    const section: Partial<Record<Route['name'], string>> = {
+      editor: t('nav.editor'),
+      handwriting: t('nav.handwriting'),
+      plot: t('nav.plot'),
+      printers: t('nav.printers'),
+      settings: t('nav.settings'),
+    };
+    const name = section[route.name];
+    document.title = name ? `${name} · InkPlot` : 'InkPlot';
+  }, [route.name, t]);
 
   const editorId = route.name === 'editor' ? route.id : (app.lastDocumentId ?? undefined);
   const nav: { route: Route; label: string; icon: React.ReactNode; match: Route['name'] }[] = [
@@ -72,7 +68,7 @@ function Shell() {
       <nav className="sidebar" aria-label="Main">
         <div className="brand">
           <Logo />
-          <span className="label">InkPlot</span>
+          <Wordmark className="label" height={15} />
         </div>
         {nav.map((n) => (
           <a key={n.match} className="nav-item" href={routeHref(n.route)} aria-current={route.name === n.match ? 'page' : undefined} title={n.label}>

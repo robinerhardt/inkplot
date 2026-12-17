@@ -50,6 +50,7 @@ const en = {
   'home.noPrinters': 'No printer set up yet',
   'home.noPrintersHint': 'Add a printer profile and calibrate it before exporting G-code.',
   'home.samples': '{n} samples',
+  'home.samples_one': '1 sample',
   'home.calibrated': 'Calibrated',
   'home.notCalibrated': 'Needs calibration',
   'home.newDocTitle': 'New document',
@@ -175,6 +176,7 @@ const en = {
   'editor.exactInk': 'Original pen strokes',
   'editor.approxInk': 'Approximate reconstruction',
   'editor.strokes': '{n} strokes',
+  'editor.strokes_one': '1 stroke',
   'editor.guidesHint': 'Drag from a ruler to add a guide. Drag a guide back onto the ruler to remove it.',
   'editor.plotIt': 'Plot',
 
@@ -196,6 +198,7 @@ const en = {
   'import.gn.exact': 'Original pen strokes (exact, from the notebook file)',
   'import.gn.pages': 'Pages to import',
   'import.gn.strokes': '{n} strokes',
+  'import.gn.strokes_one': '1 stroke',
   'import.gn.deleted': '{n} erased',
   'import.gn.unsupported': 'Not imported: {items}',
   'import.gn.sizeDefault': 'page size unknown — A4 assumed',
@@ -241,6 +244,7 @@ const en = {
   'hw.saveSample': 'Save sample',
   'hw.skip': 'Skip',
   'hw.variants': '{n} variants',
+  'hw.variants_one': '1 variant',
   'hw.target': 'aim for {n}',
   'hw.set.lowercase': 'Lowercase',
   'hw.set.uppercase': 'Uppercase',
@@ -405,9 +409,16 @@ const en = {
   'settings.restore': 'Restore from backup',
   'settings.restoreHint': 'Items with the same id are overwritten. Everything is validated before anything is written.',
   'settings.restored': 'Restored {n} items',
+  'settings.restored_one': 'Restored 1 item',
   'settings.privacy': 'Privacy',
   'settings.privacyText': 'InkPlot runs entirely on your server. It makes no external requests, has no telemetry and needs no account. Handwriting data never leaves this machine unless you export it.',
   'settings.about': 'About',
+  'brand.tagline': 'Your handwriting. Your printer. Your privacy.',
+  'settings.aboutDescription': 'InkPlot turns your own handwriting into letters and documents and draws them with a real pen on a pen plotter or a converted 3D printer. It runs on your own computer or server.',
+  'settings.aboutVersion': 'Version {version}',
+  'settings.aboutLicense': 'Free software under the GNU Affero General Public License v3.0 only (AGPL-3.0-only), without any warranty. Your documents, handwriting profiles and generated output are yours and are not covered by this license.',
+  'settings.aboutSource': 'Source code',
+  'settings.aboutNotices': 'Third-party components and their licenses are listed in THIRD_PARTY_NOTICES.md in the source distribution. Hershey fonts: originally created by Dr. A. V. Hershey at the U. S. National Bureau of Standards; data format by James Hurt, Cognition, Inc.',
   'settings.shortcuts': 'Keyboard shortcuts',
 };
 
@@ -460,6 +471,7 @@ const de: Record<MessageKey, string> = {
   'home.noPrinters': 'Noch kein Drucker eingerichtet',
   'home.noPrintersHint': 'Lege ein Druckerprofil an und kalibriere es, bevor du G-Code exportierst.',
   'home.samples': '{n} Proben',
+  'home.samples_one': '1 Probe',
   'home.calibrated': 'Kalibriert',
   'home.notCalibrated': 'Kalibrierung nötig',
   'home.newDocTitle': 'Neues Dokument',
@@ -584,6 +596,7 @@ const de: Record<MessageKey, string> = {
   'editor.exactInk': 'Original-Stiftstriche',
   'editor.approxInk': 'Näherungsweise rekonstruiert',
   'editor.strokes': '{n} Striche',
+  'editor.strokes_one': '1 Strich',
   'editor.guidesHint': 'Aus einem Lineal ziehen, um eine Hilfslinie anzulegen. Zurück aufs Lineal ziehen entfernt sie.',
   'editor.plotIt': 'Plotten',
   'import.title': 'Importieren',
@@ -604,6 +617,7 @@ const de: Record<MessageKey, string> = {
   'import.gn.exact': 'Original-Stiftstriche (exakt, aus der Notizbuch-Datei)',
   'import.gn.pages': 'Zu importierende Seiten',
   'import.gn.strokes': '{n} Striche',
+  'import.gn.strokes_one': '1 Strich',
   'import.gn.deleted': '{n} radiert',
   'import.gn.unsupported': 'Nicht importiert: {items}',
   'import.gn.sizeDefault': 'Seitengröße unbekannt – A4 angenommen',
@@ -648,6 +662,7 @@ const de: Record<MessageKey, string> = {
   'hw.saveSample': 'Probe speichern',
   'hw.skip': 'Überspringen',
   'hw.variants': '{n} Varianten',
+  'hw.variants_one': '1 Variante',
   'hw.target': 'Ziel {n}',
   'hw.set.lowercase': 'Kleinbuchstaben',
   'hw.set.uppercase': 'Großbuchstaben',
@@ -808,9 +823,16 @@ const de: Record<MessageKey, string> = {
   'settings.restore': 'Aus Sicherung wiederherstellen',
   'settings.restoreHint': 'Einträge mit gleicher ID werden überschrieben. Alles wird geprüft, bevor etwas geschrieben wird.',
   'settings.restored': '{n} Einträge wiederhergestellt',
+  'settings.restored_one': '1 Eintrag wiederhergestellt',
   'settings.privacy': 'Datenschutz',
   'settings.privacyText': 'InkPlot läuft vollständig auf deinem Server. Es stellt keine externen Anfragen, hat keine Telemetrie und braucht kein Konto. Handschrift-Daten verlassen diesen Rechner nur, wenn du sie exportierst.',
   'settings.about': 'Über',
+  'brand.tagline': 'Deine Handschrift. Dein Drucker. Deine Privatsphäre.',
+  'settings.aboutDescription': 'InkPlot macht aus deiner eigenen Handschrift Briefe und Dokumente und zeichnet sie mit einem echten Stift auf einem Stiftplotter oder einem umgebauten 3D-Drucker. Es läuft auf deinem eigenen Computer oder Server.',
+  'settings.aboutVersion': 'Version {version}',
+  'settings.aboutLicense': 'Freie Software unter der GNU Affero General Public License v3.0 only (AGPL-3.0-only), ohne jede Gewährleistung. Deine Dokumente, Handschrift-Profile und erzeugten Ergebnisse gehören dir und fallen nicht unter diese Lizenz.',
+  'settings.aboutSource': 'Quellcode',
+  'settings.aboutNotices': 'Komponenten Dritter und ihre Lizenzen stehen in THIRD_PARTY_NOTICES.md im Quellcode. Hershey-Schriften: ursprünglich von Dr. A. V. Hershey am U. S. National Bureau of Standards erstellt; Datenformat von James Hurt, Cognition, Inc.',
   'settings.shortcuts': 'Tastenkürzel',
 };
 
@@ -821,8 +843,10 @@ export type TFunc = (key: MessageKey, vars?: Record<string, string | number>) =>
 
 export function makeT(lang: Lang): TFunc {
   const dict = DICTS[lang] ?? en;
+  const plural = dict as Record<string, string | undefined>;
   return (key, vars) => {
-    let s = dict[key] ?? en[key] ?? key;
+    // "<key>_one" holds the singular form, used when vars.n is exactly 1.
+    let s = (vars?.n === 1 ? plural[`${key}_one`] : undefined) ?? dict[key] ?? en[key] ?? key;
     if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
     return s;
   };
