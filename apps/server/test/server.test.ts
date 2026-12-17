@@ -101,4 +101,28 @@ describe('backup and restore', () => {
     expect(t.json().skipped).toEqual(['../../outside.json']);
     expect(fs.existsSync(path.join(dir, '..', '..', 'outside.json'))).toBe(false);
   });
+
+  it('enforces decompression limits before inflating (zip bombs)', async () => {
+    const restore = (a: FastifyInstance, zip: Uint8Array) =>
+      a.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from(zip) });
+    const doc = createDocument('padding');
+    const zip = zipSync({ 'inkplot-backup.json': strToU8('{}'), [`documents/${doc.id}.json`]: strToU8(JSON.stringify(doc) + ' '.repeat(5000)) });
+    const small = await buildApp({ dataDir: dir, backupLimits: { maxEntryBytes: 4096 } });
+    const r1 = await restore(small, zip);
+    expect(r1.statusCode).toBe(400);
+    expect(r1.json().message).toMatch(/too large/);
+    await small.close();
+    const tight = await buildApp({ dataDir: dir, backupLimits: { maxTotalBytes: 2048 } });
+    expect((await restore(tight, zip)).json().message).toMatch(/size limit/);
+    await tight.close();
+    const few = await buildApp({ dataDir: dir, backupLimits: { maxEntries: 1 } });
+    expect((await restore(few, zip)).json().message).toMatch(/too many entries/);
+    await few.close();
+    // A header that claims an impossible compression ratio is rejected outright.
+    const forged = zip.slice();
+    const view = new DataView(forged.buffer);
+    for (let i = 0; i + 4 <= forged.length; i++) if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 200 * 1024 * 1024, true);
+    expect((await restore(app, forged)).statusCode).toBe(400);
+    expect((await app.inject('/api/documents')).json()).toEqual([]);
+  });
 });

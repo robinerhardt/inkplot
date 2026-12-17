@@ -1,0 +1,70 @@
+# Security and privacy
+
+InkPlot handles personal data (handwriting, private notebooks), parses untrusted files
+and produces instructions for a moving machine. This page describes the threat model
+and the protections in place. Report security problems privately to the maintainer;
+do not open a public issue.
+
+## Threat model
+
+- **Deployment:** a single user or household on a trusted machine or LAN. InkPlot has
+  **no authentication**. The server listens on `127.0.0.1` by default, and the Docker
+  Compose file publishes it on localhost only. If you expose it, put it behind a
+  reverse proxy with authentication and TLS.
+- **Untrusted input:** imported files (SVG, Goodnotes, images, G-code, JSON profiles,
+  backup archives) may be malformed or malicious.
+- **Physical safety:** wrong G-code can crash a pen into the bed or drive an axis past
+  its limits. Heating commands on a 3D printer can start a fire.
+
+## Data and privacy
+
+- All data stays in the server's data directory (`INKPLOT_DATA_DIR`, `/data` in
+  Docker). There is no telemetry, no analytics, no update check, no external fonts,
+  and no other outbound network request. The Content-Security-Policy limits the
+  browser to the InkPlot server itself (`connect-src 'self'`).
+- Handwriting profiles record the subject's consent (date and optional note). A
+  profile cannot be created without confirming consent.
+- Deleted documents, profiles and printers go to a trash folder inside the data
+  directory rather than being erased immediately.
+- `.gitignore` and `.dockerignore` exclude data directories, Goodnotes files, PDFs,
+  handwriting exports and secrets. Tests use synthetic fixtures only.
+
+## Input handling
+
+| Input | Protection |
+| --- | --- |
+| All API bodies | Size limit (`INKPLOT_MAX_UPLOAD_MB`), strict structural validation of every document, profile and printer, ids restricted to `[A-Za-z0-9_-]{1,64}` |
+| SVG | Parsed with InkPlot's own XML parser and converted to geometry. Nothing is rendered as SVG markup. Scripts, event handlers, `foreignObject` and external references are dropped and reported. DTD entity declarations are rejected. `<use>` expansion and nesting depth are bounded. |
+| Goodnotes (`.goodnotes`, ZIP) | Entry count and size limits, Apple LZ4 and protobuf decoders with bounds checks, no file is written from archive paths |
+| Backup restore (ZIP) | Entry count, per-entry and total size limits checked before inflating. Impossible compression ratios rejected. Only `documents/`, `profiles/`, `printers/` and `settings.json` with valid ids are used; all entries are validated before anything is written. |
+| Images | Kept as data URLs (≤ 12 MB), never decoded on the server |
+| G-code import | Read-only inspection with a line limit; never sent anywhere |
+| Static files | Served from the web build directory only; path traversal returns 403 |
+
+HTTP responses carry `Content-Security-Policy`, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and `frame-ancestors 'self'`.
+
+## Machine safety
+
+See [printer-calibration.md](printer-calibration.md). In short:
+
+- No heating, extrusion or homing commands are generated. User-supplied start, end
+  and pen-change G-code is inspected and rejected if it contains them (homing only
+  when explicitly allowed).
+- Executable G-code can't be exported until calibration is complete. Every move is
+  checked against the machine limits, the paper, the Z range and the feed limits.
+- A dry-run export keeps the pen raised for checking the path.
+- InkPlot never sends commands to a printer by itself. Future OctoPrint, Moonraker or
+  serial support will always require an explicit user action.
+
+## Container
+
+The image runs as the unprivileged `node` user. The Compose file sets a read-only root
+filesystem, drops all capabilities and enables `no-new-privileges`. Only `/data` is
+writable.
+
+## Known limitations
+
+- No authentication or multi-user separation (see threat model).
+- No automated browser tests yet; UI-level protections are tested by hand.
+- Dependency updates are manual; run `npm audit` before releases.

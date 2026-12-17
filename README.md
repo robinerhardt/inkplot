@@ -9,22 +9,46 @@ telemetry.
 The first target machine is an **Artillery Sidewinder X1** (stock Marlin) with a
 passive pen holder; the pen is lifted with the Z axis.
 
-> **Status: early development (milestone 1), private repository.** This README lists
-> only what exists. See [docs/roadmap.md](docs/roadmap.md) for the status of every
-> feature (implemented and tested / implemented but not verified / experimental /
-> planned).
+> **Status: early development, private repository.** This README lists only what
+> exists. [docs/roadmap.md](docs/roadmap.md) gives the status of every feature.
+> **No InkPlot G-code has been run on a physical printer yet**; plotting is verified
+> in simulation and tests only.
 
 ## What works today
 
-- **Core engine** (`packages/core`, tested): mm-based document model, SVG import with
-  sanitising, native Goodnotes stroke extraction (verified against a real notebook),
-  handwriting profile format, variant-based handwriting layout, single-line Hershey
-  fonts, the plot pipeline (geometry → optimisation that keeps handwriting order →
-  device-independent plot program → simulation), and G-code export for
-  Marlin/Klipper/GRBL behind safety checks and calibration gating.
-- **Server** (`apps/server`, tested): local file storage, backup and restore, upload
-  limits and security headers.
-- **Web app** (`apps/web`): in progress.
+- **Editor**: millimetre-based pages and layers, shapes, freehand ink, text in a
+  single-line font or in a captured handwriting, transforms with snapping and guides,
+  undo / redo, and a plot preview that uses exactly the exporter's geometry.
+- **Import**: SVG (sanitised; fills as outline, hatching or skipped), native
+  Goodnotes notebooks (stroke extraction verified against a real notebook), images as
+  non-plotted references, and read-only G-code inspection. PDF import is planned.
+- **Handwriting studio**: consent-gated profiles with several styles per person, a
+  capture pad with pressure and timing, coverage and quality reports, and natural
+  variation with reproducible seeds. Characters that aren't captured fall back to a
+  single-line font, and the fallback is always marked.
+- **Plot studio**: animated simulation, time and distance estimates, safety checks, SVG
+  export, dry-run and G-code export for Marlin / Klipper / GRBL. G-code export is
+  blocked until the printer is calibrated.
+- **Printer studio**: profiles with an Artillery Sidewinder X1 template and an
+  11-step calibration walkthrough with a test page.
+- **Server**: local file storage, backup and restore, no accounts, no telemetry.
+- English and German, light and dark themes.
+
+## Run with Docker
+
+```bash
+docker compose up -d --build
+```
+
+Then open http://localhost:8787. Data is stored in `./inkplot-data`. InkPlot has no
+login, so the Compose file only listens on localhost. See [docs/security.md](docs/security.md)
+before exposing it. The image is built for `linux/amd64` and `linux/arm64` (TrueNAS
+SCALE, Raspberry Pi, Apple Silicon); configuration options are in [.env.example](.env.example).
+
+On Linux hosts the container runs as uid 1000: create `./inkplot-data` owned by that
+uid, or set `user:` in `docker-compose.yml` to match your host user. The image's
+runtime layout has been tested without Docker; the image itself is built and
+smoke-tested in CI, which hasn't run yet.
 
 ## Development
 
@@ -52,6 +76,10 @@ npm run check
 - [docs/architecture.md](docs/architecture.md): system design and data flow
 - [docs/goodnotes-format.md](docs/goodnotes-format.md): what is known (and verified) about `.goodnotes`
 - [docs/handwriting-format.md](docs/handwriting-format.md): the handwriting profile format
+- [docs/printer-calibration.md](docs/printer-calibration.md): calibrating a printer for plotting
+- [docs/security.md](docs/security.md): threat model, privacy and protections
+- [docs/roadmap.md](docs/roadmap.md): status of every feature
+- [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md): how to work on InkPlot
 
 ## Privacy
 

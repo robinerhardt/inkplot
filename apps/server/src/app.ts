@@ -29,6 +29,8 @@ export interface AppConfig {
   version?: string;
   /** Where users can obtain the Corresponding Source (AGPL-3.0 §13). Operators of modified versions must point this at their source. */
   sourceUrl?: string;
+  /** Limits for restoring backups (defaults below); mainly for tests. */
+  backupLimits?: Partial<BackupLimits>;
 }
 
 export interface Settings {
@@ -50,11 +52,22 @@ function validateSettings(data: unknown): Settings {
   return { theme: d.theme as Settings['theme'], language: d.language as Settings['language'], defaultPrinterId: d.defaultPrinterId as string | null };
 }
 
-const BACKUP_LIMITS = { maxEntries: 20_000, maxEntryBytes: 128 * 1024 * 1024, maxTotalBytes: 1024 * 1024 * 1024 };
+export interface BackupLimits {
+  maxEntries: number;
+  maxEntryBytes: number;
+  maxTotalBytes: number;
+}
+/**
+ * Decompression limits for restores. They are checked against the sizes declared in the
+ * archive before anything is inflated; fflate additionally rejects impossible compression
+ * ratios and never writes more than the declared size, so a lying header cannot exceed them.
+ */
+export const DEFAULT_BACKUP_LIMITS: BackupLimits = { maxEntries: 20_000, maxEntryBytes: 128 * 1024 * 1024, maxTotalBytes: 1024 * 1024 * 1024 };
 
 export const DEFAULT_SOURCE_URL = 'https://github.com/robinerhardt/inkplot';
 
 export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
+  const BACKUP_LIMITS: BackupLimits = { ...DEFAULT_BACKUP_LIMITS, ...config.backupLimits };
   const app = Fastify({
     logger: config.logger ?? false,
     bodyLimit: config.bodyLimit ?? 64 * 1024 * 1024,
