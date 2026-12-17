@@ -17,7 +17,7 @@ import {
   type Vec2,
 } from '../geometry/index.js';
 import { flattenArc, parsePathData, type PathSeg } from '../geometry/svgpath.js';
-import { identityTransform } from '../document/factory.js';
+import { defaultNames, identityTransform, type DefaultNames } from '../document/factory.js';
 import type { DocObject, GroupObject, PathObject, Pen } from '../document/types.js';
 import { newId } from '../random.js';
 import { parseXml, type XmlElement } from './xml.js';
@@ -31,6 +31,8 @@ export interface SvgImportOptions {
   hatchAngle?: number;
   /** Existing pens; colours are matched or new pens are created. */
   pens?: Pen[];
+  /** Names for new pens (default "Pen #rrggbb"). */
+  names?: Partial<DefaultNames>;
   /** Assumed DPI for unitless/px values without a viewBox-derived size (CSS: 96). */
   pxPerInch?: number;
   name?: string;
@@ -296,7 +298,7 @@ export function importSvg(source: string, opts: SvgImportOptions = {}): SvgImpor
   const penFor = (color: string): Pen => {
     const hit = pens.find((p) => p.color.toLowerCase() === color);
     if (hit) return hit;
-    const pen: Pen = { id: newId('pen'), name: `Pen ${color}`, color, width: 0.4 };
+    const pen: Pen = { id: newId('pen'), name: defaultNames(opts.names).colourPen(color), color, width: 0.4 };
     pens.push(pen);
     return pen;
   };

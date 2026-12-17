@@ -51,6 +51,36 @@ export const DEFAULT_MARGINS: Margins = { top: 15, right: 15, bottom: 15, left: 
 
 export const DEFAULT_PEN: Pen = { id: 'pen_default', name: 'Black fineliner', color: '#1f2937', width: 0.4 };
 
+/**
+ * Names the core gives to the layers and pens it creates. They are stored in documents, so user
+ * interfaces pass names in the user's language; the defaults are English.
+ */
+export interface DefaultNames {
+  /** The first layer of a new page. */
+  layer: string;
+  /** The pen of a new document. */
+  pen: string;
+  /** A pen made for a colour found in an imported file. */
+  colourPen(color: string): string;
+  /** Goodnotes pages: the layer with the handwriting. */
+  handwritingLayer: string;
+  /** Goodnotes pages: the layer with the shapes. */
+  shapesLayer: string;
+}
+
+export const ENGLISH_NAMES: DefaultNames = {
+  layer: 'Layer 1',
+  pen: DEFAULT_PEN.name,
+  colourPen: (color) => `Pen ${color}`,
+  handwritingLayer: 'Handwriting',
+  shapesLayer: 'Shapes',
+};
+
+/** English names, replaced by those given. */
+export function defaultNames(names: Partial<DefaultNames> = {}): DefaultNames {
+  return { ...ENGLISH_NAMES, ...names };
+}
+
 export function identityTransform(x = 0, y = 0): Transform {
   return { x, y, rotation: 0, scaleX: 1, scaleY: 1 };
 }
@@ -60,18 +90,18 @@ export function transformMatrix(t: Transform): Matrix {
   return compose(translate(t.x, t.y), rotateDeg(t.rotation), scale(t.scaleX, t.scaleY));
 }
 
-export function createLayer(name = 'Layer 1'): Layer {
+export function createLayer(name = ENGLISH_NAMES.layer): Layer {
   return { id: newId('layer'), name, visible: true, locked: false, objects: [] };
 }
 
-export function createPage(width = 210, height = 297, margins: Margins = DEFAULT_MARGINS): Page {
+export function createPage(width = 210, height = 297, margins: Margins = DEFAULT_MARGINS, layerName = ENGLISH_NAMES.layer): Page {
   return {
     id: newId('page'),
     width,
     height,
     margins: { ...margins },
     background: { kind: 'none', spacing: 5 },
-    layers: [createLayer()],
+    layers: [createLayer(layerName)],
   };
 }
 
@@ -80,8 +110,9 @@ export function copyDocument(doc: InkDocument, id: string, name: string, now = n
   return { ...structuredClone(doc), id, name, createdAt: now, updatedAt: now };
 }
 
-export function createDocument(name = 'Untitled', width = 210, height = 297): InkDocument {
+export function createDocument(name = 'Untitled', width = 210, height = 297, names: Partial<DefaultNames> = {}): InkDocument {
   const now = new Date().toISOString();
+  const n = defaultNames(names);
   return {
     format: DOCUMENT_FORMAT,
     version: DOCUMENT_VERSION,
@@ -89,8 +120,8 @@ export function createDocument(name = 'Untitled', width = 210, height = 297): In
     name,
     createdAt: now,
     updatedAt: now,
-    pens: [{ ...DEFAULT_PEN }],
-    pages: [createPage(width, height)],
+    pens: [{ ...DEFAULT_PEN, name: n.pen }],
+    pages: [createPage(width, height, DEFAULT_MARGINS, n.layer)],
   };
 }
 

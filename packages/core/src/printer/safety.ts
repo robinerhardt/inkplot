@@ -20,11 +20,60 @@ export type SafetyCode =
   | 'park-bounds'
   | 'empty';
 
+/** English text of every safety message; `{name}` marks a value from `SafetyIssue.params`. */
+export const SAFETY_MESSAGES = {
+  'calibration-incomplete': 'Calibration incomplete: {missing}',
+  'z-range.down': 'Pen-down Z {z} is outside the allowed range {min}–{max}',
+  'z-range.up': 'Pen-up Z {z} is outside the allowed range {min}–{max}',
+  'z-order': 'Pen-up height must be above pen-down height',
+  'z-clearance.small': 'Only {mm} mm pen lift — the pen may drag',
+  'z-clearance.large': 'Large pen lift ({mm} mm) slows plotting',
+  'feed-range.positive': 'Feed rates must be positive',
+  'feed-range.xy': 'XY feed exceeds the profile maximum of {max} mm/s',
+  'feed-range.z': 'Z feed exceeds the profile maximum of {max} mm/s',
+  'pen-offset': 'Unusually large pen offset ({mm} mm) — check calibration',
+  'park-bounds': 'Park position is outside the machine limits',
+  empty: 'Nothing to plot on this page',
+  'machine-bounds': 'Moves leave the safe machine area',
+  'paper-bounds': 'Pen-down moves fall outside the paper',
+  margin: 'Drawing extends into the page margins',
+  'gcode-danger': '{block} G-code line {line}: {finding} ({text})',
+  'gcode-warning': '{block} G-code line {line}: {finding}',
+  'gcode-motion': '{block} G-code contains {n} motion command(s); they are not bounds-checked',
+  'gcode-output': 'Generated G-code line {line}: {finding}',
+} as const;
+
+/** Identifies one safety message, so that user interfaces can show it in their own language. */
+export type SafetyMessageKey = keyof typeof SAFETY_MESSAGES;
+
+/** The custom G-code blocks of a printer profile that are checked. */
+export type GcodeBlock = 'start' | 'end' | 'penChange';
+const BLOCK_NAMES: Record<GcodeBlock, string> = { start: 'start', end: 'end', penChange: 'pen change' };
+
 export interface SafetyIssue {
   severity: 'error' | 'warning';
   code: SafetyCode;
+  /** Which message this is; `message` holds its English text. */
+  key: SafetyMessageKey;
+  /** The values in the message, unformatted: numbers stay numbers, `block` is a {@link GcodeBlock}, `finding` a G-code finding code. */
+  params?: Record<string, string | number>;
   message: string;
   count?: number;
+  /** For 'calibration-incomplete': the calibration steps and values still missing. */
+  missing?: { steps: string[]; values: string[] };
+}
+
+/** A safety issue with its English message filled in. */
+export function safetyIssue(
+  severity: SafetyIssue['severity'],
+  code: SafetyCode,
+  key: SafetyMessageKey,
+  params?: Record<string, string | number>,
+  extra?: Pick<SafetyIssue, 'count' | 'missing'>,
+): SafetyIssue {
+  const shown = params && 'block' in params ? { ...params, block: BLOCK_NAMES[params.block as GcodeBlock] ?? params.block } : params;
+  const message = SAFETY_MESSAGES[key].replace(/\{(\w+)\}/g, (m, name: string) => (shown && name in shown ? String(shown[name]) : m));
+  return { severity, code, key, ...(params ? { params } : {}), message, ...(extra?.count ? { count: extra.count } : {}), ...(extra?.missing ? { missing: extra.missing } : {}) };
 }
 
 export interface SafetyReport {
@@ -43,31 +92,32 @@ export interface SafetyContext {
  */
 export function checkProgramSafety(program: PlotProgram, profile: PrinterProfile, ctx: SafetyContext): SafetyReport {
   const issues: SafetyIssue[] = [];
-  const err = (code: SafetyCode, message: string, count?: number) => issues.push({ severity: 'error', code, message, ...(count ? { count } : {}) });
-  const warn = (code: SafetyCode, message: string, count?: number) => issues.push({ severity: 'warning', code, message, ...(count ? { count } : {}) });
+  type Extra = Pick<SafetyIssue, 'count' | 'missing'>;
+  const err = (code: SafetyCode, key: SafetyMessageKey, params?: Record<string, string | number>, extra?: Extra) => issues.push(safetyIssue('error', code, key, params, extra));
+  const warn = (code: SafetyCode, key: SafetyMessageKey, params?: Record<string, string | number>, extra?: Extra) => issues.push(safetyIssue('warning', code, key, params, extra));
 
   const cal = calibrationStatus(profile);
   if (program.dryRun ? !cal.dryRunReady : !cal.ready) {
-    const missing = program.dryRun ? [...cal.missingDryRunSteps, ...cal.missingValues.filter((v) => v !== 'pen.zDown')] : [...cal.missingSteps, ...cal.missingValues];
-    err('calibration-incomplete', `Calibration incomplete: ${missing.join(', ')}`);
+    const steps = program.dryRun ? cal.missingDryRunSteps : cal.missingSteps;
+    const values = program.dryRun ? cal.missingValues.filter((v) => v !== 'pen.zDown') : cal.missingValues;
+    err('calibration-incomplete', 'calibration-incomplete', { missing: [...steps, ...values].join(', ') }, { missing: { steps: [...steps], values: [...values] } });
   }
   const L = profile.limits;
   const { zUp, zDown } = program;
-  if (zDown < L.zMin || zDown > L.zMax) err('z-range', `Pen-down Z ${zDown} is outside the allowed range ${L.zMin}–${L.zMax}`);
-  if (zUp < L.zMin || zUp > L.zMax) err('z-range', `Pen-up Z ${zUp} is outside the allowed range ${L.zMin}–${L.zMax}`);
+  if (zDown < L.zMin || zDown > L.zMax) err('z-range', 'z-range.down', { z: zDown, min: L.zMin, max: L.zMax });
+  if (zUp < L.zMin || zUp > L.zMax) err('z-range', 'z-range.up', { z: zUp, min: L.zMin, max: L.zMax });
   if (!program.dryRun) {
-    if (zUp <= zDown) err('z-order', 'Pen-up height must be above pen-down height');
-    else if (zUp - zDown < 0.5) warn('z-clearance', `Only ${(zUp - zDown).toFixed(2)} mm pen lift — the pen may drag`);
-    else if (zUp - zDown > 10) warn('z-clearance', `Large pen lift (${(zUp - zDown).toFixed(1)} mm) slows plotting`);
+    if (zUp <= zDown) err('z-order', 'z-order');
+    else if (zUp - zDown < 0.5) warn('z-clearance', 'z-clearance.small', { mm: Number((zUp - zDown).toFixed(2)) });
+    else if (zUp - zDown > 10) warn('z-clearance', 'z-clearance.large', { mm: Number((zUp - zDown).toFixed(1)) });
   }
   const f = program.feeds;
-  if (f.draw <= 0 || f.travel <= 0 || f.z <= 0) err('feed-range', 'Feed rates must be positive');
-  if (f.draw > profile.maxFeeds.xy || f.travel > profile.maxFeeds.xy) err('feed-range', `XY feed exceeds the profile maximum of ${profile.maxFeeds.xy} mm/s`);
-  if (f.z > profile.maxFeeds.z) err('feed-range', `Z feed exceeds the profile maximum of ${profile.maxFeeds.z} mm/s`);
+  if (f.draw <= 0 || f.travel <= 0 || f.z <= 0) err('feed-range', 'feed-range.positive');
+  if (f.draw > profile.maxFeeds.xy || f.travel > profile.maxFeeds.xy) err('feed-range', 'feed-range.xy', { max: profile.maxFeeds.xy });
+  if (f.z > profile.maxFeeds.z) err('feed-range', 'feed-range.z', { max: profile.maxFeeds.z });
   const off = Math.hypot(profile.pen.offsetX ?? 0, profile.pen.offsetY ?? 0);
-  if (off > 120) warn('pen-offset', `Unusually large pen offset (${off.toFixed(1)} mm) — check calibration`);
-  if (profile.gcode.parkX < L.xMin || profile.gcode.parkX > L.xMax || profile.gcode.parkY < L.yMin || profile.gcode.parkY > L.yMax)
-    err('park-bounds', 'Park position is outside the machine limits');
+  if (off > 120) warn('pen-offset', 'pen-offset', { mm: Number(off.toFixed(1)) });
+  if (profile.gcode.parkX < L.xMin || profile.gcode.parkX > L.xMax || profile.gcode.parkY < L.yMin || profile.gcode.parkY > L.yMax) err('park-bounds', 'park-bounds');
 
   const mb = emptyBounds();
   let outMachine = 0;
@@ -84,23 +134,23 @@ export function checkProgramSafety(program: PlotProgram, profile: PrinterProfile
       else if (margins && (op.px < margins.left || op.py < margins.top || op.px > width - margins.right || op.py > height - margins.bottom)) outMargin++;
     }
   }
-  if (!program.ops.some((o) => o.k === 'draw')) warn('empty', 'Nothing to plot on this page');
-  if (outMachine) err('machine-bounds', 'Moves leave the safe machine area', outMachine);
-  if (outPaper) err('paper-bounds', 'Pen-down moves fall outside the paper', outPaper);
-  if (outMargin) warn('margin', 'Drawing extends into the page margins', outMargin);
+  if (!program.ops.some((o) => o.k === 'draw')) warn('empty', 'empty');
+  if (outMachine) err('machine-bounds', 'machine-bounds', undefined, { count: outMachine });
+  if (outPaper) err('paper-bounds', 'paper-bounds', undefined, { count: outPaper });
+  if (outMargin) warn('margin', 'margin', undefined, { count: outMargin });
 
-  for (const [label, text] of [
+  for (const [block, text] of [
     ['start', profile.gcode.start],
     ['end', profile.gcode.end],
-    ['pen change', profile.gcode.penChange],
+    ['penChange', profile.gcode.penChange],
   ] as const) {
     const insp = inspectGcode(text);
     for (const finding of insp.findings) {
       if (finding.code === 'homing' && profile.allowHoming) continue;
-      if (finding.severity === 'danger') err('gcode-danger', `${label} G-code line ${finding.line}: ${finding.code} (${finding.text.trim()})`);
-      else if (finding.severity === 'warning' && finding.code !== 'unknown-command') warn('gcode-warning', `${label} G-code line ${finding.line}: ${finding.code}`);
+      if (finding.severity === 'danger') err('gcode-danger', 'gcode-danger', { block, line: finding.line, finding: finding.code, text: finding.text.trim() });
+      else if (finding.severity === 'warning' && finding.code !== 'unknown-command') warn('gcode-warning', 'gcode-warning', { block, line: finding.line, finding: finding.code });
     }
-    if (insp.moves > 0) warn('gcode-warning', `${label} G-code contains ${insp.moves} motion command(s); they are not bounds-checked`);
+    if (insp.moves > 0) warn('gcode-warning', 'gcode-motion', { block, n: insp.moves });
   }
   return { ok: !issues.some((i) => i.severity === 'error'), issues, machineBounds: mb };
 }

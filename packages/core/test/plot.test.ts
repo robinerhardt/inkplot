@@ -17,6 +17,7 @@ import {
   optimizePaths,
   pageToMachine,
   placementFromProfile,
+  SAFETY_MESSAGES,
   SafetyError,
   sidewinderX1Template,
   simulate,
@@ -212,6 +213,30 @@ describe('program, simulation and G-code', () => {
     const codes = r2.issues.map((i) => i.code);
     expect(codes).toContain('gcode-danger');
     expect(codes).toContain('z-range');
+  });
+
+  it('keys every safety message so that interfaces can translate it', () => {
+    const q = calibrated();
+    q.gcode.start = 'M104 S200';
+    q.pen.zDown = 0.1;
+    const r = checkProgramSafety(buildProgram(paths, pens, q), q, { page });
+    const heating = r.issues.find((i) => i.key === 'gcode-danger')!;
+    expect(heating).toMatchObject({ code: 'gcode-danger', params: { block: 'start', line: 1, finding: 'heating', text: 'M104 S200' }, message: 'start G-code line 1: heating (M104 S200)' });
+    const z = r.issues.find((i) => i.key === 'z-range.down')!;
+    expect(z.params).toEqual({ z: 0.1, min: q.limits.zMin, max: q.limits.zMax });
+    expect(z.message).toBe(`Pen-down Z 0.1 is outside the allowed range ${q.limits.zMin}–${q.limits.zMax}`);
+    for (const i of r.issues) {
+      expect(SAFETY_MESSAGES[i.key]).toBeTruthy();
+      expect(i.message).not.toMatch(/\{\w+\}/);
+    }
+
+    const blank = calibrated();
+    blank.pen.zDown = null;
+    blank.calibration = {};
+    const c = checkProgramSafety(buildProgram(paths, pens, blank, { dryRun: true }), blank, { page }).issues.find((i) => i.key === 'calibration-incomplete')!;
+    expect(c.missing!.values).toEqual([]);
+    expect(c.missing!.steps.length).toBeGreaterThan(0);
+    expect(c.message).toBe(`Calibration incomplete: ${c.missing!.steps.join(', ')}`);
   });
 
   it('flags drawing outside the paper', () => {

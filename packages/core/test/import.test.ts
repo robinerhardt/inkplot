@@ -121,6 +121,19 @@ describe('Goodnotes: archive parsing (synthetic fixture)', () => {
     expect(paths.length).toBe(6); // S1, S2, LIFT×2, RECT, LINE
   });
 
+  it('names new layers and pens in the language it is given', () => {
+    const names = { layer: 'レイヤー1', pen: '黒の細字ペン', colourPen: (c: string) => `ペン ${c}`, handwritingLayer: '手書き', shapesLayer: '図形' };
+    const d = createDocument('手紙', 210, 297, names);
+    expect(d.pens[0]!.name).toBe('黒の細字ペン');
+    expect(d.pages[0]!.layers[0]!.name).toBe('レイヤー1');
+    expect(createDocument().pens[0]!.name).toBe('Black fineliner');
+    const r = goodnotesToPages(doc, { pens: d.pens, names });
+    expect(r.pages[0]!.layers.map((l) => l.name)).toEqual(['手書き', '図形']);
+    expect(r.pens.find((p) => p.color === '#ff0000')!.name).toBe('ペン #ff0000');
+    const svg = importSvg('<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10"><path d="M0 0L5 5" stroke="#00ff00"/></svg>', { names });
+    expect(svg.pens.map((p) => p.name)).toEqual(['ペン #00ff00']);
+  });
+
   it('skips translucent highlighter strokes and reports how many', () => {
     const hl = parseGoodnotes(
       buildGoodnotes([

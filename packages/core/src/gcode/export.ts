@@ -2,7 +2,7 @@
 import { inspectGcode } from './inspect.js';
 import type { PlotProgram } from '../plot/program.js';
 import { simulate } from '../plot/simulate.js';
-import { checkProgramSafety, type SafetyContext, type SafetyReport } from '../printer/safety.js';
+import { checkProgramSafety, safetyIssue, type SafetyContext, type SafetyReport } from '../printer/safety.js';
 import type { Firmware, PrinterProfile } from '../printer/types.js';
 
 export class SafetyError extends Error {
@@ -110,7 +110,7 @@ export function exportGcode(program: PlotProgram, profile: PrinterProfile, ctx: 
     throw new SafetyError({
       ok: false,
       machineBounds: report.machineBounds,
-      issues: danger.map((f) => ({ severity: 'error' as const, code: 'gcode-danger' as const, message: `Generated line ${f.line}: ${f.code}` })),
+      issues: danger.map((f) => safetyIssue('error', 'gcode-danger', 'gcode-output', { line: f.line, finding: f.code })),
     });
   }
   return text;

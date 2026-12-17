@@ -79,12 +79,14 @@ export interface LetterOptions {
   maxPages?: number;
   /** The library signature `spec.signature` names, when the user chose one. */
   signature?: SignatureRecord;
+  /** The name of each page's layer (default "Layer 1"). */
+  layerName?: string;
 }
 
 export function buildLetter(spec: LetterSpec, resources: ResourceResolver, opts: LetterOptions = {}): LetterResult {
   const maxPages = opts.maxPages ?? 40;
   const t: PageTemplate = findTemplate(spec.template) ?? PAGE_TEMPLATES[0]!;
-  const first = pageFromTemplate(t);
+  const first = pageFromTemplate(t, opts.layerName);
   const pages: Page[] = [first];
   const provider = textProviderFor({ font: spec.font } as TextObject, resources);
   if (!provider) return { pages, issues: [], overflow: [], fontAvailable: false };
@@ -138,7 +140,7 @@ export function buildLetter(spec: LetterSpec, resources: ResourceResolver, opts:
     if (!flow.complete) overflow.push('body');
     flow.parts.forEach((part, i) => {
       const { frame, rect, page } = rectOf(i);
-      while (pages.length <= page) pages.push(pageFromTemplate(t));
+      while (pages.length <= page) pages.push(pageFromTemplate(t, opts.layerName));
       const obj = areaText(spec, provider, frame, rect, part.text, i);
       if (part.continued) obj.continued = true;
       pages[page]!.layers[0]!.objects.push(obj);
@@ -159,7 +161,7 @@ export function buildLetter(spec: LetterSpec, resources: ResourceResolver, opts:
     const { rect, page } = rectOf(i);
     const y = i === end.index ? end.y + SIGNATURE_GAP : rect.y;
     if (y + height > rect.y + rect.height || width > rect.width) continue;
-    while (pages.length <= page) pages.push(pageFromTemplate(t));
+    while (pages.length <= page) pages.push(pageFromTemplate(t, opts.layerName));
     const x = spec.align === 'right' ? rect.x + rect.width - width : spec.align === 'center' ? rect.x + (rect.width - width) / 2 : rect.x;
     pages[page]!.layers[0]!.objects.push(signatureInk(sig, { id: newId('obj'), x, y, width }));
     return result('placed');

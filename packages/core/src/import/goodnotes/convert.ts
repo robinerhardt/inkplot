@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { boundsOf, round3, type Vec2 } from '../../geometry/index.js';
-import { createLayer, identityTransform } from '../../document/factory.js';
+import { createLayer, defaultNames, identityTransform, type DefaultNames } from '../../document/factory.js';
 import type { InkObject, Page, Pen } from '../../document/types.js';
 import { newId } from '../../random.js';
 import type { GnDocument, GnPage, GnStroke } from './index.js';
@@ -13,6 +13,8 @@ export interface GoodnotesImportOptions {
   clusterGap?: number;
   /** Existing pens; matching colours are reused. */
   pens?: Pen[];
+  /** Names of the new layers and pens (default English). */
+  names?: Partial<DefaultNames>;
 }
 
 export interface GoodnotesImportResult {
@@ -55,17 +57,18 @@ export function clusterStrokes(strokes: readonly GnStroke[], gap = 2.5): GnStrok
   return clusters;
 }
 
-function penFor(color: string, width: number, pens: Pen[]): Pen {
+function penFor(color: string, width: number, pens: Pen[], names: DefaultNames): Pen {
   const hit = pens.find((p) => p.color.toLowerCase() === color.toLowerCase());
   if (hit) return hit;
-  const pen: Pen = { id: newId('pen'), name: `Pen ${color}`, color, width: Math.max(0.1, Math.min(2, round3(width || 0.4))) };
+  const pen: Pen = { id: newId('pen'), name: names.colourPen(color), color, width: Math.max(0.1, Math.min(2, round3(width || 0.4))) };
   pens.push(pen);
   return pen;
 }
 
 export function goodnotesPageToPage(gp: GnPage, pens: Pen[], opts: GoodnotesImportOptions = {}): { page: Page; strokeCount: number; skippedHighlighter: number } {
-  const layer = createLayer('Handwriting');
-  const shapesLayer = createLayer('Shapes');
+  const names = defaultNames(opts.names);
+  const layer = createLayer(names.handwritingLayer);
+  const shapesLayer = createLayer(names.shapesLayer);
   let strokeCount = 0;
   // Translucent highlighter strokes are not plottable as pen lines; they are skipped and reported.
   const strokes = gp.strokes.filter((s) => s.alpha >= 0.95 || s.kind === 'shape');
@@ -76,7 +79,7 @@ export function goodnotesPageToPage(gp: GnPage, pens: Pen[], opts: GoodnotesImpo
     const bb = boundsOf(cluster.flatMap((s) => s.polylines));
     const ox = round3(bb.minX);
     const oy = round3(bb.minY);
-    const pen = penFor(first.color, first.width, pens);
+    const pen = penFor(first.color, first.width, pens, names);
     const obj: InkObject = {
       id: newId('obj'),
       type: 'ink',

@@ -342,7 +342,7 @@ export function findTemplate(id: string): PageTemplate | undefined {
 }
 
 /** A blank page with the template's size, margins and printed guides. */
-export function pageFromTemplate(t: PageTemplate): Page {
+export function pageFromTemplate(t: PageTemplate, layerName?: string): Page {
   return {
     id: newId('page'),
     width: t.width,
@@ -350,7 +350,7 @@ export function pageFromTemplate(t: PageTemplate): Page {
     margins: { ...t.margins },
     background: { kind: 'none', spacing: 5 },
     marks: structuredClone(t.marks) as PageMark[],
-    layers: [createLayer()],
+    layers: [createLayer(layerName)],
   };
 }
 
