@@ -82,8 +82,8 @@ section lists the foundation they build on.
 | Reusable document templates | Missing | |
 | PDF background import (reference-only or plottable) | Missing | |
 | Signature library with privacy safeguards | Missing | |
-| Print-ready previews with accurate dimensions | Partial | Plot preview; no physical-size print view or PDF export |
-| Batch document and page export | Missing | One page at a time |
+| Print-ready previews with accurate dimensions | Tested, verified in browser | Vector PDF at true size with exactly the plotted lines (same paths as SVG and G-code); letter studio page previews |
+| Batch document and page export | Tested, verified in browser | All pages of a document: one PDF, or a ZIP with one SVG, dry-run or G-code file per page; calibration and safety checks per page, nothing exported if one page fails |
 | Backgrounds and guides never plotted unintentionally | Tested | Images are `plot: false`; guides are not geometry |
 | Paste a letter → profile → layout → multi-page plot | Verified in browser | Letter studio → document → editor and Plot Studio; not yet plotted on paper |
 

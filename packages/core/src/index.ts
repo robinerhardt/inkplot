@@ -32,6 +32,8 @@ export * from './plot/optimize.js';
 export * from './plot/program.js';
 export * from './plot/simulate.js';
 export * from './plot/svg-export.js';
+export * from './plot/pdf-export.js';
+export * from './plot/page.js';
 
 export * from './printer/types.js';
 export * from './printer/profile.js';

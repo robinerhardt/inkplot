@@ -45,13 +45,17 @@ a future CLI. All business logic lives there and is unit-tested with Vitest.
  Document ──► core/plot/collect ──► PlotPath[]  (page mm, pen, order constraints)
                                      │
                      ┌───────────────┼───────────────┐
-                editor preview   optimiser      SVG export
+                editor preview   optimiser      SVG / PDF export
                                      │
              PrinterProfile ──► core/plot/program ──► PlotProgram (IR, machine mm)
                                      │
                      ┌───────────────┼──────────────────┐
                  simulation     safety validation    gcode exporters
 ```
+
+`plotPage` (core/plot/page) is the single entry point for one page's geometry
+(collect, then optimise). Plot Studio, every export and the batch exports (one PDF, or
+a ZIP with a file per page) go through it.
 
 ### Plot geometry (`PlotPath`)
 

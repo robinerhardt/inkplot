@@ -70,6 +70,18 @@ does the same for one text.
 The 年賀状 template suggests 謹賀新年 and the date of the coming new year in the
 Reiwa era written in kanji (令和九年　元旦 for 2027). You can change both.
 
+## Printing and plotting
+
+**Plot** opens the letter in Plot Studio. With **All pages** selected, the exports cover
+the whole letter:
+
+- **PDF**: every page at true size with exactly the lines the plotter draws. Print it at
+  100 % to check the layout on paper before plotting.
+- **SVG**, **dry run** and **G-code**: a ZIP archive with one file per page, numbered in
+  page order (`Brief-1.gcode`, `Brief-2.gcode`, …). Each G-code file is a complete job
+  for one sheet, so you change the paper between files. G-code needs a calibrated
+  printer. If any page fails a safety check, nothing is exported and the page is named.
+
 ## Limits
 
 - A letter has at most 40 pages; cards and envelopes have one page. Text that does

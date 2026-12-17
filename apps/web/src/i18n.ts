@@ -607,6 +607,17 @@ const en = {
   'editor.singleLineFonts': 'Single-line fonts',
   'hw.filter': 'Filter samples',
   'plot.timeline': 'Plot progress',
+  'plot.exportPdf': 'Export PDF',
+  'plot.scope': 'Export',
+  'plot.scopePage': 'This page',
+  'plot.scopeAll': 'All {n} pages',
+  'plot.batchHint': 'SVG and G-code come as a ZIP archive with one file per page, numbered in page order. The PDF holds every page.',
+  'plot.pdfHint': 'The PDF shows exactly the lines the plotter draws, at true size. Print it at 100 % (no scaling) to check the layout on paper.',
+  'plot.exportedPages': 'Exported {file} ({n} pages)',
+  'plot.exportedPages_one': 'Exported {file} (1 page)',
+  'plot.emptyLeftOut': 'Pages that draw nothing were left out: {pages}',
+  'plot.nothingToExport': 'No page draws anything yet.',
+  'plot.pageFailed': '{page}: {message}. Nothing was exported.',
 };
 
 export type MessageKey = keyof typeof en;
@@ -1208,6 +1219,17 @@ const de: Record<MessageKey, string> = {
   'editor.singleLineFonts': 'Einlinienschriften',
   'hw.filter': 'Proben filtern',
   'plot.timeline': 'Plot-Fortschritt',
+  'plot.exportPdf': 'PDF exportieren',
+  'plot.scope': 'Exportieren',
+  'plot.scopePage': 'Diese Seite',
+  'plot.scopeAll': 'Alle {n} Seiten',
+  'plot.batchHint': 'SVG und G-Code kommen als ZIP-Archiv mit einer Datei pro Seite, in Seitenreihenfolge nummeriert. Das PDF enthält alle Seiten.',
+  'plot.pdfHint': 'Das PDF zeigt genau die Linien, die der Plotter zeichnet, in Originalgröße. Drucke es mit 100 % (ohne Skalierung), um das Layout auf Papier zu prüfen.',
+  'plot.exportedPages': '{file} exportiert ({n} Seiten)',
+  'plot.exportedPages_one': '{file} exportiert (1 Seite)',
+  'plot.emptyLeftOut': 'Seiten ohne Linien wurden ausgelassen: {pages}',
+  'plot.nothingToExport': 'Noch zeichnet keine Seite etwas.',
+  'plot.pageFailed': '{page}: {message}. Es wurde nichts exportiert.',
 };
 
 export type Lang = 'en' | 'de';

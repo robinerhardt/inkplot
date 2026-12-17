@@ -6,14 +6,17 @@ import {
   calibrationStatus,
   CalibrationRequiredError,
   checkProgramSafety,
-  collectPlotPaths,
   exportGcode,
+  exportPlotPdf,
   exportPlotSvg,
-  optimizePaths,
+  pageFileName,
+  plotPage,
   SafetyError,
+  zipFiles,
   simulate,
   type GeometryWarning,
   type InkDocument,
+  type PagePlot,
   type PlotProgram,
   type PrinterProfile,
   type SafetyReport,
@@ -22,7 +25,7 @@ import {
 import { api, downloadBlob, safeFilename } from '../api';
 import { formatDuration, formatNumber, useLang, useT } from '../i18n';
 import { calibrationTodo, navigate, useApp } from '../store';
-import { Empty, errorMessage, Notice, useToast } from '../ui';
+import { Empty, errorMessage, Notice, Seg, useToast } from '../ui';
 
 interface Computed {
   program: PlotProgram | null;
@@ -32,9 +35,11 @@ interface Computed {
   buildError: string | null;
   travelSaved: number;
   pathCount: number;
-  paths: ReturnType<typeof collectPlotPaths>['paths'];
-  pens: ReturnType<typeof collectPlotPaths>['pens'];
+  paths: PagePlot['paths'];
+  pens: PagePlot['pens'];
 }
+
+type ExportKind = 'svg' | 'pdf' | 'dryrun' | 'gcode';
 
 export function PlotPage({ id }: { id?: string }) {
   const t = useT();
@@ -48,6 +53,7 @@ export function PlotPage({ id }: { id?: string }) {
   const [printer, setPrinter] = useState<PrinterProfile | null>(null);
   const [optimize, setOptimize] = useState(true);
   const [showTravel, setShowTravel] = useState(true);
+  const [scope, setScope] = useState<'page' | 'all'>('page');
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -75,9 +81,8 @@ export function PlotPage({ id }: { id?: string }) {
 
   const computed = useMemo<Computed | null>(() => {
     if (!doc || !doc.pages[pageIndex]) return null;
-    const collected = collectPlotPaths(doc, pageIndex, app.resolver);
-    const opt = optimize ? optimizePaths(collected.paths) : null;
-    const paths = opt ? opt.paths : collected.paths;
+    const plot = plotPage(doc, pageIndex, app.resolver, { optimize });
+    const paths = plot.paths;
     const page = doc.pages[pageIndex]!;
     let program: PlotProgram | null = null;
     let buildError: string | null = null;
@@ -86,7 +91,7 @@ export function PlotPage({ id }: { id?: string }) {
       // With a printer that has placement data the program is in machine coordinates (exactly what is exported);
       // otherwise a page-coordinate preview program is used for the simulation only.
       const usable = printer && calib && !calib.missingValues.includes('paper.origin') && !calib.missingValues.includes('pen.offset') && !calib.missingValues.includes('pen.zUp');
-      program = buildProgram(paths, collected.pens.length ? collected.pens : doc.pens, usable ? printer : null, { preview: !usable, dryRun: !!usable && calib.missingValues.includes('pen.zDown') });
+      program = buildProgram(paths, plot.pens, usable ? printer : null, { preview: !usable, dryRun: !!usable && calib.missingValues.includes('pen.zDown') });
       if (usable && printer) safety = checkProgramSafety(program, printer, { page });
     } catch (e) {
       buildError = errorMessage(e);
@@ -94,13 +99,13 @@ export function PlotPage({ id }: { id?: string }) {
     return {
       program,
       sim: program ? simulate(program) : null,
-      warnings: collected.warnings,
+      warnings: plot.warnings,
       safety,
       buildError,
-      travelSaved: opt ? opt.travelBefore - opt.travelAfter : 0,
+      travelSaved: plot.travelSaved,
       pathCount: paths.length,
       paths,
-      pens: collected.pens,
+      pens: plot.pens,
     };
   }, [doc, pageIndex, optimize, printer, calib, app.resolver]);
 
@@ -125,20 +130,76 @@ export function PlotPage({ id }: { id?: string }) {
   const pageLabel = page.name ?? t('editor.page', { n: pageIndex + 1 });
   const base = safeFilename(`${doc.name}-${pageIndex + 1}`);
 
-  const doExport = (dryRun: boolean) => {
-    if (!printer) return;
+  const failure = (e: unknown) => (e instanceof CalibrationRequiredError ? `${t('printers.incomplete')}: ${e.missing.join(', ')}` : e instanceof SafetyError ? e.message : errorMessage(e));
+
+  /** G-code for one page; throws SafetyError / CalibrationRequiredError like the single export. */
+  const gcodeFor = (plot: Pick<PagePlot, 'paths' | 'pens'>, index: number, dryRun: boolean) => {
+    const pg = doc.pages[index]!;
+    const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun });
+    return exportGcode(program, printer!, { page: pg }, { documentName: doc.name, pageLabel: pg.name ?? t('editor.page', { n: index + 1 }) });
+  };
+
+  const exportPage = (kind: ExportKind) => {
     try {
-      const program = buildProgram(computed.paths, computed.pens.length ? computed.pens : doc.pens, printer, { dryRun });
-      const g = exportGcode(program, printer, { page }, { documentName: doc.name, pageLabel });
-      const file = `${base}${dryRun ? '-dryrun' : ''}.gcode`;
-      downloadBlob(g, file, 'text/x-gcode');
-      toast(t('plot.exported', { file }));
+      if (kind === 'svg') {
+        downloadBlob(exportPlotSvg(computed.paths, computed.pens, page, doc.name), `${base}.svg`, 'image/svg+xml');
+        toast(t('plot.exported', { file: `${base}.svg` }));
+      } else if (kind === 'pdf') {
+        downloadBlob(exportPlotPdf([{ paths: computed.paths, pens: computed.pens, page }], { title: `${doc.name} – ${pageLabel}`, date: new Date() }), `${base}.pdf`, 'application/pdf');
+        toast(t('plot.exported', { file: `${base}.pdf` }));
+      } else {
+        if (!printer) return;
+        const file = `${base}${kind === 'dryrun' ? '-dryrun' : ''}.gcode`;
+        downloadBlob(gcodeFor(computed, pageIndex, kind === 'dryrun'), file, 'text/x-gcode');
+        toast(t('plot.exported', { file }));
+      }
     } catch (e) {
-      if (e instanceof SafetyError) toast(e.message, 'err');
-      else if (e instanceof CalibrationRequiredError) toast(`${t('printers.incomplete')}: ${e.missing.join(', ')}`, 'err');
-      else toast(errorMessage(e), 'err');
+      toast(failure(e), 'err');
     }
   };
+
+  /**
+   * Every page through the same pipeline: one PDF, or a ZIP with one SVG or G-code file per page.
+   * Pages that draw nothing are left out of the ZIP; any page that fails stops the whole export.
+   */
+  const exportAll = (kind: ExportKind) => {
+    const name = safeFilename(doc.name);
+    const plots = doc.pages.map((_, i) => plotPage(doc, i, app.resolver, { optimize }));
+    if (!plots.some((p) => p.paths.length)) {
+      toast(t('plot.nothingToExport'), 'err');
+      return;
+    }
+    if (kind === 'pdf') {
+      const file = `${name}.pdf`;
+      downloadBlob(exportPlotPdf(plots.map((p, i) => ({ paths: p.paths, pens: p.pens, page: doc.pages[i]! })), { title: doc.name, date: new Date() }), file, 'application/pdf');
+      toast(t('plot.exportedPages', { file, n: plots.length }));
+      return;
+    }
+    if (kind !== 'svg' && !printer) return;
+    const used = plots.filter((p) => p.paths.length);
+    const files: { name: string; data: string }[] = [];
+    for (const plot of used) {
+      const label = doc.pages[plot.index]!.name ?? t('editor.page', { n: plot.index + 1 });
+      try {
+        files.push(
+          kind === 'svg'
+            ? { name: pageFileName(name, plot.index, doc.pages.length, 'svg'), data: exportPlotSvg(plot.paths, plot.pens, doc.pages[plot.index]!, `${doc.name} – ${label}`) }
+            : { name: pageFileName(`${name}${kind === 'dryrun' ? '-dryrun' : ''}`, plot.index, doc.pages.length, 'gcode'), data: gcodeFor(plot, plot.index, kind === 'dryrun') },
+        );
+      } catch (e) {
+        toast(t('plot.pageFailed', { page: label, message: failure(e) }), 'err');
+        return;
+      }
+    }
+    const file = `${name}${kind === 'dryrun' ? '-dryrun' : ''}-${kind === 'svg' ? 'svg' : 'gcode'}.zip`;
+    downloadBlob(zipFiles(files), file, 'application/zip');
+    toast(t('plot.exportedPages', { file, n: files.length }));
+    const empty = plots.filter((p) => !p.paths.length).map((p) => doc.pages[p.index]!.name ?? t('editor.page', { n: p.index + 1 }));
+    if (empty.length) toast(t('plot.emptyLeftOut', { pages: empty.join(', ') }));
+  };
+
+  const run = (kind: ExportKind) => (scope === 'all' && doc.pages.length > 1 ? exportAll(kind) : exportPage(kind));
+  const all = scope === 'all' && doc.pages.length > 1;
 
   const errors = computed.safety?.issues.filter((i) => i.severity === 'error') ?? [];
   const canPlot = !!printer && !!calib?.ready && errors.length === 0 && !computed.buildError;
@@ -247,19 +308,34 @@ export function PlotPage({ id }: { id?: string }) {
                   ))}
                 </>
               )}
+              {doc.pages.length > 1 && (
+                <Seg
+                  label={t('plot.scope')}
+                  value={scope}
+                  onChange={setScope}
+                  options={[
+                    { value: 'page', label: t('plot.scopePage') },
+                    { value: 'all', label: t('plot.scopeAll', { n: doc.pages.length }) },
+                  ]}
+                />
+              )}
               <div className="btn-row">
-                <button className="btn" onClick={() => downloadBlob(exportPlotSvg(computed.paths, computed.pens.length ? computed.pens : doc.pens, page, doc.name), `${base}.svg`, 'image/svg+xml')} disabled={!computed.pathCount}>
+                <button className="btn" onClick={() => run('svg')} disabled={!all && !computed.pathCount} data-testid="export-svg">
                   <Download size={15} /> {t('plot.exportSvg')}
                 </button>
-                <button className="btn" disabled={!canDryRun || !computed.pathCount} onClick={() => doExport(true)} title={t('plot.dryRunHint')} data-testid="export-dryrun">
+                <button className="btn" onClick={() => run('pdf')} disabled={!all && !computed.pathCount} data-testid="export-pdf">
+                  <Download size={15} /> {t('plot.exportPdf')}
+                </button>
+                <button className="btn" disabled={!printer || !calib?.dryRunReady || (!all && (!canDryRun || !computed.pathCount))} onClick={() => run('dryrun')} title={t('plot.dryRunHint')} data-testid="export-dryrun">
                   <Download size={15} /> {t('plot.exportDryRun')}
                 </button>
-                <button className="btn primary" disabled={!canPlot || !computed.pathCount} onClick={() => doExport(false)} data-testid="export-gcode">
+                <button className="btn primary" disabled={!printer || !calib?.ready || (!all && (!canPlot || !computed.pathCount))} onClick={() => run('gcode')} data-testid="export-gcode">
                   <Download size={15} /> {t('plot.exportGcode')}
                 </button>
               </div>
               <p className="faint" style={{ fontSize: 12 }}>
-                {t('plot.dryRunHint')}
+                {all ? `${t('plot.batchHint')} ` : ''}
+                {t('plot.pdfHint')} {t('plot.dryRunHint')}
               </p>
             </div>
           </div>

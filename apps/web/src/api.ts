@@ -87,11 +87,13 @@ export function downloadBlob(data: BlobPart, filename: string, type: string): vo
 }
 
 export function safeFilename(name: string, fallback = 'inkplot'): string {
-  const s = name
-    .normalize('NFKD')
-    .replace(/[^\w\s.-]/g, '')
+  // Letters and digits of any script stay (はがき-山田様.svg); path separators, control and
+  // punctuation characters go, and so do leading dots.
+  const cleaned = name
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}\s._-]/gu, '')
     .trim()
     .replace(/\s+/g, '-')
-    .slice(0, 80);
-  return s || fallback;
+    .replace(/^\.+/, '');
+  return Array.from(cleaned).slice(0, 80).join('') || fallback;
 }
