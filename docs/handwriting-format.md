@@ -89,6 +89,20 @@ scans). The UI shows them differently and the quality report counts them apart.
 - No resampling happens at storage time. Smoothing and simplification are applied
   only when plot geometry is generated.
 
+## Ownership, consent and licensing
+
+A handwriting profile is personal data about the person who wrote the samples. It is
+stored only in the server's data directory and leaves it only when someone exports it.
+Creating a profile requires confirming that the writer agreed to the digitisation;
+the confirmation is stored in `consent`.
+
+Profiles, styles and samples are **not** part of InkPlot and are **not** licensed under
+InkPlot's AGPL-3.0-only license. They belong to the writer (or whoever holds the rights
+in them). The format specification in this document is part of InkPlot's
+documentation; anyone may write or read files in this format. Never commit real
+profiles to the repository; `.gitignore` excludes `*.inkprofile.json` and
+`*.inkfont.json` outside the test fixtures.
+
 ## Generation engine (variant-based, deterministic)
 
 Input: text, style, box width, target x-height (mm), a variation preset and a seed.
