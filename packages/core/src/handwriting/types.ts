@@ -5,8 +5,11 @@ export const PROFILE_FORMAT = 'inkplot-profile';
 export const PROFILE_VERSION = 1;
 export const STYLE_FORMAT = 'inkplot-style';
 
-/** [x, y] or [x, y, t(ms)] or [x, y, t, pressure 0..1]. Style units (mm at capture size), baseline y = 0, y down. */
-export type SamplePoint = [number, number] | [number, number, number] | [number, number, number, number];
+/**
+ * [x, y], [x, y, t(ms)], [x, y, t, pressure 0..1] or [x, y, t, pressure, tiltX°, tiltY°].
+ * Style units (mm at capture size), baseline y = 0, y down. Tilt is as captured, in screen axes.
+ */
+export type SamplePoint = [number, number] | [number, number, number] | [number, number, number, number] | [number, number, number, number, number, number];
 
 export interface SampleStroke {
   points: SamplePoint[];

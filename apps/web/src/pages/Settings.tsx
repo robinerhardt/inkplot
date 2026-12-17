@@ -5,6 +5,7 @@ import { KanjiVgLimitError, kanjiVgFont, readKanjiVgFile } from '@inkplot/core';
 import { api } from '../api';
 import { Logo, Wordmark } from '../components/Brand';
 import { formatDay, formatNumber, LANGUAGES, useLang, useT, type MessageKey } from '../i18n';
+import { getTouchMode, setTouchMode, type TouchMode } from '../pen';
 import { useApp } from '../store';
 import { errorMessage, Notice, pickFile, Seg, useConfirm, useToast } from '../ui';
 
@@ -34,6 +35,7 @@ export function SettingsPage() {
   const confirm = useConfirm();
   const [about, setAbout] = useState<{ version: string; license?: string; sourceUrl?: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [touchMode, setTouchState] = useState<TouchMode>(getTouchMode);
   const s = app.settings;
 
   useEffect(() => {
@@ -121,6 +123,27 @@ export function SettingsPage() {
               ))}
             </select>
           </label>
+        </section>
+
+        <section className="card section" aria-labelledby="touch-h">
+          <h2 id="touch-h">{t('settings.touch')}</h2>
+          <div className="field">
+            <span>{t('settings.touchMode')}</span>
+            <Seg
+              value={touchMode}
+              label={t('settings.touchMode')}
+              onChange={(v) => {
+                setTouchMode(v);
+                setTouchState(v);
+              }}
+              options={[
+                { value: 'auto', label: t('settings.touch.auto') },
+                { value: 'pen', label: t('settings.touch.pen') },
+                { value: 'any', label: t('settings.touch.any') },
+              ]}
+            />
+          </div>
+          <p className="muted">{t('settings.touchHint')}</p>
         </section>
 
         <section className="card section" aria-labelledby="data-h">

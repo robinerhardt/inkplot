@@ -17,6 +17,7 @@ import {
 import { useT } from '../i18n';
 import { useApp } from '../store';
 import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
+import { capturePointer } from '../pen';
 import { isEnter } from '../keys';
 import { polylinesToD } from '../components/render';
 import { SegmentEditor } from '../components/SegmentEditor';
@@ -226,7 +227,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
             ] as const
           ).map(([k, y, label]) => (
             <g key={k} style={{ cursor: 'ns-resize' }} onPointerDown={(e) => {
-              (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId);
+              capturePointer(e.currentTarget.ownerSVGElement as SVGSVGElement, e.pointerId);
               dragLine.current = k;
             }}>
               <line x1={vb.x} x2={vb.x + vb.w} y1={y} y2={y} stroke="transparent" strokeWidth={vb.h * 0.04} />

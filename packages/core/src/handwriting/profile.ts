@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { newId } from '../random.js';
-import { Checker } from '../validate.js';
+import { Checker, isPoint } from '../validate.js';
 import { round3 } from '../geometry/index.js';
 import { segmentGraphemes } from '../text/graphemes.js';
 import { captureTarget } from './targets.js';
@@ -114,8 +114,8 @@ function checkStyle(c: Checker, path: string, s: unknown): void {
           if (!c.obj(`${sp}.strokes[${j}]`, st)) return;
           if (!c.arr(`${sp}.strokes[${j}].points`, st.points, 100_000)) return;
           for (const p of st.points) {
-            if (!Array.isArray(p) || p.length < 2 || p.length > 4 || !p.every((n) => typeof n === 'number' && Number.isFinite(n))) {
-              c.fail(`${sp}.strokes[${j}].points`, 'expected [x, y, t?, p?]');
+            if (!isPoint(p)) {
+              c.fail(`${sp}.strokes[${j}].points`, 'expected [x, y, t?, p?, tiltX?, tiltY?]');
               break;
             }
           }
@@ -172,7 +172,7 @@ export function exportStyle(style: HandwritingStyle, profileName?: string): stri
 }
 
 function roundPoint(p: SamplePoint): SamplePoint {
-  return p.map((v, i) => (i < 2 ? round3(v) : i === 2 ? Math.round(v * 10) / 10 : Math.round(v * 1000) / 1000)) as SamplePoint;
+  return p.map((v, i) => (i < 2 ? round3(v) : i === 2 ? Math.round(v * 10) / 10 : i === 3 ? Math.round(v * 1000) / 1000 : Math.round(v))) as SamplePoint;
 }
 
 function roundStyle(s: HandwritingStyle): HandwritingStyle {
@@ -373,6 +373,7 @@ export function normalizeCapture(
       const out: number[] = [round3((p[0]! - left) * k), round3((p[1]! - baselineY) * k)];
       if (p.length > 2 && Number.isFinite(t0)) out.push(Math.round((p[2]! - t0) * 10) / 10);
       if (p.length > 3) out.push(Math.round(p[3]! * 1000) / 1000);
+      if (p.length > 5 && out.length === 4) out.push(Math.round(p[4]!), Math.round(p[5]!));
       return out as SamplePoint;
     }),
   }));

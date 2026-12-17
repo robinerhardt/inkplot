@@ -120,10 +120,10 @@ need the writer's own samples.
 | Requirement | Status | Notes |
 | --- | --- | --- |
 | Desktop, tablet and mobile layouts | Partial | Desktop and 768 px tablet checked; phones not |
-| Stylus input through Pointer Events | Implemented | Not tested with a real stylus |
-| Pressure, timing and tilt | Partial | Pressure and timing; tilt not captured |
-| Distinguish stylus from touch | Partial | Editor: once a pen is seen, touch pans. Capture pad accepts any pointer |
-| Palm rejection | Partial | Editor only, via the rule above |
+| Stylus input through Pointer Events | Implemented | Capture pad, editor pen, signature pad. Simulated pen events only; not tried with a real stylus |
+| Pressure, timing and tilt | Tested | Tilt from `tiltX`/`tiltY` or altitude and azimuth, stored per point when the browser reports it; not used by the generator yet. Not tried with a real pen |
+| Distinguish stylus from touch | Tested | Settings → Touch and pen, per device: fingers draw until a pen is used (default), never, or always |
+| Palm rejection | Tested | All three writing surfaces: touches during a pen stroke are ignored; a finger stroke in progress is dropped when the pen lands. Simulated events only |
 | Pinch-to-zoom and panning | Verified in browser | Mouse emulation only |
 | Installable PWA | Missing | |
 | Offline editing and capture with sync and conflict handling | Missing | |

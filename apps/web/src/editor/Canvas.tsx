@@ -21,6 +21,7 @@ import { useT } from '../i18n';
 import { matrixAttr, objectBounds, objectGeometry, ObjectView, PageBackdrop, polylinesToD, selectionBounds } from '../components/render';
 import type { EditorApi } from './history';
 import { isComposing } from '../keys';
+import { capturePointer, isPalm, penExtras } from '../pen';
 import {
   addObjects,
   editableIds,
@@ -136,7 +137,6 @@ export function Canvas(props: CanvasProps) {
   const pointers = useRef(new Map<number, { x: number; y: number; type: string }>());
   const pinch = useRef<{ dist: number; cx: number; cy: number; view: View } | null>(null);
   const spaceDown = useRef(false);
-  const penSeen = useRef(false);
   const lastInk = useRef<{ id: string; time: number; bounds: Bounds } | null>(null);
   const stateRef = useRef(ed.state);
   useLayoutEffect(() => {
@@ -334,9 +334,19 @@ export function Canvas(props: CanvasProps) {
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button === 2) return; // context menu handles it
     const el = wrapRef.current!;
-    el.setPointerCapture(e.pointerId);
+    const palm = isPalm(e.nativeEvent);
+    const touches = [...pointers.current].filter(([, q]) => q.type === 'touch');
+    if (e.pointerType === 'touch' && [...pointers.current.values()].some((q) => q.type === 'pen')) return; // a hand landing while the pen writes
+    if (e.pointerType === 'pen' && touches.length) {
+      // Touches already down were the hand resting on the screen: forget them and what they started.
+      for (const [id] of touches) pointers.current.delete(id);
+      if (drag.current && drag.current.kind !== 'pan') ed.cancel();
+      drag.current = null;
+      pinch.current = null;
+      setLive({});
+    }
+    capturePointer(el, e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
-    if (e.pointerType === 'pen') penSeen.current = true;
 
     // Two fingers → pinch/pan; abort any gesture in progress.
     if (pointers.current.size === 2) {
@@ -351,7 +361,7 @@ export function Canvas(props: CanvasProps) {
     if (pointers.current.size > 2) return;
 
     const p = toPage(e.clientX, e.clientY);
-    const panRequested = e.button === 1 || tool === 'pan' || spaceDown.current || (e.pointerType === 'touch' && penSeen.current && tool !== 'select');
+    const panRequested = e.button === 1 || tool === 'pan' || spaceDown.current || (palm && tool !== 'select');
     if (panRequested || (plot && tool !== 'select')) {
       drag.current = { kind: 'pan', sx: e.clientX, sy: e.clientY, view: viewRef.current };
       return;
@@ -454,9 +464,7 @@ export function Canvas(props: CanvasProps) {
       const q = ce === ev ? p : toPage(ce.clientX, ce.clientY);
       const last = d.points[d.points.length - 1];
       if (last && Math.hypot(q[0] - last[0]!, q[1] - last[1]!) < 0.08) continue;
-      const pt = [q[0], q[1], Math.max(0, Math.round(ce.timeStamp - d.t0))];
-      if (ce.pointerType === 'pen') pt.push(Math.round(ce.pressure * 1000) / 1000);
-      d.points.push(pt);
+      d.points.push([q[0], q[1], Math.max(0, Math.round(ce.timeStamp - d.t0)), ...penExtras(ce)]);
     }
     setLive({ draw: d.points.map((q) => [q[0]!, q[1]!] as Vec2) });
   };
@@ -700,7 +708,7 @@ export function Canvas(props: CanvasProps) {
 
   const startRulerGuide = (axis: 'x' | 'y', e: React.PointerEvent) => {
     if (plot) return;
-    wrapRef.current!.setPointerCapture(e.pointerId);
+    capturePointer(wrapRef.current!, e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
     drag.current = { kind: 'guide', axis, index: null };
     e.stopPropagation();

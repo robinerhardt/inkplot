@@ -2,6 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { applySegmentation, type RawStroke, type Segmentation, type Vec2 } from '@inkplot/core';
 import { useT } from '../i18n';
+import { capturePointer } from '../pen';
 import { polylinesToD } from './render';
 
 /** Distinct colours for neighbouring characters (readable on the light paper in both themes). */
@@ -125,7 +126,7 @@ export function SegmentEditor({
                 key={j}
                 style={{ cursor: horizontal ? 'ew-resize' : 'ns-resize' }}
                 onPointerDown={(e) => {
-                  (e.currentTarget.ownerSVGElement as SVGSVGElement).setPointerCapture(e.pointerId);
+                  capturePointer(e.currentTarget.ownerSVGElement as SVGSVGElement, e.pointerId);
                   drag.current = j;
                 }}
                 role="slider"

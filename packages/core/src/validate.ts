@@ -8,6 +8,16 @@ export class ValidationError extends Error {
   }
 }
 
+/**
+ * A captured point: [x, y], [x, y, t], [x, y, t, pressure] or [x, y, t, pressure, tiltX, tiltY].
+ * Tilt is in degrees (−90…90) as Pointer Events report it, and only comes with pressure.
+ */
+export function isPoint(p: unknown, maxLength = 6): boolean {
+  if (!Array.isArray(p) || p.length < 2 || p.length > maxLength || p.length === 5) return false;
+  if (!p.every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
+  return p.length < 6 || (Math.abs(p[4] as number) <= 90 && Math.abs(p[5] as number) <= 90);
+}
+
 export class Checker {
   readonly issues: string[] = [];
 

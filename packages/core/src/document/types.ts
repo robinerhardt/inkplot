@@ -31,7 +31,7 @@ export interface Pen {
   width: number;
 }
 
-export type InkPoint = [number, number] | [number, number, number] | [number, number, number, number];
+export type InkPoint = [number, number] | [number, number, number] | [number, number, number, number] | [number, number, number, number, number, number];
 
 /** One pen-down stroke: ordered points [x, y, t?, p?] in object-local mm. t = ms, p = 0..1. */
 export interface InkStroke {

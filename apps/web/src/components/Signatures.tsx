@@ -4,6 +4,7 @@ import { Eraser, Plus, Trash2, Undo2 } from 'lucide-react';
 import { apply, newId, normalizeSignatureStrokes, SIGNATURE_FORMAT, SIGNATURE_VERSION, transformMatrix, type InkObject, type InkStroke, type SignatureRecord, type SignatureSummary } from '@inkplot/core';
 import { api } from '../api';
 import { formatDay, useLang, useT } from '../i18n';
+import { capturePointer, isPalm } from '../pen';
 import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 
 /** Strokes of the given ink objects in page mm, in their order, ready to become a signature. */
@@ -40,16 +41,15 @@ export function SignaturePreview({ strokes, height = 56 }: { strokes: readonly (
 
 /**
  * A pad for writing a signature with a pen, finger or mouse. Points are `[x, y, t, pressure?]` in
- * CSS pixels; pressure only comes from a stylus. Once a stylus touches the pad, touches are
- * ignored (a resting hand), as in the editor.
+ * CSS pixels; pressure only comes from a stylus. Touches follow the device's palm rejection
+ * setting (see pen.ts), as in the editor and the capture pad.
  */
 export function SignaturePad({ strokes, onChange }: { strokes: number[][][]; onChange: (s: number[][][]) => void }) {
   const t = useT();
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const current = useRef<{ id: number; points: number[][] } | null>(null);
+  const current = useRef<{ id: number; type: string; points: number[][] } | null>(null);
   const t0 = useRef<number | null>(null);
-  const stylus = useRef(false);
   const [width, setWidth] = useState(520);
   const height = 190;
 
@@ -117,15 +117,12 @@ export function SignaturePad({ strokes, onChange }: { strokes: number[][][]; onC
           aria-label={t('sig.pad')}
           data-testid="signature-pad"
           onPointerDown={(e) => {
-            if (e.pointerType === 'pen') stylus.current = true;
-            else if (e.pointerType === 'touch' && stylus.current) return;
+            if (isPalm(e.nativeEvent)) return;
             if (e.button !== 0 && e.pointerType === 'mouse') return;
-            try {
-              e.currentTarget.setPointerCapture(e.pointerId);
-            } catch {
-              // Capture is a convenience (strokes leaving the pad); drawing works without it.
-            }
-            current.current = { id: e.pointerId, points: [point(e.nativeEvent)] };
+            // A pen replaces a finger stroke in progress (the palm); nothing interrupts a pen stroke.
+            if (current.current && (current.current.type === 'pen' || e.pointerType !== 'pen')) return;
+            capturePointer(e.currentTarget, e.pointerId);
+            current.current = { id: e.pointerId, type: e.pointerType, points: [point(e.nativeEvent)] };
             draw(current.current.points);
           }}
           onPointerMove={(e) => {

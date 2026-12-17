@@ -32,6 +32,7 @@ import { useApp } from '../store';
 import { Dialog, errorMessage, Notice, useConfirm, useToast } from '../ui';
 import { SegmentEditor, segmentColor } from '../components/SegmentEditor';
 import { StrokeOrder } from '../components/StrokeOrder';
+import { capturePointer, isPalm, penExtras } from '../pen';
 
 /** How the pad is laid out for the current text. */
 type Mode = 'single' | 'cell' | 'cells' | 'line';
@@ -86,7 +87,7 @@ export function CaptureView({
   const [hasPressure, setHasPressure] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const drawing = useRef<{ id: number; t0: number } | null>(null);
+  const drawing = useRef<{ id: number; t0: number; type: string } | null>(null);
   const captureStart = useRef(0);
   const [size, setSize] = useState({ w: 800, h: 360 });
 
@@ -196,9 +197,7 @@ export function CaptureView({
 
   const point = (e: PointerEvent): number[] => {
     const r = canvasRef.current!.getBoundingClientRect();
-    const p = [e.clientX - r.left, e.clientY - r.top, Math.round(e.timeStamp - (drawing.current?.t0 ?? e.timeStamp))];
-    if (e.pointerType === 'pen') p.push(Math.round(e.pressure * 1000) / 1000);
-    return p;
+    return [e.clientX - r.left, e.clientY - r.top, Math.round(e.timeStamp - (drawing.current?.t0 ?? e.timeStamp)), ...penExtras(e)];
   };
 
   const reset = () => {
@@ -501,11 +500,18 @@ export function CaptureView({
               style={{ width: size.w, height: size.h }}
               onPointerDown={(e) => {
                 if (e.button !== 0 && e.pointerType === 'mouse') return;
-                if (drawing.current) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
+                if (isPalm(e.nativeEvent)) return;
+                let before = strokes.length;
+                if (drawing.current) {
+                  // A pen coming down while a finger draws: that finger was the palm, so its stroke goes.
+                  if (e.pointerType !== 'pen' || drawing.current.type !== 'touch') return;
+                  setStrokes((s) => s.slice(0, -1));
+                  before--;
+                }
+                capturePointer(e.currentTarget, e.pointerId);
                 // Times are relative to the first stroke of the sample, so pauses between strokes are kept.
-                if (!strokes.length) captureStart.current = e.timeStamp;
-                drawing.current = { id: e.pointerId, t0: captureStart.current };
+                if (!before) captureStart.current = e.timeStamp;
+                drawing.current = { id: e.pointerId, t0: captureStart.current, type: e.pointerType };
                 if (e.pointerType === 'pen') setHasPressure(true);
                 setStrokes((s) => [...s, [point(e.nativeEvent)]]);
               }}

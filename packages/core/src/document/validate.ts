@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Checker, COLOR_RE } from '../validate.js';
+import { Checker, COLOR_RE, isPoint } from '../validate.js';
 import { parsePathData } from '../geometry/svgpath.js';
 import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type InkDocument } from './types.js';
 
@@ -91,8 +91,8 @@ export function validateDocument(data: unknown): InkDocument {
             if (!c.arr(`${sp}.points`, s.points, MAX_POINTS_PER_STROKE)) return;
             for (let j = 0; j < s.points.length; j++) {
               const p = s.points[j];
-              if (!Array.isArray(p) || p.length < 2 || p.length > 4 || !p.every((n) => typeof n === 'number' && Number.isFinite(n))) {
-                c.fail(`${sp}.points[${j}]`, 'expected [x, y, t?, p?]');
+              if (!isPoint(p)) {
+                c.fail(`${sp}.points[${j}]`, 'expected [x, y, t?, p?, tiltX?, tiltY?]');
                 break;
               }
             }

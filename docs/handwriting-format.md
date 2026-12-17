@@ -63,7 +63,9 @@ on its own as `.inkfont.json`.
   "grapheme": "a",          // a grapheme cluster, ligature ("ch", "tt") or word ("und")
   "kind": "glyph",          // "glyph" | "ligature" | "word"
   "strokes": [
-    { "points": [[x, y], [x, y, t], [x, y, t, p]] }   // ordered; t = ms from sample start, p = 0..1
+    { "points": [[x, y], [x, y, t], [x, y, t, p], [x, y, t, p, tx, ty]] }
+    // ordered; t = ms from sample start, p = pressure 0..1,
+    // tx, ty = pen tilt in whole degrees (−90..90), only where the browser reports it
   ],
   "advance": 2.6,           // horizontal advance in style units
   "entry": [0.0, -0.8],     // optional: where a connecting stroke enters

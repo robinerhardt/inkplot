@@ -190,6 +190,23 @@ describe('handwriting profiles', () => {
     expect(() => validateProfile({ ...createProfile('X', { confirmed: true }), id: '../../etc/passwd' })).toThrow(/invalid id/);
   });
 
+  it('keeps pen tilt with pressure, and rejects tilt that is incomplete or out of range', () => {
+    const style = styleWith('', 0);
+    const s = normalizeCapture([[[100, 200, 1000, 0.5, 20.4, -10.6], [130, 140, 1016, 0.6, 21, -9]]], { baselineY: 200, xHeightPx: 60 }, style.metrics, 'a');
+    expect(s.strokes[0]!.points).toEqual([
+      [0, 0, 0, 0.5, 20, -11],
+      [1.5, -3, 16, 0.6, 21, -9],
+    ]);
+    const p = createProfile('Alex Example', { confirmed: true });
+    p.styles[0]!.samples.push(s);
+    expect(validateProfile(JSON.parse(exportProfile(p))).styles[0]!.samples[0]!.strokes[0]!.points[0]).toEqual([0, 0, 0, 0.5, 20, -11]);
+    for (const bad of [[0, 0, 0, 0.5, 20], [0, 0, 0, 0.5, 20, 95], [0, 0, 0, 0.5, 1, 2, 3]]) {
+      const q = createProfile('X', { confirmed: true });
+      q.styles[0]!.samples.push(sample('a', 0, { strokes: [{ points: [bad as never] }] }));
+      expect(() => validateProfile(JSON.parse(JSON.stringify(q)))).toThrow(ValidationError);
+    }
+  });
+
   it('normalises captured pointer strokes to style units', () => {
     const style = styleWith('', 0);
     const raw = [[[100, 200, 1000, 0.5], [130, 140, 1016, 0.6]], [[140, 200, 1100]]];

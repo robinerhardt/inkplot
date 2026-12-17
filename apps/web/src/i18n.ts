@@ -792,6 +792,12 @@ const en = {
   'hw.strokeOrder': 'Stroke order of {g} from KanjiVG: {n} strokes',
   'hw.strokeOrder_one': 'Stroke order of {g} from KanjiVG: 1 stroke',
   'hw.strokeCount': 'Strokes: {m} of {n} (KanjiVG)',
+  'settings.touch': 'Touch and pen',
+  'settings.touchMode': 'Fingers on writing surfaces',
+  'settings.touch.auto': 'Draw until a pen is used',
+  'settings.touch.pen': 'Only the pen draws',
+  'settings.touch.any': 'Fingers always draw',
+  'settings.touchHint': 'With a stylus such as Apple Pencil, “Only the pen draws” keeps a resting hand from drawing; fingers then pan and zoom in the editor. A hand that touches down while the pen writes is always ignored. This setting applies to this device only.',
 };
 
 export type MessageKey = keyof typeof en;
@@ -1578,6 +1584,12 @@ const de: Record<MessageKey, string> = {
   'hw.strokeOrder': 'Strichfolge von {g} aus KanjiVG: {n} Striche',
   'hw.strokeOrder_one': 'Strichfolge von {g} aus KanjiVG: 1 Strich',
   'hw.strokeCount': 'Striche: {m} von {n} (KanjiVG)',
+  'settings.touch': 'Touch und Stift',
+  'settings.touchMode': 'Finger auf Schreibflächen',
+  'settings.touch.auto': 'Zeichnen, bis ein Stift benutzt wird',
+  'settings.touch.pen': 'Nur der Stift zeichnet',
+  'settings.touch.any': 'Finger zeichnen immer',
+  'settings.touchHint': 'Mit einem Stift wie dem Apple Pencil verhindert „Nur der Stift zeichnet“, dass die aufgelegte Hand zeichnet; Finger verschieben und zoomen dann im Editor. Eine Hand, die beim Schreiben mit dem Stift aufsetzt, wird immer ignoriert. Die Einstellung gilt nur für dieses Gerät.',
 };
 
 // Japanese has no singular forms, so it leaves out the "<key>_one" entries.
@@ -2345,6 +2357,12 @@ const ja: Record<Exclude<MessageKey, PluralKey>, string> = {
   'settings.kanjivgRemoved': 'KanjiVG を削除しました',
   'hw.strokeOrder': 'KanjiVG による「{g}」の筆順（{n} 画）',
   'hw.strokeCount': '画数: {m} / {n}（KanjiVG）',
+  'settings.touch': 'タッチとペン',
+  'settings.touchMode': '書く場所での指',
+  'settings.touch.auto': 'ペンを使うまでは描く',
+  'settings.touch.pen': 'ペンだけで描く',
+  'settings.touch.any': '指でも常に描く',
+  'settings.touchHint': 'Apple Pencil などのペンを使うときは「ペンだけで描く」にすると、画面に置いた手で線が描かれません。エディターでは指で移動と拡大縮小ができます。ペンで書いている間に触れた手は、常に無視されます。この設定はこの端末だけに適用されます。',
 };
 
 export type Lang = 'en' | 'de' | 'ja';
