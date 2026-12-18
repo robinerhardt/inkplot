@@ -5,6 +5,8 @@ import {
   calibrationStatus,
   CalibrationRequiredError,
   checkProgramSafety,
+  checkGcodeForPrinter,
+  penStops,
   collectPlotPaths,
   createDocument,
   exportGcode,
@@ -261,6 +263,16 @@ describe('program, simulation and G-code', () => {
     const prog = buildProgram(opt.paths, c.pens, calibrated());
     expect(simulate(prog).stats.penChanges).toBe(2);
     expect(exportGcode(prog, calibrated(), { page: d2.pages[0]! })).toMatch(/M0 Insert pen Red/);
+    const p = calibrated();
+    p.firmware = 'klipper';
+    p.gcode.end = 'END_PRINT';
+    const text = exportGcode(prog, p, { page: d2.pages[0]! }, { documentName: '色' });
+    expect(checkGcodeForPrinter(text, p).ok).toBe(true);
+    expect(text).not.toMatch(/END_PRINT|M84|M0 /);
+    const stops = penStops(text);
+    expect(stops).toHaveLength(2);
+    expect(stops.map(s => s.pen)).toContain('Red #ff0000');
+    for (const stop of stops) expect(Buffer.from(text).subarray(stop.start, stop.end).toString()).toBe('PAUSE\n');
   });
 
   it('exports plotter SVG with single-line paths in mm', () => {

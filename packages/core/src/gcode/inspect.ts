@@ -102,6 +102,7 @@ export function inspectGcode(text: string, opts: InspectOptions = {}): GcodeInsp
     if (!m) {
       if (KLIPPER_MACRO.test(line)) {
         const name = line.split(/\s/)[0]!;
+        if (line === 'TURN_OFF_HEATERS') return;
         if (/HEAT|TEMP|EXTRUD|PRINT_START|START_PRINT/.test(name)) add(lineNo, 'heating', 'danger', rawLine);
         else if (/HOME|G28/.test(name)) add(lineNo, 'homing', 'danger', rawLine);
         else if (!['PAUSE', 'RESUME', 'CANCEL_PRINT'].includes(name)) add(lineNo, 'unknown-command', 'warning', rawLine);

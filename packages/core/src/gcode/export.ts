@@ -96,7 +96,9 @@ export function exportGcodeJob(sheets: readonly JobSheet[], profile: PrinterProf
   }
   c('IMPORTANT: home the printer before inserting the pen. This file does not home.');
   out.push('');
-  for (const line of profile.gcode.start.split(/\r?\n/)) out.push(line);
+  const klipper = profile.firmware === 'klipper';
+  if (klipper) out.push('TURN_OFF_HEATERS');
+  else for (const line of profile.gcode.start.split(/\r?\n/)) out.push(line);
   out.push('G21', 'G90');
   const zUpCmd = `G1 Z${fmt(zUp)} ${F(feeds.z)}`;
   const zDownCmd = dryRun ? null : `G1 Z${fmt(zDown)} ${F(feeds.z)}`;
@@ -110,7 +112,8 @@ export function exportGcodeJob(sheets: readonly JobSheet[], profile: PrinterProf
       if (d.sync) out.push(d.sync);
       c(`new sheet ${i + 1} of ${sheets.length}${sheet.label ? `: ${sheet.label}` : ''}`);
       const page = templateText(sheet.label ?? '', 40);
-      for (const line of sheetChangeGcode(profile).split(/\r?\n/)) out.push(line.replaceAll('{sheet}', String(i + 1)).replaceAll('{page}', page));
+      if (klipper) out.push('PAUSE');
+      else for (const line of sheetChangeGcode(profile).split(/\r?\n/)) out.push(line.replaceAll('{sheet}', String(i + 1)).replaceAll('{page}', page));
       out.push(zUpCmd);
     }
     for (const op of program.ops) {
@@ -124,7 +127,8 @@ export function exportGcodeJob(sheets: readonly JobSheet[], profile: PrinterProf
           c(`pen change: ${op.name} ${op.color}`);
           const name = templateText(op.name, 40);
           const color = /^#[0-9a-fA-F]{3,8}$/.test(op.color) ? op.color : '';
-          for (const line of profile.gcode.penChange.split(/\r?\n/)) out.push(line.replaceAll('{pen}', name).replaceAll('{color}', color));
+          if (klipper) out.push('PAUSE');
+          else for (const line of profile.gcode.penChange.split(/\r?\n/)) out.push(line.replaceAll('{pen}', name).replaceAll('{color}', color));
           break;
         }
         case 'pause':
@@ -149,7 +153,8 @@ export function exportGcodeJob(sheets: readonly JobSheet[], profile: PrinterProf
     }
   });
   out.push(clearZ, park);
-  for (const line of profile.gcode.end.split(/\r?\n/)) out.push(line);
+  if (klipper) out.push('M400');
+  else for (const line of profile.gcode.end.split(/\r?\n/)) out.push(line);
   const text = out.join('\n') + '\n';
   // Defence in depth: re-inspect the final output.
   const final = inspectGcode(text);

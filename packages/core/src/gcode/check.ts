@@ -44,6 +44,37 @@ export interface GcodeCheck {
 /** Above this size a file is refused without parsing it. */
 export const MAX_CHECKED_GCODE_BYTES = 64 * 1024 * 1024;
 
+/** Only the absolute moves and synchronised pauses emitted by the Klipper writer.
+ * Never strip parenthesised text here. Klipper and other dialects parse it differently. */
+function klipperLines(text: string, p: PrinterProfile, reject: (line: number) => void) {
+  const header = ['TURN_OFF_HEATERS', 'G21', 'G90'];
+  let z: number | undefined;
+  let positioned = false;
+  let synced = false;
+  const up = p.pen.zUp;
+  const down = p.pen.zDown;
+  for (const [i, raw] of text.split('\n').entries()) {
+    if (/[\p{Cc}]/u.test(raw)) reject(i + 1);
+    if (!raw || raw.startsWith(';')) continue;
+    if (header.length) {
+      if (raw !== header.shift()) reject(i + 1);
+      continue;
+    }
+    const lift = /^G1 Z(-?(?:\d{1,6}|\d{1,6}\.\d{1,3})) F([1-9]\d{0,6})$/.exec(raw);
+    const xy = /^G1 X-?(?:\d{1,6}|\d{1,6}\.\d{1,3}) Y-?(?:\d{1,6}|\d{1,6}\.\d{1,3}) F([1-9]\d{0,6})$/.exec(raw);
+    if (lift) {
+      z = Number(lift[1]);
+      if (up === null || (z < up && (!positioned || down === null || z < down)) || Number(lift[2]) > Math.round(p.feeds.z * 60)) reject(i + 1);
+    } else if (xy) {
+      if (z === undefined || up === null || Number(xy[1]) > Math.round((z < up ? p.feeds.draw : Math.max(p.feeds.draw, p.feeds.travel)) * 60)) reject(i + 1);
+      positioned = true;
+    } else if (raw !== 'M400' && !(raw === 'PAUSE' && synced)) reject(i + 1);
+    else if (z === undefined || up === null || z < up) reject(i + 1);
+    synced = raw === 'M400';
+  }
+  if (!synced || !positioned || header.length) reject(1);
+}
+
 const AXES = ['X', 'Y', 'Z'] as const;
 type Axis = (typeof AXES)[number];
 
@@ -64,6 +95,7 @@ export function checkGcodeForPrinter(text: string, profile: PrinterProfile): Gco
     add('too-large');
     return { ok: false, issues, moves: 0, drawing: false };
   }
+  if (profile.firmware === 'klipper') klipperLines(text, profile, (line) => add('dangerous', line, 'unknown-command'));
   let inspection;
   try {
     inspection = inspectGcode(text, { maxSegments: 0 });
@@ -89,7 +121,11 @@ export function checkGcodeForPrinter(text: string, profile: PrinterProfile): Gco
     let line = stripComments(raw);
     const semi = line.indexOf(';');
     if (semi >= 0) line = line.slice(0, semi);
-    line = line.trim().toUpperCase().replace(/^N\d+\s*/, '').replace(/\*\d+$/, '');
+    line = line
+      .trim()
+      .toUpperCase()
+      .replace(/^N\d+\s*/, '')
+      .replace(/\*\d+$/, '');
     const m = /^G\s*(\d+)(?:\.\d+)?/.exec(line);
     if (!m) return;
     const g = parseInt(m[1]!, 10);

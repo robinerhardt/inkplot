@@ -35,7 +35,7 @@ M84 X Y ; release X/Y motors (Z stays powered so the pen does not drop)`;
 /** Waits for a new sheet of paper; see {@link sheetChangeGcode}. */
 const DEFAULT_SHEET_CHANGE: Record<PrinterProfile['firmware'], string> = {
   marlin: 'M117 Insert sheet {sheet}\nM0 Insert sheet {sheet} and press the knob',
-  klipper: 'M117 Insert sheet {sheet}\nPAUSE',
+  klipper: 'PAUSE',
   grbl: 'M0 (Insert sheet {sheet})',
 };
 
@@ -91,6 +91,7 @@ export function genericProfile(firmware: PrinterProfile['firmware'] = 'marlin'):
   p.firmware = firmware;
   p.bed = { width: 220, height: 220 };
   p.limits = { xMin: 0, xMax: 220, yMin: 0, yMax: 220, zMin: 0, zMax: 40 };
+  p.gcode.parkY = p.bed.height - 10;
   p.notes = '';
   if (firmware === 'grbl') {
     p.gcode.start = DEFAULT_START_GRBL;
@@ -98,7 +99,7 @@ export function genericProfile(firmware: PrinterProfile['firmware'] = 'marlin'):
     p.gcode.penChange = 'M0 (Insert pen {pen})';
     p.paper.yDir = 1;
   }
-  if (firmware === 'klipper') p.gcode.penChange = 'M117 Insert pen: {pen}\nPAUSE';
+  if (firmware === 'klipper') p.gcode = { ...p.gcode, start: 'TURN_OFF_HEATERS', end: 'M400', penChange: 'PAUSE' };
   p.gcode.sheetChange = DEFAULT_SHEET_CHANGE[firmware];
   return p;
 }

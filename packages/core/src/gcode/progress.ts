@@ -83,3 +83,19 @@ export function sheetAhead(marks: readonly StrokeMark[], position: number): numb
   const sheet = i < 0 ? 1 : marks[i]!.sheet;
   return next.sheet !== sheet ? next.sheet : null;
 }
+
+/** Only label a planned Klipper stop at the actual PAUSE line or its end.
+ * A manual mid-stroke pause must never be mistaken for a request to change pens. */
+export function penStops(text: string): { start: number; end: number; pen: string }[] {
+  const stops: { start: number; end: number; pen: string }[] = [];
+  let offset = 0;
+  let previous = '';
+  for (const line of text.split('\n')) {
+    if (line === 'PAUSE' && previous.startsWith('; pen change: ')) {
+      stops.push({ start: offset, end: offset + line.length + 1, pen: previous.slice(14, 114) });
+    }
+    offset += utf8Length(line) + 1;
+    previous = line;
+  }
+  return stops;
+}
