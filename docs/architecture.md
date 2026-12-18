@@ -142,8 +142,31 @@ data/
   printers/<id>.json         printer profiles
   settings.json
   kanjivg.json               the user's own KanjiVG import (stroke paths only), if any
-  backups/                   created on demand (zip)
+  printer-links.json         OctoPrint / Moonraker connections and API keys (mode 0600)
+  auth-sessions.json         login sessions, hashed (mode 0600), with INKPLOT_PASSWORD only
+  .revisions/<collection>/<id>/<saved ms>[-kept].json.gz   version history
+  .trash/<collection>/       deleted items (not signatures)
+  backups/                   automatic and manual backups (or INKPLOT_BACKUP_DIR)
 ```
+
+**Version history** (`apps/server/src/store.ts`): a write that replaces an item of a
+collection with history (documents, templates, profiles, printers) first keeps the
+stored file, gzipped, named after the time it was saved, if the newest revision is at
+least 10 minutes older; `revisionsToDrop` then thins them (all of the last day, one per
+day, after 30 days one per week, at most 200 or 100 MB per item; "kept" ones are never
+thinned). Routes: `GET /api/<collection>/<id>/revisions[/<rev>]`, `POST` to keep the
+stored version now, `DELETE` to drop the history. The app restores a version as an
+ordinary change, after asking the server to keep the current one, so undo and the
+offline sync work as for any edit.
+
+**Backups** (`apps/server/src/backups.ts`): one zip format for downloads, scheduled
+backups and restores. The manifest records the SHA-256 of every other entry; a
+scheduled run is skipped when it matches the newest backup's, and a restore refuses an
+archive whose entries do not match it. The schedule lives in `settings.json`
+(`backups: { every: off | day | week, keep }`); the server looks a minute after start
+and then every 15 minutes whether one is due. Restores report first
+(`POST /api/restore?check=1`, `POST /api/backups/<name>/restore?check=1`) and write only
+what differs.
 
 **Why not SQLite (yet):** all entities are documents edited as a whole, the volumes
 are small (hundreds of files), and plain JSON is inspectable, diff-able and

@@ -81,7 +81,7 @@ Two parts make InkPlot work offline:
 
 Without the server you can open, edit and create documents, capture handwriting, write
 letters, preview plots and export files. Exports are made in the browser. Backups,
-restoring, and importing or removing KanjiVG need the server. Anything this device has
+restoring, the version history, and importing or removing KanjiVG need the server. Anything this device has
 not loaded before is not available.
 
 The sidebar shows **Offline** while the server cannot be reached, and how many

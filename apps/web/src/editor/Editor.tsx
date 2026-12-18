@@ -14,6 +14,7 @@ import {
   Grid3x3,
   Group,
   Hand,
+  History,
   Lock,
   Magnet,
   MousePointer2,
@@ -54,6 +55,7 @@ import { navigate, useApp } from '../store';
 import { ContextMenu, Empty, errorMessage, Notice, pickFile, useToast, type MenuEntry } from '../ui';
 import { ImportDialog, firstHandwritingFont, type ImportTarget } from '../components/ImportDialog';
 import { NewDocumentDialog } from '../components/NewDocument';
+import { DocumentVersion, VersionHistoryDialog } from '../components/VersionHistory';
 import { Canvas, type CanvasHandle, type Tool } from './Canvas';
 import { useEditorState, type EditorApi } from './history';
 import { Inspector } from './Inspector';
@@ -155,6 +157,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
   const [newSignature, setNewSignature] = useState<number[][][] | null>(null);
   const [textFocus, setTextFocus] = useState<{ id: string; n: number } | null>(null);
   const [saveState, setSaveState] = useState<SaveState>('saved');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const canvasRef = useRef<CanvasHandle>(null);
   const stateRef = useRef(state);
   useLayoutEffect(() => {
@@ -510,6 +513,9 @@ function EditorView({ initial }: { initial: InkDocument }) {
           <button className="icon-btn" title={`${t('editor.redo')} (⇧⌘Z)`} aria-label={t('editor.redo')} disabled={!state.future.length} onClick={ed.redo}>
             <Redo2 size={17} />
           </button>
+          <button className="icon-btn" title={t('history.title')} aria-label={t('history.title')} onClick={() => setHistoryOpen(true)} data-testid="open-history">
+            <History size={17} />
+          </button>
         </div>
         <div className="toolbar-group" role="radiogroup" aria-label={t('editor.tools')}>
           {toolButtons.map((b) => (
@@ -601,6 +607,22 @@ function EditorView({ initial }: { initial: InkDocument }) {
       </aside>
 
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems} onClose={() => setMenu(null)} />}
+      {historyOpen && (
+        <VersionHistoryDialog<InkDocument>
+          collection="documents"
+          id={doc.id}
+          name={doc.name}
+          beforeChange={async () => {
+            await saving.current;
+            await save();
+            if (stateRef.current.revision !== savedRevision.current) throw new Error(t('editor.saveError'));
+          }}
+          // An ordinary change: saved as usual, and undo brings back what was there.
+          onRestore={(d) => ed.change(() => d, { selection: [] })}
+          renderVersion={(d, r) => <DocumentVersion key={r.id} doc={d} resolver={app.resolver} pageIndex={state.pageIndex} />}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
       {importFile && <ImportDialog file={importFile} target={importTarget} onClose={() => setImportFile(null)} />}
       {assign && <AssignStrokesDialog objects={assign} onClose={() => setAssign(null)} />}
       {newSignature && <NewSignatureDialog initial={newSignature} onClose={() => setNewSignature(null)} />}

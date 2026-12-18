@@ -127,6 +127,24 @@ first prompt.
 - Deleted documents, templates, profiles and printers go to a trash folder inside the
   data directory rather than being erased immediately. Signatures are the exception:
   deleting one removes the file at once.
+- **Version history:** when a document, template, handwriting profile or printer is
+  changed, the server keeps the version it replaces (`.revisions/` in the data
+  directory, compressed): at most one every 10 minutes while someone works, all from the
+  last day, then one per day, after 30 days one per week, and at most 200 versions or
+  100 MB per item. Versions kept on request, and the versions a restore replaces, are
+  not thinned out. So text removed from a document stays in its history until *Delete
+  version history* (in the history dialog) or until the item is deleted, which deletes
+  its history too. Signatures have no version history.
+- **Automatic backups** (Settings → Automatic backups; daily by default, the newest 7
+  kept) are zip files in the backup folder: `backups/` in the data directory, or
+  `INKPLOT_BACKUP_DIR`. They hold everything a downloaded backup holds, handwriting and
+  signatures included, so keep that folder as private as the data directory. A backup is
+  written only when something changed since the last one. Deleting a signature or a
+  document does not remove it from backups made before; they go as newer backups replace
+  them, or when you delete them in Settings. Version history, the trash, login sessions
+  and printer API keys are not part of backups. A backup folder on the same disk does not
+  help when that disk fails: point `INKPLOT_BACKUP_DIR` at another disk, or copy the
+  folder elsewhere.
 - **Signatures** have their own collection, apart from handwriting profiles:
   - A signature is only stored with a consent record: whose it is, and whether it is
     the user's own or stored with the signer's permission.
@@ -148,7 +166,7 @@ first prompt.
 | All API bodies | Size limit (`INKPLOT_MAX_UPLOAD_MB`), strict structural validation of every document, profile and printer, ids restricted to `[A-Za-z0-9_-]{1,64}` |
 | SVG | Parsed with InkPlot's own XML parser and converted to geometry. Nothing is rendered as SVG markup. Scripts, event handlers, `foreignObject` and external references are dropped and reported. DTD entity declarations are rejected. `<use>` expansion and nesting depth are bounded. |
 | Goodnotes (`.goodnotes`, ZIP) | Entry count and size limits, Apple LZ4 and protobuf decoders with bounds checks, no file is written from archive paths |
-| Backup restore (ZIP) | Entry count, per-entry and total size limits checked before inflating. Impossible compression ratios rejected. Only the collection folders (`documents/`, `templates/`, `profiles/`, `printers/`, `signatures/`), `settings.json` and `kanjivg.json` with valid ids are used; all entries are validated before anything is written. |
+| Backup restore (ZIP) | Entry count, per-entry and total size limits checked before inflating. Impossible compression ratios rejected. The manifest must say `inkplot-backup`, and the SHA-256 hash it records over every other entry must match (backups made before the hash existed have none and are checked entry by entry only). Only the collection folders (`documents/`, `templates/`, `profiles/`, `printers/`, `signatures/`), `settings.json` and `kanjivg.json` with valid ids are used; all entries are validated before anything is written. The app first asks the server what a restore would change (`?check=1`, nothing written) and shows it; only items that differ are written, and the versions they replace are kept in the version history. Stored backups are addressed by name only (`inkplot-backup-<date>.zip`), never by path. |
 | KanjiVG import (`.xml`, `.xml.gz`, `.svg`, `.zip`) | Read in the browser with regular expressions, not an XML parser (no entities, no external references): at most 200 MB in, 400 MB unpacked (gzip inflated in pieces and stopped at the limit, zip sizes checked before inflating), 20,000 characters, 80 strokes each, path data limited to path commands and numbers. The server validates the stored form again. |
 | PDF | Read in the browser only, by pdf.js in a Web Worker (at most 128 MB, 50 pages per import, pictures up to 50 megapixels). pdf.js 6 evaluates no code from the PDF: no JavaScript, no XFA forms, no `eval` (the CVE-2024-4367 class of bug is gone). WebAssembly is not used, so the CSP needs no `wasm-unsafe-eval`. Character maps and image decoders come from InkPlot's own server; a PDF cannot make the browser load anything else. Only drawing operations are converted, through the same SVG importer and its limits. |
 | Images | Kept as data URLs (≤ 12 MB), never decoded on the server |

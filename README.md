@@ -38,7 +38,9 @@ passive pen holder; the pen is lifted with the Z axis.
   calibrated.
 - **Printer studio**: profiles with an Artillery Sidewinder X1 template and an
   11-step calibration walkthrough with a test page.
-- **Server**: local file storage, backup and restore, no accounts, no telemetry.
+- **Server**: local file storage, a version history for documents and handwriting,
+  automatic backups with restores that show what they change, an optional password, no
+  accounts, no telemetry.
 - **Tablets and offline use**: pen pressure and tilt where the browser reports them,
   palm rejection, an installable app, and offline editing. Changes made offline are
   synced later, and nothing is overwritten when the same item was changed elsewhere

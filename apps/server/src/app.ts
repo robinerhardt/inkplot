@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
-import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync } from 'fflate';
 import {
   summarizeDocument,
   summarizePrinter,
@@ -31,7 +31,15 @@ import {
 } from '@inkplot/core';
 import { LinkError, registerLinkRoutes } from './links.js';
 import { registerAuth } from './auth.js';
-import { BadRequestError, ConflictError, etagOf, JsonCollection, NotFoundError, writeFileAtomic } from './store.js';
+import { BackupFolder, contentHash, fileStamp, makeArchive, MANIFEST, validateBackupSchedule, type BackupManifest, type BackupSchedule } from './backups.js';
+import { BadRequestError, ConflictError, etagOf, JsonCollection, NotFoundError, writeFileAtomic, type RevisionPolicy } from './store.js';
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    /** The backup folder; main.ts starts its schedule. */
+    backups: BackupFolder;
+  }
+}
 
 export interface AppConfig {
   dataDir: string;
@@ -51,8 +59,12 @@ export interface AppConfig {
   password?: string | null;
   /** Proxies whose X-Forwarded-* headers are believed (INKPLOT_TRUST_PROXY); none by default. */
   trustProxy?: boolean | readonly string[];
-  /** Clock for login sessions and limits (tests). */
+  /** Clock for login sessions, limits, version history and backups (tests). */
   now?: () => number;
+  /** Folder for scheduled backups (INKPLOT_BACKUP_DIR); defaults to `backups` in the data folder. */
+  backupDir?: string;
+  /** Version history limits (defaults in store.ts); mainly for tests. */
+  revisions?: Partial<RevisionPolicy>;
 }
 
 export interface Settings {
@@ -63,12 +75,14 @@ export interface Settings {
   pens: Pen[];
   /** Paper types to choose in Plot Studio. */
   papers: PaperType[];
+  /** Scheduled backups to the backup folder. */
+  backups: BackupSchedule;
 }
 
-const DEFAULT_SETTINGS: Settings = { theme: 'system', language: 'en', defaultPrinterId: null, pens: [], papers: [] };
+const DEFAULT_SETTINGS: Settings = { theme: 'system', language: 'en', defaultPrinterId: null, pens: [], papers: [], backups: validateBackupSchedule(undefined, []) };
 
-/** Lists kept with the settings; a client that leaves one out keeps the stored one. */
-const SETTINGS_LISTS = ['pens', 'papers'] as const;
+/** Settings added later; a client that leaves one out (older, or offline since) keeps the stored one. */
+const SETTINGS_KEPT = ['pens', 'papers', 'backups'] as const;
 
 function validateSettings(data: unknown): Settings {
   if (typeof data !== 'object' || data === null) throw new ValidationError(['$: expected object']);
@@ -89,8 +103,32 @@ function validateSettings(data: unknown): Settings {
   };
   const pens = list(d.pens, validateSavedPens);
   const papers = list(d.papers, validatePaperTypes);
+  const backups = validateBackupSchedule(d.backups, issues);
   if (issues.length) throw new ValidationError(issues);
-  return { theme: d.theme as Settings['theme'], language: d.language as Settings['language'], defaultPrinterId: d.defaultPrinterId as string | null, pens, papers };
+  return { theme: d.theme as Settings['theme'], language: d.language as Settings['language'], defaultPrinterId: d.defaultPrinterId as string | null, pens, papers, backups };
+}
+
+/** What a restore wrote, or with `check` would write. */
+export interface RestoreResult {
+  ok: true;
+  /** Only checked: nothing was written. */
+  check: boolean;
+  /** When the backup was made, from its manifest. */
+  createdAt: string | null;
+  /** Items in the backup, per collection. */
+  items: Record<string, number>;
+  /** Items that are new here or differ: the ones written. */
+  restored: number;
+  /** Of those, items that exist here and are replaced (their current version goes to the version history). */
+  replaced: number;
+  /** The backup has settings, and whether they differ from the ones here. */
+  settings: boolean;
+  settingsChanged: boolean;
+  /** The backup has a KanjiVG import, and whether it differs from the one here. */
+  kanjiVg: boolean;
+  kanjiVgChanged: boolean;
+  /** Entries that are not InkPlot data, left out. */
+  skipped: string[];
 }
 
 export interface BackupLimits {
@@ -128,32 +166,29 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   });
   await fs.mkdir(config.dataDir, { recursive: true, mode: 0o700 });
 
-  const documents = new JsonCollection<InkDocument, DocumentSummary>(config.dataDir, {
-    name: 'documents',
-    validate: validateDocument,
-    idOf: (d) => d.id,
-    summarize: summarizeDocument,
-  });
-  const profiles = new JsonCollection<HandwritingProfile, ProfileSummary>(config.dataDir, {
-    name: 'profiles',
-    validate: validateProfile,
-    idOf: (p) => p.id,
-    summarize: summarizeProfile,
-  });
-  const printers = new JsonCollection<PrinterProfile, PrinterSummary>(config.dataDir, {
-    name: 'printers',
-    validate: validatePrinterProfile,
-    idOf: (p) => p.id,
-    summarize: summarizePrinter,
-  });
+  const history = { ...(config.revisions ? { revisions: config.revisions } : {}), ...(config.now ? { now: config.now } : {}) };
+  const documents = new JsonCollection<InkDocument, DocumentSummary>(
+    config.dataDir,
+    { name: 'documents', validate: validateDocument, idOf: (d) => d.id, summarize: summarizeDocument, revisions: true },
+    history,
+  );
+  const profiles = new JsonCollection<HandwritingProfile, ProfileSummary>(
+    config.dataDir,
+    { name: 'profiles', validate: validateProfile, idOf: (p) => p.id, summarize: summarizeProfile, revisions: true },
+    history,
+  );
+  const printers = new JsonCollection<PrinterProfile, PrinterSummary>(
+    config.dataDir,
+    { name: 'printers', validate: validatePrinterProfile, idOf: (p) => p.id, summarize: summarizePrinter, revisions: true },
+    history,
+  );
   // Reusable documents; "new from template" copies one into documents.
-  const templates = new JsonCollection<InkDocument, DocumentSummary>(config.dataDir, {
-    name: 'templates',
-    validate: validateDocument,
-    idOf: (d) => d.id,
-    summarize: summarizeDocument,
-  });
-  // Signatures are deleted for good, never kept in the trash.
+  const templates = new JsonCollection<InkDocument, DocumentSummary>(
+    config.dataDir,
+    { name: 'templates', validate: validateDocument, idOf: (d) => d.id, summarize: summarizeDocument, revisions: true },
+    history,
+  );
+  // Signatures are deleted for good, never kept in the trash or a version history.
   const signatures = new JsonCollection<SignatureRecord, SignatureSummary>(config.dataDir, {
     name: 'signatures',
     validate: validateSignature,
@@ -202,7 +237,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     if (err instanceof LinkError) return reply.code(err.status).send({ error: err.code, params: err.params, message: err.message, ...(err.issues ? { issues: err.issues } : {}) });
     if (err instanceof NotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
     if (err instanceof ConflictError) return reply.code(412).header('ETag', err.etag).send({ error: 'conflict', message: err.message, etag: err.etag });
-    if (err instanceof BadRequestError) return reply.code(400).send({ error: 'bad_request', message: err.message });
+    if (err instanceof BadRequestError) return reply.code(400).send({ error: err.code, message: err.message });
     if (err instanceof ValidationError) return reply.code(422).send({ error: 'invalid', message: 'Validation failed', issues: err.issues.slice(0, 50) });
     if (err instanceof SyntaxError) return reply.code(400).send({ error: 'bad_json', message: 'Malformed JSON' });
     const status = (err as { statusCode?: number }).statusCode;
@@ -236,6 +271,19 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
       await c.remove(req.params.id, req.headers['if-match']);
       return { ok: true };
     });
+    if (!c.revisionsDir) continue;
+    // Version history: list, read one, keep the stored version now, delete all.
+    app.get<{ Params: { id: string } }>(`/api/${name}/:id/revisions`, async (req) => c.revisions(req.params.id));
+    app.get<{ Params: { id: string; rev: string } }>(`/api/${name}/:id/revisions/:rev`, async (req, reply) => {
+      const raw = await c.revision(req.params.id, req.params.rev);
+      reply.type('application/json').header('Cache-Control', 'no-store');
+      return raw;
+    });
+    app.post<{ Params: { id: string } }>(`/api/${name}/:id/revisions`, async (req) => c.keepRevision(req.params.id));
+    app.delete<{ Params: { id: string } }>(`/api/${name}/:id/revisions`, async (req) => {
+      await c.clearRevisions(req.params.id);
+      return { ok: true };
+    });
   }
 
   const readSettings = async (): Promise<Settings> => {
@@ -250,9 +298,9 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     const s = validateSettings(req.body);
     // A client that does not know a list (an older version, or a change it saved offline before) keeps it.
     const body = req.body as Record<string, unknown>;
-    if (SETTINGS_LISTS.some((k) => body[k] === undefined)) {
+    if (SETTINGS_KEPT.some((k) => body[k] === undefined)) {
       const stored = await readSettings();
-      for (const k of SETTINGS_LISTS) if (body[k] === undefined) (s[k] as unknown[]) = stored[k];
+      for (const k of SETTINGS_KEPT) if (body[k] === undefined) Object.assign(s, { [k]: stored[k] });
     }
     await writeFileAtomic(settingsFile, JSON.stringify(s));
     return s;
@@ -283,53 +331,77 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     return { ok: true };
   });
 
-  /** Full backup: a zip of every collection plus settings. */
-  app.get('/api/backup', async (_req, reply) => {
+  /** Everything a backup holds: every collection, settings and the KanjiVG import (archive path → contents). */
+  const backupFiles = async (): Promise<Record<string, Uint8Array>> => {
     const files: Record<string, Uint8Array> = {};
     for (const [name, col] of Object.entries(collections)) {
       const c = col as JsonCollection<unknown, unknown>;
-      for (const id of await c.ids()) files[`${name}/${id}.json`] = strToU8(await c.getRaw(id));
+      for (const id of await c.ids()) {
+        try {
+          files[`${name}/${id}.json`] = strToU8(await c.getRaw(id));
+        } catch (e) {
+          // Deleted in the meantime.
+          if (!(e instanceof NotFoundError)) throw e;
+        }
+      }
     }
     if (existsSync(settingsFile)) files['settings.json'] = await fs.readFile(settingsFile);
     if (existsSync(kanjiVgFile)) files['kanjivg.json'] = await fs.readFile(kanjiVgFile);
-    files['inkplot-backup.json'] = strToU8(JSON.stringify({ format: 'inkplot-backup', version: 1, createdAt: new Date().toISOString() }));
-    const zip = zipSync(files, { level: 6 });
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    reply.header('Content-Disposition', `attachment; filename="inkplot-backup-${stamp}.zip"`);
+    return files;
+  };
+
+  /** Full backup: a zip of every collection plus settings. */
+  app.get('/api/backup', async (_req, reply) => {
+    const now = new Date(config.now ? config.now() : Date.now());
+    const { zip } = makeArchive(await backupFiles(), now);
+    reply.header('Content-Disposition', `attachment; filename="inkplot-backup-${fileStamp(now)}.zip"`);
     reply.type('application/zip');
     return Buffer.from(zip);
   });
 
   app.addContentTypeParser(['application/zip', 'application/octet-stream'], { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
 
-  /** Restore: validates every entry before writing anything; existing items with the same id are overwritten. */
-  app.post('/api/restore', async (req) => {
-    const body = req.body;
-    if (!(body instanceof Buffer)) throw new BadRequestError('Upload the backup as application/zip');
+  /**
+   * Restore a backup archive. Every entry is checked before anything is written: archive limits,
+   * the manifest's content hash, and each item's validation. Items that are new or differ are
+   * written; a replaced item's current version is kept in its version history. With `check`
+   * nothing is written: the result says what a restore would do.
+   */
+  const restoreArchive = async (body: unknown, check: boolean): Promise<RestoreResult> => {
+    if (!(body instanceof Uint8Array)) throw new BadRequestError('Upload the backup as application/zip', 'backup-not-zip');
     let count = 0;
     let total = 0;
     let entries: Record<string, Uint8Array>;
     try {
-      entries = unzipSync(new Uint8Array(body), {
+      entries = unzipSync(new Uint8Array(body.buffer, body.byteOffset, body.byteLength), {
         filter: (f) => {
-          if (++count > BACKUP_LIMITS.maxEntries) throw new BadRequestError('Backup has too many entries');
-          if (f.originalSize > BACKUP_LIMITS.maxEntryBytes) throw new BadRequestError(`Backup entry too large: ${f.name}`);
+          if (++count > BACKUP_LIMITS.maxEntries) throw new BadRequestError('Backup has too many entries', 'backup-too-large');
+          if (f.originalSize > BACKUP_LIMITS.maxEntryBytes) throw new BadRequestError(`Backup entry too large: ${f.name}`, 'backup-too-large');
           total += f.originalSize;
-          if (total > BACKUP_LIMITS.maxTotalBytes) throw new BadRequestError('Backup expands beyond the size limit');
+          if (total > BACKUP_LIMITS.maxTotalBytes) throw new BadRequestError('Backup expands beyond the size limit', 'backup-too-large');
           return true;
         },
       });
     } catch (e) {
       if (e instanceof BadRequestError) throw e;
-      throw new BadRequestError('Not a valid zip archive');
+      throw new BadRequestError('Not a valid zip archive', 'backup-not-zip');
     }
-    if (!entries['inkplot-backup.json']) throw new BadRequestError('Not an InkPlot backup (inkplot-backup.json missing)');
-    const plan: { col: JsonCollection<unknown, unknown>; id: string; data: unknown }[] = [];
+    let manifest: Partial<BackupManifest> | null;
+    try {
+      manifest = entries[MANIFEST] ? (JSON.parse(strFromU8(entries[MANIFEST])) as Partial<BackupManifest>) : null;
+    } catch {
+      manifest = null;
+    }
+    if (manifest?.format !== 'inkplot-backup') throw new BadRequestError('Not an InkPlot backup (inkplot-backup.json missing)', 'backup-not-inkplot');
+    if (typeof manifest.contentHash === 'string' && manifest.contentHash !== contentHash(entries)) {
+      throw new BadRequestError('The backup is damaged: its contents do not match its checksum', 'backup-damaged');
+    }
+    const plan: { name: string; col: JsonCollection<unknown, unknown>; id: string; data: unknown }[] = [];
     let settings: Settings | null = null;
     let kanjiVg: unknown = null;
     const skipped: string[] = [];
     for (const [name, data] of Object.entries(entries)) {
-      if (name === 'inkplot-backup.json') continue;
+      if (name === MANIFEST) continue;
       if (name === 'settings.json') {
         settings = validateSettings(JSON.parse(strFromU8(data)));
         continue;
@@ -345,14 +417,65 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
       }
       const col = collections[m[1] as keyof typeof collections] as JsonCollection<unknown, unknown>;
       const parsed = col.spec.validate(JSON.parse(strFromU8(data)));
-      if (col.spec.idOf(parsed) !== m[2]) throw new BadRequestError(`Id mismatch in ${name}`);
-      plan.push({ col, id: m[2]!, data: parsed });
+      if (col.spec.idOf(parsed) !== m[2]) throw new BadRequestError(`Id mismatch in ${name}`, 'backup-invalid');
+      plan.push({ name: m[1]!, col, id: m[2]!, data: parsed });
     }
-    for (const p of plan) await p.col.put(p.id, p.data);
-    if (settings) await writeFileAtomic(settingsFile, JSON.stringify(settings));
-    if (kanjiVg) await writeFileAtomic(kanjiVgFile, JSON.stringify(kanjiVg));
-    return { ok: true, restored: plan.length, skipped };
+    const items: Record<string, number> = {};
+    const writes: typeof plan = [];
+    let replaced = 0;
+    for (const p of plan) {
+      items[p.name] = (items[p.name] ?? 0) + 1;
+      const current = await p.col.getRaw(p.id).catch((e: unknown) => (e instanceof NotFoundError ? null : Promise.reject(e)));
+      if (current === JSON.stringify(p.data)) continue;
+      if (current !== null) replaced++;
+      writes.push(p);
+    }
+    // Compared as checked, so a file written by an older version (without newer fields) is not "different".
+    const settingsChanged = settings !== null && JSON.stringify(await readSettings()) !== JSON.stringify(settings);
+    const storedKanjiVg = async (): Promise<string | null> => {
+      try {
+        return JSON.stringify(validateKanjiVgFont(JSON.parse(await fs.readFile(kanjiVgFile, 'utf8'))));
+      } catch {
+        return null; // none, or unreadable: replaced either way
+      }
+    };
+    const kanjiVgChanged = kanjiVg !== null && (await storedKanjiVg()) !== JSON.stringify(kanjiVg);
+    if (!check) {
+      for (const p of writes) await p.col.put(p.id, p.data, undefined, { keepRevision: true });
+      if (settings && settingsChanged) await writeFileAtomic(settingsFile, JSON.stringify(settings));
+      if (kanjiVg && kanjiVgChanged) await writeFileAtomic(kanjiVgFile, JSON.stringify(kanjiVg));
+    }
+    const createdAt = typeof manifest.createdAt === 'string' ? manifest.createdAt : null;
+    return { ok: true, check, createdAt, items, restored: writes.length, replaced, settings: !!settings, settingsChanged, kanjiVg: !!kanjiVg, kanjiVgChanged, skipped };
+  };
+
+  app.post<{ Querystring: { check?: string } }>('/api/restore', async (req) => restoreArchive(req.body, req.query.check === '1'));
+
+  /** Scheduled backups to a folder on the server; also made on request. */
+  const backups = new BackupFolder(config.backupDir ?? path.join(config.dataDir, 'backups'), {
+    files: backupFiles,
+    schedule: async () => (await readSettings()).backups,
+    ...(config.now ? { now: config.now } : {}),
+    log: app.log,
   });
+  await backups.init();
+  app.decorate('backups', backups);
+  app.addHook('onClose', async () => backups.stop());
+  app.get('/api/backups', async () => backups.status());
+  app.post('/api/backups', async () => backups.create());
+  app.get<{ Params: { name: string } }>('/api/backups/:name', async (req, reply) => {
+    const zip = await backups.read(req.params.name);
+    reply.header('Content-Disposition', `attachment; filename="${req.params.name}"`).header('Cache-Control', 'no-store');
+    reply.type('application/zip');
+    return zip;
+  });
+  app.delete<{ Params: { name: string } }>('/api/backups/:name', async (req) => {
+    await backups.remove(req.params.name);
+    return { ok: true };
+  });
+  app.post<{ Params: { name: string }; Querystring: { check?: string } }>('/api/backups/:name/restore', async (req) =>
+    restoreArchive(await backups.read(req.params.name), req.query.check === '1'),
+  );
 
   await registerLinkRoutes(app, { dataDir: config.dataDir, hosts: config.printerHosts ?? [], getPrinter: (id) => printers.get(id) });
 

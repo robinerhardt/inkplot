@@ -21,8 +21,12 @@ services:
       # INKPLOT_PASSWORD: "a long passphrase"
       # Behind a reverse proxy: the network it connects from (see docs/security.md).
       # INKPLOT_TRUST_PROXY: "172.16.0.0/12"
+      # Automatic backups go to /data/backups; to keep them on another disk, mount a folder
+      # (see volumes below) and point this at it.
+      # INKPLOT_BACKUP_DIR: "/backups"
     volumes:
       - ./inkplot-data:/data
+      # - /mnt/other-disk/inkplot-backups:/backups
     # The container runs as uid 1000; on Linux hosts create ./inkplot-data owned by that uid,
     # or set `user:` to match your host user (e.g. TrueNAS "apps" user 568).
     # user: "568:568"

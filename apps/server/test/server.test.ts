@@ -5,8 +5,13 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { FastifyInstance } from 'fastify';
-import { createDocument, createProfile, sidewinderX1Template } from '@inkplot/core';
+import { createDocument, createProfile, sidewinderX1Template, type InkDocument } from '@inkplot/core';
 import { buildApp } from '../src/app.js';
+import { DEFAULT_REVISION_POLICY, revisionsToDrop } from '../src/store.js';
+
+/** The manifest every InkPlot backup has. */
+const MANIFEST = strToU8(JSON.stringify({ format: 'inkplot-backup', version: 1, createdAt: '2026-12-01T00:00:00.000Z' }));
+const zipRequest = (payload: Uint8Array | Buffer, url = '/api/restore') => ({ method: 'POST' as const, url, headers: { 'content-type': 'application/zip' }, payload: Buffer.from(payload) });
 
 let dir: string;
 let app: FastifyInstance;
@@ -131,7 +136,7 @@ describe('storage API', () => {
   });
 
   it('persists settings', async () => {
-    expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null, pens: [], papers: [] });
+    expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null, pens: [], papers: [], backups: { every: 'day', keep: 7 } });
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
     expect((await app.inject('/api/settings')).json().language).toBe('de');
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'ja', defaultPrinterId: null } });
@@ -188,7 +193,7 @@ describe('backup and restore', () => {
   it('rejects invalid backups without writing anything', async () => {
     const good = createDocument('ok');
     const zip = zipSync({
-      'inkplot-backup.json': strToU8('{}'),
+      'inkplot-backup.json': MANIFEST,
       [`documents/${good.id}.json`]: strToU8(JSON.stringify(good)),
       'documents/evil.json': strToU8(JSON.stringify({ ...createDocument(), id: 'evil', pages: [] })),
     });
@@ -197,7 +202,12 @@ describe('backup and restore', () => {
     expect((await app.inject('/api/documents')).json()).toEqual([]);
     const notZip = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from('hello') });
     expect(notZip.statusCode).toBe(400);
-    const traversal = zipSync({ 'inkplot-backup.json': strToU8('{}'), '../../outside.json': strToU8('{}') });
+    expect(notZip.json().error).toBe('backup-not-zip');
+    // A zip with some other manifest is not an InkPlot backup.
+    const other = await app.inject(zipRequest(zipSync({ 'inkplot-backup.json': strToU8('{}'), [`documents/${good.id}.json`]: strToU8(JSON.stringify(good)) })));
+    expect(other.json()).toMatchObject({ error: 'backup-not-inkplot' });
+    expect((await app.inject('/api/documents')).json()).toEqual([]);
+    const traversal = zipSync({ 'inkplot-backup.json': MANIFEST, '../../outside.json': strToU8('{}') });
     const t = await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from(traversal) });
     expect(t.json().skipped).toEqual(['../../outside.json']);
     expect(fs.existsSync(path.join(dir, '..', '..', 'outside.json'))).toBe(false);
@@ -207,7 +217,7 @@ describe('backup and restore', () => {
     const restore = (a: FastifyInstance, zip: Uint8Array) =>
       a.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from(zip) });
     const doc = createDocument('padding');
-    const zip = zipSync({ 'inkplot-backup.json': strToU8('{}'), [`documents/${doc.id}.json`]: strToU8(JSON.stringify(doc) + ' '.repeat(5000)) });
+    const zip = zipSync({ 'inkplot-backup.json': MANIFEST, [`documents/${doc.id}.json`]: strToU8(JSON.stringify(doc) + ' '.repeat(5000)) });
     const small = await buildApp({ dataDir: dir, backupLimits: { maxEntryBytes: 4096 } });
     const r1 = await restore(small, zip);
     expect(r1.statusCode).toBe(400);
@@ -225,6 +235,238 @@ describe('backup and restore', () => {
     for (let i = 0; i + 4 <= forged.length; i++) if (view.getUint32(i, true) === 0x02014b50) view.setUint32(i + 24, 200 * 1024 * 1024, true);
     expect((await restore(app, forged)).statusCode).toBe(400);
     expect((await app.inject('/api/documents')).json()).toEqual([]);
+  });
+});
+
+describe('restore checks', () => {
+  it('says what a restore would do, writes only what differs and keeps replaced versions', async () => {
+    const a = createDocument('A');
+    const b = createDocument('B');
+    for (const d of [a, b]) await app.inject({ method: 'PUT', url: `/api/documents/${d.id}`, payload: d });
+    const backup = (await app.inject('/api/backup')).rawPayload;
+    const manifest = JSON.parse(new TextDecoder().decode(unzipSync(new Uint8Array(backup))['inkplot-backup.json']));
+    expect(manifest).toMatchObject({ format: 'inkplot-backup', version: 1, items: { documents: 2 } });
+    expect(manifest.contentHash).toMatch(/^[0-9a-f]{64}$/);
+
+    await app.inject({ method: 'PUT', url: `/api/documents/${a.id}`, payload: { ...a, name: 'A, changed' } });
+    const check = await app.inject(zipRequest(backup, '/api/restore?check=1'));
+    expect(check.json()).toMatchObject({ ok: true, check: true, items: { documents: 2 }, restored: 1, replaced: 1, settings: false, settingsChanged: false, createdAt: manifest.createdAt });
+    expect((await app.inject(`/api/documents/${a.id}`)).json().name).toBe('A, changed');
+
+    expect((await app.inject(zipRequest(backup))).json()).toMatchObject({ check: false, restored: 1, replaced: 1 });
+    expect((await app.inject(`/api/documents/${a.id}`)).json().name).toBe('A');
+    // The replaced version stays in the version history, kept for good.
+    const revs = (await app.inject(`/api/documents/${a.id}/revisions`)).json();
+    expect(revs[0]).toMatchObject({ kept: true });
+    expect((await app.inject(`/api/documents/${a.id}/revisions/${revs[0].id}`)).json().name).toBe('A, changed');
+    // Nothing differs any more: nothing is written.
+    expect((await app.inject(zipRequest(backup))).json()).toMatchObject({ restored: 0, replaced: 0 });
+
+    // Settings: written only when they differ.
+    await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
+    const withSettings = (await app.inject('/api/backup')).rawPayload;
+    expect((await app.inject(zipRequest(withSettings, '/api/restore?check=1'))).json()).toMatchObject({ restored: 0, settings: true, settingsChanged: false });
+    await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'light', language: 'de', defaultPrinterId: null } });
+    expect((await app.inject(zipRequest(withSettings, '/api/restore?check=1'))).json()).toMatchObject({ settings: true, settingsChanged: true });
+    expect((await app.inject('/api/settings')).json().theme).toBe('light');
+    await app.inject(zipRequest(withSettings));
+    expect((await app.inject('/api/settings')).json().theme).toBe('dark');
+  });
+
+  it('does not count settings saved by an older version as changed', async () => {
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ theme: 'dark', language: 'de', defaultPrinterId: null }));
+    const backup = (await app.inject('/api/backup')).rawPayload;
+    expect((await app.inject(zipRequest(backup, '/api/restore?check=1'))).json()).toMatchObject({ settings: true, settingsChanged: false, restored: 0 });
+  });
+
+  it('refuses a damaged backup', async () => {
+    const doc = createDocument('Original');
+    await app.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc });
+    const entries = unzipSync(new Uint8Array((await app.inject('/api/backup')).rawPayload));
+    await app.inject({ method: 'DELETE', url: `/api/documents/${doc.id}` });
+    // Valid data, but not what the backup's checksum covers.
+    entries[`documents/${doc.id}.json`] = strToU8(JSON.stringify({ ...doc, name: 'Swapped' }));
+    const r = await app.inject(zipRequest(zipSync(entries)));
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toBe('backup-damaged');
+    expect((await app.inject('/api/documents')).json()).toEqual([]);
+  });
+});
+
+describe('version history', () => {
+  const put = (a: FastifyInstance, doc: InkDocument) => a.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc });
+
+  it('keeps replaced versions of documents, on request too, and deletes them with the document', async () => {
+    const quick = await buildApp({ dataDir: dir, revisions: { every: 0 } });
+    try {
+      const doc = createDocument('v1');
+      await put(quick, doc);
+      expect((await quick.inject(`/api/documents/${doc.id}/revisions`)).json()).toEqual([]);
+      await put(quick, { ...doc, name: 'v2' });
+      await put(quick, { ...doc, name: 'v2' }); // unchanged: nothing to keep
+      let revs = (await quick.inject(`/api/documents/${doc.id}/revisions`)).json();
+      expect(revs).toEqual([expect.objectContaining({ kept: false, id: expect.stringMatching(/^\d+$/) })]);
+      expect((await quick.inject(`/api/documents/${doc.id}/revisions/${revs[0].id}`)).json()).toEqual(doc);
+
+      // Kept on request: the stored version, marked so it is never thinned; asking twice keeps it once.
+      const kept = (await quick.inject({ method: 'POST', url: `/api/documents/${doc.id}/revisions` })).json();
+      expect(kept).toMatchObject({ kept: true, id: expect.stringMatching(/^\d+-kept$/) });
+      expect((await quick.inject({ method: 'POST', url: `/api/documents/${doc.id}/revisions` })).json().id).toBe(kept.id);
+      revs = (await quick.inject(`/api/documents/${doc.id}/revisions`)).json();
+      expect(revs.map((r: { kept: boolean }) => r.kept)).toEqual([true, false]);
+      expect((await quick.inject(`/api/documents/${doc.id}/revisions/${kept.id}`)).json().name).toBe('v2');
+
+      expect((await quick.inject(`/api/documents/${doc.id}/revisions/..%2F..%2Fsettings`)).statusCode).toBe(400);
+      expect((await quick.inject(`/api/documents/${doc.id}/revisions/123`)).statusCode).toBe(404);
+      expect((await quick.inject('/api/documents/nope/revisions')).statusCode).toBe(404);
+
+      expect((await quick.inject({ method: 'DELETE', url: `/api/documents/${doc.id}/revisions` })).json()).toEqual({ ok: true });
+      expect((await quick.inject(`/api/documents/${doc.id}/revisions`)).json()).toEqual([]);
+      await put(quick, { ...doc, name: 'v3' });
+      expect(fs.readdirSync(path.join(dir, '.revisions', 'documents', doc.id))).toHaveLength(1);
+      await quick.inject({ method: 'DELETE', url: `/api/documents/${doc.id}` });
+      expect(fs.existsSync(path.join(dir, '.revisions', 'documents', doc.id))).toBe(false);
+    } finally {
+      await quick.close();
+    }
+  });
+
+  it('keeps at most one automatic version per ten minutes of saves', async () => {
+    const doc = createDocument('v1');
+    await put(app, doc);
+    for (const name of ['v2', 'v3', 'v4']) await put(app, { ...doc, name });
+    const list = async () => (await app.inject(`/api/documents/${doc.id}/revisions`)).json() as { id: string }[];
+    expect(await list()).toHaveLength(1);
+    // The stored version was saved eleven minutes after the kept one: the next save keeps it.
+    const file = path.join(dir, 'documents', `${doc.id}.json`);
+    const later = new Date(Date.now() + 11 * 60_000);
+    fs.utimesSync(file, later, later);
+    await put(app, { ...doc, name: 'v5' });
+    const revs = await list();
+    expect(revs).toHaveLength(2);
+    expect((await app.inject(`/api/documents/${doc.id}/revisions/${revs[0]!.id}`)).json().name).toBe('v4');
+  });
+
+  it('has none for signatures, which are deleted for good', async () => {
+    expect((await app.inject('/api/signatures/sig_1/revisions')).statusCode).toBe(404);
+    expect(fs.existsSync(path.join(dir, '.revisions', 'signatures'))).toBe(false);
+  });
+
+  it('thins older versions and stays within its limits', () => {
+    const hour = 3600_000;
+    const day = 24 * hour;
+    // Days are calendar days (UTC): noon, so "3 days ago" and an hour before that share one.
+    const now = 400 * day + 12 * hour;
+    const rev = (ago: number, kept = false, size = 10) => ({ savedAt: now - ago, kept, size });
+    const recent = [rev(hour), rev(2 * hour), rev(20 * hour)];
+    const days = [rev(3 * day), rev(3 * day + hour), rev(5 * day)];
+    const weeks = [rev(100 * day), rev(101 * day), rev(200 * day, true)];
+    const all = [...recent, ...days, ...weeks].sort((a, b) => b.savedAt - a.savedAt);
+    const dropped = revisionsToDrop(all, now, DEFAULT_REVISION_POLICY);
+    // The last day stays whole; one a day after that; one a week after 30 days; kept ones always stay.
+    expect(dropped).toEqual([all.find((r) => r.savedAt === now - 3 * day - hour), all.find((r) => r.savedAt === now - 101 * day)].sort((a, b) => b!.savedAt - a!.savedAt));
+    // Count and size limits drop the oldest first, but never the newest.
+    expect(revisionsToDrop(all, now, { ...DEFAULT_REVISION_POLICY, maxCount: 2 }).length).toBe(all.length - 2);
+    expect(revisionsToDrop([rev(hour, false, 500)], now, { ...DEFAULT_REVISION_POLICY, maxBytes: 100 })).toEqual([]);
+  });
+});
+
+describe('backup folder', () => {
+  let clock: number;
+  let timed: FastifyInstance;
+  const hour = 3600_000;
+  beforeEach(async () => {
+    clock = Date.parse('2026-12-01T08:00:00.000Z');
+    timed = await buildApp({ dataDir: dir, now: () => clock });
+  });
+  afterEach(async () => {
+    await timed.close();
+  });
+  const names = async () => ((await timed.inject('/api/backups')).json().backups as { name: string }[]).map((b) => b.name);
+
+  it('backs up on schedule, only when something changed', async () => {
+    const doc = createDocument('Daily');
+    await timed.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc });
+    expect((await timed.backups.runIfDue())?.name).toBe('inkplot-backup-2026-12-01-08-00-00.zip');
+    expect(await timed.backups.runIfDue()).toBeNull(); // not due yet
+    clock += 25 * hour;
+    expect(await timed.backups.runIfDue()).toBeNull(); // due, but nothing changed
+    await timed.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: { ...doc, name: 'Changed' } });
+    clock += 5 * hour;
+    expect(await timed.backups.runIfDue()).toBeNull(); // a day after the last look
+    clock += 20 * hour;
+    expect((await timed.backups.runIfDue())?.name).toBe('inkplot-backup-2026-12-03-10-00-00.zip');
+    const status = (await timed.inject('/api/backups')).json();
+    expect(status).toMatchObject({ dir: path.join(dir, 'backups'), lastError: null, next: '2026-12-04T10:00:00.000Z' });
+    expect(status.backups.map((b: { name: string }) => b.name)).toEqual(['inkplot-backup-2026-12-03-10-00-00.zip', 'inkplot-backup-2026-12-01-08-00-00.zip']);
+
+    await timed.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'system', language: 'en', defaultPrinterId: null, backups: { every: 'off', keep: 7 } } });
+    clock += 30 * 24 * hour;
+    await timed.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: { ...doc, name: 'Again' } });
+    expect(await timed.backups.runIfDue()).toBeNull();
+    expect((await timed.inject('/api/backups')).json().next).toBeNull();
+  });
+
+  it('keeps the newest backups, serves, restores and deletes them', async () => {
+    const doc = createDocument('Kept');
+    await timed.inject({ method: 'PUT', url: `/api/documents/${doc.id}`, payload: doc });
+    await timed.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'system', language: 'en', defaultPrinterId: null, backups: { every: 'week', keep: 2 } } });
+    for (let i = 0; i < 3; i++) {
+      expect((await timed.inject({ method: 'POST', url: '/api/backups' })).statusCode).toBe(200);
+      clock += hour;
+    }
+    const kept = await names();
+    expect(kept).toEqual(['inkplot-backup-2026-12-01-10-00-00.zip', 'inkplot-backup-2026-12-01-09-00-00.zip']);
+    // Two in the same second get different names.
+    clock -= hour;
+    await timed.inject({ method: 'POST', url: '/api/backups' });
+    expect((await names())[0]).toBe('inkplot-backup-2026-12-01-10-00-00-2.zip');
+
+    const zip = await timed.inject(`/api/backups/${kept[0]}`);
+    expect(zip.headers['content-type']).toBe('application/zip');
+    expect(Object.keys(unzipSync(new Uint8Array(zip.rawPayload)))).toContain(`documents/${doc.id}.json`);
+    await timed.inject({ method: 'DELETE', url: `/api/documents/${doc.id}` });
+    expect((await timed.inject({ method: 'POST', url: `/api/backups/${kept[0]}/restore?check=1` })).json()).toMatchObject({ check: true, restored: 1, replaced: 0 });
+    expect((await timed.inject(`/api/documents/${doc.id}`)).statusCode).toBe(404);
+    expect((await timed.inject({ method: 'POST', url: `/api/backups/${kept[0]}/restore` })).json()).toMatchObject({ check: false, restored: 1 });
+    expect((await timed.inject(`/api/documents/${doc.id}`)).json().name).toBe('Kept');
+
+    expect((await timed.inject('/api/backups/..%2Fsettings.json')).statusCode).toBe(400);
+    expect((await timed.inject('/api/backups/inkplot-backup-2020-01-01-00-00-00.zip')).statusCode).toBe(404);
+    expect((await timed.inject({ method: 'DELETE', url: `/api/backups/${kept[0]}` })).json()).toEqual({ ok: true });
+    expect(await names()).not.toContain(kept[0]);
+    // Other files in the folder are left alone.
+    fs.writeFileSync(path.join(dir, 'backups', 'notes.txt'), 'mine');
+    await timed.inject({ method: 'POST', url: '/api/backups' });
+    expect(fs.readFileSync(path.join(dir, 'backups', 'notes.txt'), 'utf8')).toBe('mine');
+  });
+
+  it('reports a failed backup and tries again at the next look', async () => {
+    // A folder where a document file should be: reading it fails.
+    fs.mkdirSync(path.join(dir, 'documents', 'broken.json'));
+    expect(await timed.backups.runIfDue()).toBeNull();
+    expect((await timed.inject('/api/backups')).json().lastError).toMatchObject({ at: '2026-12-01T08:00:00.000Z', message: expect.any(String) });
+    fs.rmdirSync(path.join(dir, 'documents', 'broken.json'));
+    clock += 15 * 60_000;
+    expect(await timed.backups.runIfDue()).not.toBeNull();
+    expect((await timed.inject('/api/backups')).json().lastError).toBeNull();
+  });
+
+  it('checks the schedule and writes to the folder it is given', async () => {
+    const bad = (backups: unknown) => timed.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'system', language: 'en', defaultPrinterId: null, backups } });
+    expect((await bad({ every: 'hourly', keep: 7 })).statusCode).toBe(422);
+    expect((await bad({ every: 'day', keep: 0 })).statusCode).toBe(422);
+    expect((await bad({ every: 'day', keep: 1.5 })).statusCode).toBe(422);
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'inkplot-backups-'));
+    const other = await buildApp({ dataDir: dir, backupDir: elsewhere });
+    try {
+      other.backups.start(20, 5);
+      for (let i = 0; i < 100 && !fs.readdirSync(elsewhere).some((n) => n.endsWith('.zip')); i++) await new Promise((r) => setTimeout(r, 20));
+      expect(fs.readdirSync(elsewhere).filter((n) => n.endsWith('.zip'))).toHaveLength(1);
+    } finally {
+      await other.close();
+      fs.rmSync(elsewhere, { recursive: true, force: true });
+    }
   });
 });
 
@@ -255,7 +497,7 @@ describe('saved pens', () => {
     expect((await app.inject('/api/settings')).json().pens).toEqual([]);
     const saved = await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [fine] } });
     expect(saved.json().pens).toEqual([fine]);
-    expect((await app.inject('/api/settings')).json()).toEqual({ ...base, pens: [fine], papers: [] });
+    expect((await app.inject('/api/settings')).json()).toEqual({ ...base, pens: [fine], papers: [], backups: { every: 'day', keep: 7 } });
     // An older client without the field keeps the library; an empty list clears it.
     expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, theme: 'light' } })).json().pens).toEqual([fine]);
     expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [] } })).json().pens).toEqual([]);

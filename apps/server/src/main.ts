@@ -19,6 +19,7 @@ const config = {
   host: process.env.INKPLOT_HOST ?? '127.0.0.1', // no login: localhost unless explicitly exposed
   port: envInt('INKPLOT_PORT', envInt('PORT', 8787)),
   dataDir: path.resolve(process.env.INKPLOT_DATA_DIR ?? path.join(process.cwd(), 'data')),
+  backupDir: process.env.INKPLOT_BACKUP_DIR ? path.resolve(process.env.INKPLOT_BACKUP_DIR) : undefined,
   webDir: path.resolve(process.env.INKPLOT_WEB_DIR ?? path.join(here, '../../web/dist')),
   bodyLimit: envInt('INKPLOT_MAX_UPLOAD_MB', 64) * 1024 * 1024,
   sourceUrl: process.env.INKPLOT_SOURCE_URL || undefined,
@@ -31,6 +32,7 @@ let app: Awaited<ReturnType<typeof buildApp>>;
 try {
   app = await buildApp({
     dataDir: config.dataDir,
+    ...(config.backupDir ? { backupDir: config.backupDir } : {}),
     webDir: config.webDir,
     bodyLimit: config.bodyLimit,
     sourceUrl: config.sourceUrl,
@@ -43,10 +45,11 @@ try {
   const code = (e as NodeJS.ErrnoException).code;
   if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') {
     const uid = typeof process.getuid === 'function' ? process.getuid() : '?';
+    const dirs = [config.dataDir, ...(config.backupDir ? [config.backupDir] : [])];
     console.error(
-      `InkPlot cannot write to its data directory ${config.dataDir} (${code}).\n` +
+      `InkPlot cannot write to its data directory ${dirs.join(' or backup folder ')} (${code}).\n` +
         `The server runs as uid ${uid}. Make the directory writable for that user, e.g.\n` +
-        `  sudo chown -R ${uid}:${uid} <host folder mounted at ${config.dataDir}>\n` +
+        `  sudo chown -R ${uid}:${uid} <host folder mounted at ${dirs[0]}>\n` +
         `or run the container with a matching user (docker run --user / compose "user:").`,
     );
     process.exit(1);
@@ -64,6 +67,9 @@ process.on('SIGINT', () => void shutdown('SIGINT'));
 
 await app.listen({ host: config.host, port: config.port });
 app.log.info(`InkPlot data directory: ${config.dataDir}`);
+app.log.info(`Backup folder: ${app.backups.dir}`);
+// Scheduled backups (Settings → Backups): a first look a minute after start, then every 15 minutes.
+app.backups.start();
 if (config.printerHosts.length) app.log.info(`Printer connections allowed to: ${config.printerHosts.join(', ')}`);
 if (config.password) app.log.info('Login required (INKPLOT_PASSWORD).');
 else if (!['127.0.0.1', '::1', 'localhost'].includes(config.host)) {

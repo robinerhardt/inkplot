@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { isComposing } from './keys';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
-import { tNow, useT } from './i18n';
+import { tNow, useT, type MessageKey } from './i18n';
 import { ApiError } from './api';
 import { isUnreachable } from './offline';
 
@@ -45,10 +45,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Server errors with a message of their own in every language. */
+const CODE_MESSAGES: Record<string, MessageKey> = {
+  'backup-not-zip': 'error.backupNotZip',
+  'backup-not-inkplot': 'error.backupNotInkplot',
+  'backup-damaged': 'error.backupDamaged',
+  'backup-too-large': 'error.backupTooLarge',
+  'backup-invalid': 'error.backupInvalid',
+};
+
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError && isUnreachable(e)) return tNow('error.unreachable');
   if (e instanceof ApiError && e.status === 412) return tNow('error.changedElsewhere');
   if (e instanceof ApiError && e.code === 'auth-required') return tNow('error.loginRequired');
+  if (e instanceof ApiError && e.code && e.code in CODE_MESSAGES) return tNow(CODE_MESSAGES[e.code]!);
   if (e instanceof Error) return e.message;
   return String(e);
 }
@@ -157,7 +167,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             </>
           }
         >
-          <p>{state.message}</p>
+          <p className="confirm-message">{state.message}</p>
         </Dialog>
       )}
     </ConfirmContext.Provider>

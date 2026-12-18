@@ -63,6 +63,8 @@ interface AppData {
   sync: OfflineStatus;
   settings: Settings;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
+  /** Load the settings from the server again (after a restore). */
+  refreshSettings: () => Promise<void>;
   documents: DocumentSummary[];
   printers: PrinterSummary[];
   /** Fully loaded handwriting profiles (needed to lay out handwritten text). */
@@ -113,6 +115,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [kanjiVg, setKanjiVg] = useState<KanjiVgFont | null>(null);
 
   const refreshDocuments = useCallback(async () => setDocuments(await api.documents.list()), []);
+  const refreshSettings = useCallback(async () => {
+    const s = await api.getSettings();
+    setSettings(s);
+    localStorage.setItem('inkplot.settings', JSON.stringify(s));
+  }, []);
+
   const refreshKanjiVg = useCallback(async () => {
     try {
       setKanjiVg(await api.kanjiVg.get());
@@ -200,6 +208,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       resolver,
       kanjiVg,
       refreshKanjiVg,
+      refreshSettings,
       refreshDocuments,
       refreshPrinters,
       refreshProfiles,
@@ -208,7 +217,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       lastDocumentId,
       setLastDocumentId,
     }),
-    [online, sync, settings, updateSettings, documents, printers, profiles, resolver, kanjiVg, refreshKanjiVg, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
+    [online, sync, settings, updateSettings, documents, printers, profiles, resolver, kanjiVg, refreshKanjiVg, refreshSettings, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

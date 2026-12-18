@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useMemo, useState } from 'react';
-import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, FileSignature, Plus, RotateCcw, Signature, Trash2 } from 'lucide-react';
+import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, FileSignature, History, Plus, RotateCcw, Signature, Trash2 } from 'lucide-react';
 import {
   BUILTIN_COLLECTIONS,
   createProfile,
@@ -20,6 +20,7 @@ import { downloadBlob, safeFilename } from '../api';
 import { textLang, useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
 import { SignatureLibrary } from '../components/Signatures';
+import { ProfileVersion, VersionHistoryDialog } from '../components/VersionHistory';
 import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
 import { TestView } from './HandwritingTest';
@@ -147,6 +148,7 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
   const [styleId, setStyleId] = useState(profile.styles[0]?.id ?? '');
   const [tab, setTab] = useState<Tab>('capture');
   const [captureRequest, setCaptureRequest] = useState<{ g: string; n: number } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const style = profile.styles.find((s) => s.id === styleId) ?? profile.styles[0];
 
   const save = (p: HandwritingProfile) => app.saveProfile(p).catch((e) => toast(errorMessage(e), 'err'));
@@ -157,6 +159,8 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
       <div className="card section">
         <div className="card-header" style={{ marginBottom: 0 }}>
           <input
+            // A restored version can bring another name.
+            key={profile.name}
             className="input"
             style={{ maxWidth: 320, fontWeight: 600 }}
             defaultValue={profile.name}
@@ -170,6 +174,9 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
             <span className="badge ok" title={profile.consent.date}>
               <CheckCircle2 size={12} /> {t('hw.consentGiven', { date: profile.consent.date ? profile.consent.date.slice(0, 10) : '' })}
             </span>
+            <button className="btn small" onClick={() => setHistoryOpen(true)} data-testid="open-history">
+              <History size={14} /> {t('history.title')}
+            </button>
             <button className="btn small" onClick={() => downloadBlob(exportProfile(profile), `${safeFilename(profile.name)}.inkprofile.json`, 'application/json')}>
               <Download size={14} /> {t('hw.exportProfile')}
             </button>
@@ -267,6 +274,16 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
         />
       )}
       {style && tab === 'metrics' && <MetricsView style={style} onSave={saveStyle} />}
+      {historyOpen && (
+        <VersionHistoryDialog<HandwritingProfile>
+          collection="profiles"
+          id={profile.id}
+          name={profile.name}
+          onRestore={(p) => app.saveProfile(p)}
+          renderVersion={(p) => <ProfileVersion profile={p} />}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
     </div>
   );
 }

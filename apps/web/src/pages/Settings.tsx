@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Download, LogOut, Plus, Trash2, Upload } from 'lucide-react';
 import { KanjiVgLimitError, kanjiVgFont, MAX_PAPER_TYPES, newId, PAPER_THICKNESS, readKanjiVgFile, type PaperType } from '@inkplot/core';
 import { api, forgetDevice, offline, setOfflineCopies, type AuthStatus } from '../api';
+import { BackupsCard, useRestore } from '../components/Backups';
 import { Logo, Wordmark } from '../components/Brand';
 import { formatDay, formatNumber, LANGUAGES, useLang, useT, type MessageKey } from '../i18n';
 import { getTouchMode, setTouchMode, type TouchMode } from '../pen';
@@ -33,6 +34,7 @@ export function SettingsPage() {
   const app = useApp();
   const toast = useToast();
   const confirm = useConfirm();
+  const restore = useRestore();
   const [auth, setAuth] = useState<AuthStatus | null>(null);
   useEffect(() => {
     // Unknown without the server: the card is left out.
@@ -320,18 +322,11 @@ export function SettingsPage() {
               onClick={async () => {
                 const f = await pickFile('.zip,application/zip');
                 if (!f) return;
-                if (!(await confirm(t('settings.restoreHint'), { confirmLabel: t('settings.restore') }))) return;
                 setBusy(true);
-                try {
-                  const r = await api.restore(f);
-                  await Promise.all([app.refreshDocuments(), app.refreshPrinters(), app.refreshProfiles()]);
-                  toast(t('settings.restored', { n: r.restored }));
-                } catch (e) {
-                  toast(errorMessage(e), 'err');
-                } finally {
-                  setBusy(false);
-                }
+                await restore({ file: f });
+                setBusy(false);
               }}
+              data-testid="restore-upload"
             >
               <Upload size={16} /> {t('settings.restore')}
             </button>
@@ -340,6 +335,8 @@ export function SettingsPage() {
             </p>
           </div>
         </section>
+
+        <BackupsCard />
 
         <section className="card section" aria-labelledby="kvg-h">
           <h2 id="kvg-h">{t('settings.kanjivg')}</h2>

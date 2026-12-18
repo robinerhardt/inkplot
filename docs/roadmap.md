@@ -150,8 +150,8 @@ need the writer's own samples.
 | --- | --- | --- |
 | Optional authentication; reverse-proxy authentication docs | Tested, verified in browser | One password (`INKPLOT_PASSWORD` or `INKPLOT_PASSWORD_FILE`); login page, a login dialog when a session ends while the app is open, log out (removes this device's copies) and log out everywhere. Caddy and nginx examples in [security.md](security.md); those were not run here |
 | Secure session handling | Tested | Random 256-bit tokens, stored hashed; `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS; 30 days; ended by logout, logout everywhere or a new password; failed logins limited per address and in total; `X-Forwarded-*` believed only from `INKPLOT_TRUST_PROXY` |
-| Automated backups, restore validation | Partial | Manual backup; restore validates everything before writing |
-| Document revision history and recovery | Partial | Deleted items go to a trash folder; no revisions |
+| Automated backups, restore validation | Tested, verified in browser | Daily or weekly backups to the backup folder (`INKPLOT_BACKUP_DIR`), only when something changed, newest N kept; list, download, delete and restore them in Settings. Archives carry a SHA-256 of their contents, and damaged ones are refused. A restore first shows what the backup holds and what it would change, then writes only what differs and keeps replaced versions in the version history |
+| Document revision history and recovery | Tested, verified in browser | Versions of documents, templates, handwriting profiles and printers kept on the server (at most one per 10 minutes, thinned by age), restorable from the editor and the handwriting studio with a preview; keep a version on request; delete a history. Deleted items go to a trash folder (no restore view for it yet) |
 | Playwright end-to-end tests | Missing | |
 | Desktop and tablet viewport regression tests | Missing | |
 | Dependabot or Renovate | Missing | |

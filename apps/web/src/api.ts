@@ -32,6 +32,56 @@ export interface Settings {
   pens?: Pen[];
   /** Paper types to choose in Plot Studio (absent in settings from older versions). */
   papers?: PaperType[];
+  /** Scheduled backups on the server (absent in settings from older versions). */
+  backups?: BackupSchedule;
+}
+
+export interface BackupSchedule {
+  every: 'off' | 'day' | 'week';
+  /** How many backups the server's backup folder keeps. */
+  keep: number;
+}
+export const DEFAULT_BACKUP_SCHEDULE: BackupSchedule = { every: 'day', keep: 7 };
+
+/** An earlier version of an item, kept by the server (version history). */
+export interface RevisionInfo {
+  id: string;
+  savedAt: string;
+  /** Kept on request: never thinned out. */
+  kept: boolean;
+  size: number;
+}
+
+export interface BackupInfo {
+  name: string;
+  createdAt: string;
+  size: number;
+}
+export interface BackupStatus {
+  /** The backup folder on the server. */
+  dir: string;
+  backups: BackupInfo[];
+  next: string | null;
+  lastError: { at: string; message: string } | null;
+}
+
+/** What a restore wrote, or with `check` would write. */
+export interface RestoreResult {
+  ok: true;
+  check: boolean;
+  createdAt: string | null;
+  items: Partial<Record<Collection, number>>;
+  /** Items that are new or differ: the ones written. */
+  restored: number;
+  /** Of those, items that exist and are replaced (their current version goes to the version history). */
+  replaced: number;
+  /** The backup has settings, and whether they differ from the server's. */
+  settings: boolean;
+  settingsChanged: boolean;
+  /** The backup has a KanjiVG import, and whether it differs from the server's. */
+  kanjiVg: boolean;
+  kanjiVgChanged: boolean;
+  skipped: string[];
 }
 
 export class ApiError extends Error {
@@ -287,6 +337,22 @@ export const api = {
     logoutAll: () => request<null>('POST', 'api/auth/logout-all'),
   },
   backupUrl: 'api/backup',
+  /** Version history of documents, templates, handwriting profiles and printers; needs the server. */
+  revisions: {
+    list: (c: Collection, id: string) => request<RevisionInfo[]>('GET', `${itemUrl(c, id)}/revisions`),
+    get: <T>(c: Collection, id: string, rev: string) => request<T>('GET', `${itemUrl(c, id)}/revisions/${encodeURIComponent(rev)}`),
+    /** Keep the version the server has now, for good. */
+    keep: (c: Collection, id: string) => request<RevisionInfo>('POST', `${itemUrl(c, id)}/revisions`),
+    clear: (c: Collection, id: string) => request<{ ok: true }>('DELETE', `${itemUrl(c, id)}/revisions`),
+  },
+  /** The server's backup folder and its schedule. */
+  backups: {
+    status: () => request<BackupStatus>('GET', 'api/backups'),
+    create: () => request<BackupInfo>('POST', 'api/backups'),
+    url: (name: string) => `api/backups/${encodeURIComponent(name)}`,
+    remove: (name: string) => request<{ ok: true }>('DELETE', `api/backups/${encodeURIComponent(name)}`),
+    restore: (name: string, check: boolean) => request<RestoreResult>('POST', `api/backups/${encodeURIComponent(name)}/restore${check ? '?check=1' : ''}`),
+  },
   /** Optional connections to OctoPrint / Moonraker, kept on the server (API keys never come back). */
   links: {
     list: () => request<LinkInfo>('GET', 'api/links'),
@@ -300,7 +366,8 @@ export const api = {
     start: (printerId: string, file: string) => request<{ ok: true; file: string }>('POST', `${linkUrl(printerId)}/start`, { file }),
     control: (printerId: string, action: 'pause' | 'resume' | 'cancel') => request<{ ok: true }>('POST', `${linkUrl(printerId)}/${action}`),
   },
-  restore: (zip: Blob) => request<{ ok: true; restored: number; skipped: string[] }>('POST', 'api/restore', zip, 'application/zip'),
+  /** Restore an uploaded backup; with `check`, only say what it would do. */
+  restore: (zip: Blob, check: boolean) => request<RestoreResult>('POST', `api/restore${check ? '?check=1' : ''}`, zip, 'application/zip'),
 };
 
 /** Trigger a browser download of generated content. */
