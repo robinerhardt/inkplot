@@ -19,13 +19,32 @@ export interface PagePlot {
  * The plot geometry of one page: `collectPlotPaths` then, unless turned off, `optimizePaths`.
  * Plot Studio, every export and every batch export use this, so they all draw the same lines.
  */
-export function plotPage(doc: InkDocument, index: number, resources: ResourceResolver, opts: { optimize?: boolean } = {}): PagePlot {
+export function plotPage(doc: InkDocument, index: number, resources: ResourceResolver, opts: { optimize?: boolean; map?:ReadonlyMap<string,Pen|null>; boundary?:boolean } = {}): PagePlot {
   const collected = collectPlotPaths(doc, index, resources);
+  if (opts.map) {
+    const used=new Map<string,Pen>();
+    collected.paths=collected.paths.flatMap(path=>{
+      const pen=opts.map!.get(path.penId);
+      if(pen===null)return [];
+      if(!pen)throw new RangeError('missing pen mapping');
+      used.set(pen.id,pen);
+      return [{...path,penId:pen.id}];
+    });
+    collected.pens=[...used.values()];
+  }
+  if(opts.boundary && collected.paths.length){
+    let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+    for(const path of collected.paths)for(const [x,y] of path.points){
+      l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);
+    }
+    collected.paths=[{...collected.paths[0]!,preserveDirection:true,points:[[l,t],[r,t],[r,b],[l,b],[l,t]]}];
+    collected.pens=collected.pens.slice(0,1);
+  }
   const optimized = opts.optimize === false ? null : optimizePaths(collected.paths);
   return {
     index,
     paths: optimized ? optimized.paths : collected.paths,
-    pens: collected.pens.length ? collected.pens : doc.pens,
+    pens: opts.map || collected.pens.length ? collected.pens : doc.pens,
     warnings: collected.warnings,
     travelSaved: optimized ? optimized.travelBefore - optimized.travelAfter : 0,
   };

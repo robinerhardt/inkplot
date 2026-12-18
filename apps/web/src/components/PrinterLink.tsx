@@ -31,7 +31,7 @@ export function linkErrorMessage(t: TFunc, e: unknown): string {
 /* ---------------- Printer page: the connection ---------------- */
 
 type Setup = { printer: PrinterProfile; dirtyProfile: boolean; measure: (field: 'zUp' | 'zDown', z: number) => void };
-function useMoon(id?: string) {
+export function useMoon(id?: string) {
   const [data, setData] = useState<{ id: string; view: MoonView } | null>(null);
   useEffect(() => {
     if (!id) return;
@@ -174,7 +174,7 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
             </div>
             <div className="cols2">
               {[
-                [0.01, 0.1, 1, 5, 10],
+                [0.01, 0.05, 0.1, 1, 5, 10],
                 [0.2, 0.5, 1, 2, 5, 10, 20],
               ].map((list, i) => (
                 <label className="field" key={i}>

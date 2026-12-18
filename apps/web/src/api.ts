@@ -390,8 +390,8 @@ export const api = {
     test: (printerId: string) => request<{ software: string; ready: boolean; detail?: string }>('POST', `${linkUrl(printerId)}/test`),
     live: (id: string) => request<MoonView>('GET', linkUrl(id) + '/live'),
     camera: (id: string, n: number) => linkUrl(id) + '/camera/' + n,
-    motion: (id: string, action: 'home' | 'jog', axis: string, step: number, speed: number) =>
-      request('POST', linkUrl(id) + '/motion', { action, axis, step, speed, confirm: true, holderRemoved: action === 'home' }),
+    motion: (id: string, action: 'home' | 'jog', axis: string, step: number, speed: number, clearance?:number) =>
+      request('POST', linkUrl(id) + '/motion', { action, axis, step, speed, clearance, confirm: true, holderRemoved: action === 'home' }),
     status: (printerId: string) => request<LinkStatus>('GET', `${linkUrl(printerId)}/status`),
     /** The server checks the file against the stored printer profile; nothing starts. */
     upload: (printerId: string, name: string, gcode: string) => request<{ file: string; bytes: number; drawing: boolean }>('POST', `${linkUrl(printerId)}/upload`, { name, gcode }),

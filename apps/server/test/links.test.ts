@@ -399,7 +399,9 @@ describe('Moonraker', () => {
     const jog = { action: 'jog', axis: 'X', step: 1, speed: 2, confirm: true };
     expect(await post('motion', jog)).toEqual({ ok: true });
     expect(JSON.parse(fake.seen.at(-1)!.body)).toEqual({ script: 'G90\nG1 X11 F120\nM400' });
-    for (const bad of [{ axis: 'X\nG28' }, { speed: 100 }, { axis: 'Z', step: -5 }, { confirm: false }])
+    expect(await post('motion', { ...jog, axis: 'Z', step: -0.05, speed: 1 })).toEqual({ ok: true });
+    expect(JSON.parse(fake.seen.at(-1)!.body)).toEqual({ script: 'G90\nG1 Z4.95 F60\nM400' });
+    for (const bad of [{ clearance: 5.1 }, { axis: 'X\nG28' }, { speed: 100 }, { axis: 'Z', step: -5 }, { confirm: false }])
       expect((await post('motion', { ...jog, ...bad })).error).toBe('moon-motion');
     moon.state.print = 'printing';
     moon.state.filename = 'another.gcode';

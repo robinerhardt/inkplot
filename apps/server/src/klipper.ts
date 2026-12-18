@@ -142,11 +142,11 @@ export function manual(s: Status, profile: PrinterProfile, b: Fields): string {
     !step ||
     !speed ||
     speed <= 0 ||
-    ![0.01, 0.1, 1, 5, 10].includes(Math.abs(step)) ||
+    ![0.01, 0.05, 0.1, 1, 5, 10].includes(Math.abs(step)) ||
     (z && Math.abs(step) > 1) ||
     speed > (z ? Math.min(2, profile.maxFeeds.z, profile.feeds.z) : Math.min(20, profile.maxFeeds.xy, profile.feeds.travel)) ||
     speed * 60 < 1 ||
-    (!z && s.position[2]! < up)
+    (!z && s.position[2]! < Math.max(up,number(b.clearance)??up))
   )
     throw new LinkError(409, 'moon-motion');
   const i = 'XYZ'.indexOf(axis);

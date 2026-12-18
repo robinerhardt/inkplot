@@ -33,6 +33,13 @@ file per page. For G-code you choose between:
 
 ## Pens
 
+**Single pen** is the default. Choose the pen already in the holder. This mode
+has no colour pauses. Choose **Preserve document colours** to use the document's
+pens, or map several colours to the same physical pen under **Custom**. Expand
+the colour list to exclude colours. Review the simulated paths, pen list, time
+and pause count. These choices affect plot exports, including SVG and PDF.
+The document keeps its original colours.
+
 Pens belong to a document. To use a pen in other documents, save it from the editor
 (the bookmark button above the pen list); saved pens are listed in Settings, go into
 backups and can be added to any document from its pen list.
@@ -40,8 +47,28 @@ backups and can be added to any document from its pen list.
 When the next stroke needs a different pen, the pen lifts, the head parks and the
 printer waits with the profile's pen-change G-code. In a multi-page file, the pen in the
 holder carries over from one sheet to the next. A change is asked for only where a
-stroke needs another pen. A document with more than one pen asks for its first pen at
-the start of every file, so you never plot with the wrong one by accident.
+stroke needs another pen. A file using several pens asks for its first pen at the start.
+Check [firmware pause support](printer-connections.md) before relying on a pause.
+
+## Position a sheet
+
+Open alignment from the plot preview. Use the document size. For physical guides,
+save a named position in this browser and select it again for the same printer
+and dimensions. Check that the guides, axis directions and pen offsets still match.
+
+For two points, identify the top left and top right in reading orientation.
+For four, continue clockwise to bottom right and bottom left. Enter measured pen
+tip coordinates in machine millimetres or use the live position with a raised
+pen. The display includes the pen offset. Confirm each corner separately.
+Use Back to correct a point. InkPlot rotates and translates the page rigidly.
+Recheck corners if the maximum residual exceeds 0.5 mm or an average edge differs
+by more than 0.75 mm. Unreachable sheets are blocked.
+
+Check the bed diagram, margins and writing bounds. The boundary option replaces
+the strokes with their bounding rectangle for a raised dry run on this sheet.
+Inspect travel to and from it too. Secure clips outside every movement. A dry
+run still moves the machine if executed. Clear boundary mode to review the
+actual writing. Temporary alignment never changes printer calibration.
 
 ## Paper types
 

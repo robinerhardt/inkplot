@@ -29,6 +29,8 @@ import { navigate, useApp } from '../store';
 import { calibrationTodo, defaultNamesFor, gcodeFindingName } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { firstHandwritingFont } from '../components/ImportDialog';
+import { PaperGuide } from '../components/PaperGuide';
+import { HeightGuide } from '../components/HeightGuide';
 import { LinkSettings } from '../components/PrinterLink';
 
 export function PrintersPage({ id }: { id?: string }) {
@@ -121,6 +123,8 @@ function PrinterEditor({ id }: { id: string }) {
       .catch((e) => setError(errorMessage(e)));
   }, [id]);
 
+  const [paperOpen,setPaperOpen]=useState(false);
+  const [heightOpen,setHeightOpen]=useState(false);
   const status = useMemo(() => (p ? calibrationStatus(p) : null), [p]);
   if (error) return <Notice kind="err">{error}</Notice>;
   if (!p || !status) return <div className="card">{t('common.loading')}</div>;
@@ -181,6 +185,7 @@ function PrinterEditor({ id }: { id: string }) {
         transform: identityTransform(x0, y0 + 125),
       },
     ];
+    for(let i=0;i<4;i++)objs.push({id:newId('line'),type:'line',transform:identityTransform(x0+10+i*22,y0+95),x2:12,y2:0});
     for (let i = 0; i <= 10; i++) objs.push({ id: newId('tick'), type: 'line', transform: identityTransform(x0 + i * 10, y0 + 5), x2: 0, y2: i % 5 === 0 ? -4 : -2 });
     L.objects.push(...objs);
     try {
@@ -196,7 +201,7 @@ function PrinterEditor({ id }: { id: string }) {
   const stepFields: Partial<Record<CalibrationStepId, React.ReactNode>> = {
     'pen-contact': (
       <div style={{ display: 'grid', gap: 4 }}>
-        <NumField label="Z" title={t('printers.zDown')} value={p.pen.zDown} allowEmpty step={0.1} suffix="mm" onChange={(v) => upd((x) => ({ ...x, pen: { ...x.pen, zDown: v } }))} />
+        <NumField label="Z" title={t('printers.zDown')} value={p.pen.zDown} allowEmpty step={0.1} suffix="mm" onChange={(v) => upd((x) => ({ ...x, pen: { ...x.pen, compression:0, zDown: v } }))} />
         <span className="faint" style={{ fontSize: 12, marginTop: 4 }}>{t('printers.contactPaperLabel')}</span>
         <NumField
           title={t('printers.contactPaper')}
@@ -317,7 +322,7 @@ function PrinterEditor({ id }: { id: string }) {
         printer={p}
         dirtyProfile={dirty}
         measure={(field, z) => {
-          const next = { ...p, pen: { ...p.pen, [field]: z }, calibration: { ...p.calibration, 'pen-contact': { done: false }, 'pen-clearance': { done: false } } };
+          const next = { ...p, pen: { ...p.pen, [field]: z, compression:field==='zDown'?0:p.pen.compression }, calibration: { ...p.calibration, 'pen-contact': { done: false }, 'pen-clearance': { done: false } } };
           latest.current = next;
           setP(next);
           setDirty(true);
@@ -326,6 +331,22 @@ function PrinterEditor({ id }: { id: string }) {
       />
       <div className="card section">
         <h2>{t('printers.calibration')}</h2>
+        <progress className="progress" aria-label={t('printers.calibration')} max={CALIBRATION_STEPS.length} value={CALIBRATION_STEPS.filter(s=>p.calibration[s]?.done).length}/>
+        {firstOpen&&<strong>{t('common.next')} · {t(('cal.'+firstOpen) as MessageKey)}</strong>}
+        <div className="btn-row">
+          <button className="btn" data-testid="height-guide" disabled={dirty} onClick={()=>setHeightOpen(true)}>{t('pen.height')}</button>
+          <button className="btn" data-testid="setup-paper" disabled={dirty} onClick={()=>setPaperOpen(true)}>{t('sheet.title')}</button>
+          <button className="btn" disabled={dirty} onClick={async()=>{
+            const copy={...p,id:newId('printer'),name:t('common.copyOf',{name:p.name}).slice(0,200),calibration:{},allowHoming:false,pen:{...p.pen,zDown:null,zUp:null,compression:0}};
+            try{await api.printers.put(copy.id,copy);await app.refreshPrinters();navigate({name:'printers',id:copy.id});}catch(e){toast(errorMessage(e),'err');}
+          }}>{t('pen.clone')}</button>
+        </div>
+        {paperOpen&&<PaperGuide printer={p} onClose={()=>setPaperOpen(false)}/>}
+        {heightOpen&&<HeightGuide printer={p} onClose={()=>setHeightOpen(false)} onSave={pen=>{
+          const done={done:true,at:new Date().toISOString()};
+          const next={...p,pen,calibration:{...p.calibration,'pen-contact':done,'pen-clearance':done,'test-lines':{done:false},'test-squares':{done:false},'test-handwriting':{done:false}}};
+          latest.current=next;setP(next);setDirty(true);setHeightOpen(false);void save(next);
+        }}/>}
         <div className="steps">
           {CALIBRATION_STEPS.map((step, i) => {
             const done = !!p.calibration[step]?.done;
@@ -371,6 +392,10 @@ function PrinterEditor({ id }: { id: string }) {
             ))}
           </div>
         </div>
+      </div>
+      <details className="card">
+        <summary>{t('flow.advanced')} · {t('printers.gcode')}</summary>
+        <div className="section">
         <div className="cols2">
           <div className="field">
             <span>{t('printers.feeds')}</span>
@@ -472,6 +497,7 @@ function PrinterEditor({ id }: { id: string }) {
           />
         </label>
       </div>
+      </details>
     </div>
   );
 }

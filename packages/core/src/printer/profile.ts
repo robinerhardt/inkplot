@@ -157,6 +157,8 @@ export function validatePrinterProfile(data: unknown): PrinterProfile {
       const v = d.pen[k];
       if (v !== null) c.num(`$.pen.${k}`, v, -500, 500);
     }
+    if(d.pen.holder!==undefined)c.oneOf('$.pen.holder',d.pen.holder,['rigid','spring'] as const);
+    if(d.pen.compression!==undefined)c.num('$.pen.compression',d.pen.compression,0,d.pen.holder==='spring'?.2:0);
     if (d.pen.paperThickness !== undefined) c.num('$.pen.paperThickness', d.pen.paperThickness, PAPER_THICKNESS.min, PAPER_THICKNESS.max);
   }
   if (c.obj('$.feeds', d.feeds)) for (const k of ['draw', 'travel', 'z'] as const) c.num(`$.feeds.${k}`, d.feeds[k], 0.1, 1000);
@@ -173,6 +175,7 @@ export function validatePrinterProfile(data: unknown): PrinterProfile {
     for (const k of ['originX', 'originY'] as const) if (d.paper[k] !== null) c.num(`$.paper.${k}`, d.paper[k], -5000, 5000);
     if (d.paper.xDir !== 1 && d.paper.xDir !== -1) c.fail('$.paper.xDir', 'expected 1 or -1');
     if (d.paper.yDir !== 1 && d.paper.yDir !== -1) c.fail('$.paper.yDir', 'expected 1 or -1');
+    if (d.paper.rotation !== undefined) c.num('$.paper.rotation',d.paper.rotation,-Math.PI,Math.PI);
     c.bool('$.paper.swapAxes', d.paper.swapAxes);
   }
   if (c.obj('$.gcode', d.gcode)) {

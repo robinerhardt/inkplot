@@ -9,6 +9,38 @@ the Artillery Sidewinder X1 with a passive pen holder as the example.
 > every suggested value as a starting point and stay next to the machine during the
 > first plots.
 
+## Measure contact on a spare sheet
+
+Use **Set pen height** for a new holder or paper. Use a copy of the printer
+profile for a different combination and name it for the pen, holder and paper.
+Record the actual paper thickness. Leave the pen out during homing.
+Follow the setup checklist and the holder manufacturer's clearance requirements.
+
+1. With the machine cold, position the raised pen over a secured sacrificial
+   sheet. Keep the whole holder clear of fixtures. For initial setup enter
+   manual measurements. Live movement requires saved dry-run calibration.
+2. Approach in small deliberate steps. The guide offers 0.1 and 0.05 mm steps.
+   Watch for first contact. The printer cannot detect it. Stop immediately
+   if anything binds. Never probe for a hard stop. Live movement cannot go
+   below the saved drawing height, or below lift if contact is unknown.
+3. Record first contact and a higher absolute travel Z. Allow at least 0.5 mm
+   above first contact in the guide, and more where needed for real clearance.
+   Keep compensation at zero for rigid holders. For a compliant holder, enter
+   only separately verified spring travel within the holder's specifications.
+   The 0.2 mm software cap is not a recommended amount or a force measurement.
+4. Raise before travelling. Repeat at several positions. Stop and investigate
+   any unevenness. Confirm only after observing both contact and clearance.
+   Save in InkPlot. This does not write firmware offsets or macros.
+5. [Position the paper](plotting.md#position-a-sheet) and verify a raised
+   boundary run before trying ink. The calibration page contains short lines,
+   distance marks, a square, a circle and text. Use a copy in the editor to
+   isolate a short line first. Inspect for skipping, dragging or indentations.
+   If a line fails, stop and check ink, holder, thickness and surface. Never
+   compensate for a missing line by increasing pressure.
+
+Thicker media raise both heights by the additional thickness when chosen in
+Plot Studio. Never assume a previous contact measurement fits new stock.
+
 ## What InkPlot never does
 
 - It never heats the hotend or the bed and never extrudes. The safety check rejects

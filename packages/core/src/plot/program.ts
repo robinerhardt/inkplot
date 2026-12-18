@@ -44,6 +44,7 @@ export interface MachinePlacement {
   xDir: 1 | -1;
   yDir: 1 | -1;
   swapAxes: boolean;
+  rotation?:number;
   offsetX: number;
   offsetY: number;
 }
@@ -66,6 +67,7 @@ export function placementFromProfile(p: PrinterProfile): MachinePlacement {
     xDir: p.paper.xDir,
     yDir: p.paper.yDir,
     swapAxes: p.paper.swapAxes,
+    rotation:p.paper.rotation,
     offsetX: p.pen.offsetX!,
     offsetY: p.pen.offsetY!,
   };
@@ -74,14 +76,16 @@ export function placementFromProfile(p: PrinterProfile): MachinePlacement {
 /** Page mm → nozzle machine coordinates. */
 export function pageToMachine(pl: MachinePlacement, p: Vec2): Vec2 {
   const [u, v] = pl.swapAxes ? [p[1], p[0]] : [p[0], p[1]];
-  const penX = pl.originX + pl.xDir * u;
-  const penY = pl.originY + pl.yDir * v;
+  const cos=Math.cos(pl.rotation??0),sin=Math.sin(pl.rotation??0);
+  const penX = pl.originX + pl.xDir*u*cos - pl.yDir*v*sin;
+  const penY = pl.originY + pl.xDir*u*sin + pl.yDir*v*cos;
   return [penX - pl.offsetX, penY - pl.offsetY];
 }
 
 export function machineToPage(pl: MachinePlacement, m: Vec2): Vec2 {
-  const u = (m[0] + pl.offsetX - pl.originX) * pl.xDir;
-  const v = (m[1] + pl.offsetY - pl.originY) * pl.yDir;
+  const x=m[0]+pl.offsetX-pl.originX,y=m[1]+pl.offsetY-pl.originY;
+  const cos=Math.cos(pl.rotation??0),sin=Math.sin(pl.rotation??0);
+  const u=(x*cos+y*sin)*pl.xDir,v=(y*cos-x*sin)*pl.yDir;
   return pl.swapAxes ? [v, u] : [u, v];
 }
 

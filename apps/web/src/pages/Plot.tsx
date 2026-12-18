@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Pause, Play, RotateCcw, Waypoints } from 'lucide-react';
 import {
+  alignPaper,type SheetPosition,
   buildJob,
   buildProgram,
   calibrationStatus,
@@ -35,6 +36,7 @@ import { formatDuration, formatNumber, useLang, useT } from '../i18n';
 import { navigate, useApp } from '../store';
 import { calibrationTodo, safetyMessage } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useToast } from '../ui';
+import {Bed,PaperGuide} from '../components/PaperGuide';
 import { PrinterSend, type PreparedFile } from '../components/PrinterLink';
 
 interface Computed {
@@ -59,15 +61,32 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
   const lang = useLang();
   const app = useApp();
   const toast = useToast();
-  const docId = id ?? app.lastDocumentId ?? app.documents[0]?.id;
+  const docId = id;
   const [loadedDoc, setDoc] = useState<InkDocument | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [printerId, setPrinterId] = useState<string>(initialPrinter ?? app.settings.defaultPrinterId ?? '');
   const [loadedPrinter, setPrinter] = useState<PrinterProfile | null>(null);
   const [failedPrinter, setFailedPrinter] = useState('');
   // Never enable an export for the previous selection while the new one loads.
-  const printer = loadedPrinter?.id === printerId ? loadedPrinter : null;
+  const [alignment,setAlignment]=useState<SheetPosition>();
+  const [alignOpen,setAlignOpen]=useState(false);
+  const [boundary,setBoundary]=useState(false);
+  const [mode,setMode]=useState('single');
+  const [choices,setChoices]=useState(new Map<string,string>());
+  const [excluded,setExcluded]=useState<string[]>([]);
   const doc = loadedDoc?.id === docId ? loadedDoc : null;
+  const rawPrinter=loadedPrinter?.id===printerId?loadedPrinter:null;
+  const printer=useMemo(()=>{
+    if(!rawPrinter)return null;
+    const p=alignment?{...rawPrinter,paper:alignPaper(rawPrinter,alignment).paper}:rawPrinter;
+    // A boundary pass is always raised and must not run user motion blocks.
+    return boundary?{...p,allowHoming:false,gcode:{...p.gcode,start:'',end:'',sheetChange:'',penChange:''}}:p;
+  },[rawPrinter,alignment,boundary]);
+  const pens=useMemo(()=>[...(doc?.pens??[]),...(app.settings.pens??[]).map((pen,i)=>({...pen,id:'physical_'+i+'_'+pen.id}))],[doc,app.settings.pens]);
+  const map=useMemo(()=>new Map((doc?.pens??[]).map(p=>{
+    const pick=mode==='original'?p: pens.find(a=>a.id===choices.get(mode==='single'?'':p.id))??(mode==='single'?pens[0]!:p);
+    return [p.id,excluded.includes(p.id)?null:pick] as const;
+  })),[doc,mode,choices,pens,excluded]);
   const [optimize, setOptimize] = useState(true);
   const [showTravel, setShowTravel] = useState(true);
   const [scope, setScope] = useState<'page' | 'all'>('page');
@@ -110,7 +129,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
 
   const computed = useMemo<Computed | null>(() => {
     if (!doc || !doc.pages[pageIndex]) return null;
-    const plot = plotPage(doc, pageIndex, app.resolver, { optimize });
+    const plot = plotPage(doc, pageIndex, app.resolver, { optimize,map,boundary });
     const paths = plot.paths;
     const page = doc.pages[pageIndex]!;
     const from = resume ? Math.min(startAt, paths.length) : 0;
@@ -123,9 +142,8 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
       const usable = printer && calib && !calib.missingValues.includes('paper.origin') && !calib.missingValues.includes('pen.offset') && !calib.missingValues.includes('pen.zUp');
       program = buildProgram(paths, plot.pens, usable ? printer : null, {
         preview: !usable,
-        dryRun: !!usable && calib.missingValues.includes('pen.zDown'),
+        dryRun: boundary || !!usable && calib.missingValues.includes('pen.zDown'),
         startAt: from,
-        holder: penInHolder(doc),
         paper,
       });
       if (usable && printer) safety = checkProgramSafety(program, printer, { page });
@@ -145,7 +163,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
       startAt: from,
       done: paths.slice(0, from),
     };
-  }, [doc, pageIndex, optimize, printer, calib, app.resolver, resume, startAt, paper]);
+  }, [doc, pageIndex, optimize, printer, calib, app.resolver, resume, startAt, paper,map,boundary]);
 
   const signatures = useMemo(() => (doc ? documentSignatures(doc) : []), [doc]);
 
@@ -167,6 +185,10 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
 
   const page = doc.pages[pageIndex]!;
   const stats = computed.sim?.stats;
+  const bounds=stats?.pageBounds;
+  const choosePen=(id:string)=><select className="input" data-testid={'physical-'+id} aria-label={t('editor.pen')} value={choices.get(id)??(id||pens[0]?.id)} onChange={e=>{setChoices(new Map(choices).set(id,e.target.value));setStartAt(0);}}>
+    {pens.map(p=><option key={p.id} value={p.id}>{p.name} · {p.color} · {p.width} mm</option>)}
+  </select>;
   const pageLabel = page.name ?? t('editor.page', { n: pageIndex + 1 });
   const base = safeFilename(`${doc.name}-${pageIndex + 1}`);
   /** Exports and sending cover every page. */
@@ -185,8 +207,9 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
 
   /** G-code for one page; throws SafetyError / CalibrationRequiredError like the single export. */
   const gcodeFor = (plot: Pick<PagePlot, 'paths' | 'pens'>, index: number, dryRun: boolean) => {
+    if(boundary&&!dryRun)throw new Error(t('sheet.dry'));
     const pg = doc.pages[index]!;
-    const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun, startAt: startFor(index), holder: penInHolder(doc), paper });
+    const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun, startAt: startFor(index),  paper });
     return exportGcode(program, printer!, { page: pg }, { documentName: doc.name, pageLabel: pg.name ?? t('editor.page', { n: index + 1 }) });
   };
 
@@ -197,7 +220,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
   const gcodeFile = (dry: boolean): PreparedFile & { empty: string[] } => {
     const paperName = paper ? { paper: paper.name } : {};
     if (!all) return { file: `${base}${dry ? '-dryrun' : ''}.gcode`, text: gcodeFor(computed, pageIndex, dry), sheets: 1, pages: [pageIndex], empty: [], ...paperName };
-    const plots = doc.pages.map((_, i) => plotPage(doc, i, app.resolver, { optimize }));
+    const plots = doc.pages.map((_, i) => plotPage(doc, i, app.resolver, { optimize,map,boundary }));
     // Continuing an interrupted plot: the pages before this one are done, and so is the start of this one.
     const wanted = resume ? plots.filter((p) => p.index >= pageIndex) : plots;
     const used = wanted.filter((p) => p.paths.length > startFor(p.index));
@@ -207,7 +230,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
       const programs = buildJob(
         used.map((p) => ({ paths: p.paths, pens: p.pens, pageIndex: p.index, startAt: startFor(p.index) })),
         printer!,
-        { dryRun: dry, holder: penInHolder(doc), paper },
+        { dryRun: dry,  paper },
       );
       sheets = programs.map((program, k) => ({ program, ctx: { page: doc.pages[used[k]!.index]! }, label: labelOf(used[k]!.index) }));
       return {
@@ -257,6 +280,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
 
   /** After an interrupted plot: continue from a stroke of a page (the printer reported where it was). */
   const continueFrom = (index: number, stroke: number) => {
+    if(index!==pageIndex)setAlignment(undefined);
     setPageIndex(index);
     setResume(true);
     setStartAt(stroke);
@@ -287,7 +311,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
    */
   const exportAll = (kind: ExportKind) => {
     const name = safeFilename(doc.name);
-    const plots = doc.pages.map((_, i) => plotPage(doc, i, app.resolver, { optimize }));
+    const plots = doc.pages.map((_, i) => plotPage(doc, i, app.resolver, { optimize,map,boundary }));
     if (!plots.some((p) => p.paths.length)) {
       toast(t('plot.nothingToExport'), 'err');
       return;
@@ -354,7 +378,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
       <div className="page-inner">
         <header className="page-header">
           <div>
-            <h1>{t('plot.title')}</h1>
+            <h1>{doc.name} · {t('plot.title')}</h1>
             <p className="muted">{t('plot.subtitle')}</p>
           </div>
           <div className="btn-row">
@@ -382,7 +406,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
                   className="input"
                   value={pageIndex}
                   onChange={(e) => {
-                    setPageIndex(Number(e.currentTarget.value));
+                    setAlignment(undefined);setPageIndex(Number(e.currentTarget.value));
                     setStartAt(0);
                   }}
                 >
@@ -395,7 +419,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
               </label>
               <label className="field">
                 <span>{t('plot.printer')}</span>
-                <select className="input" value={printerId} onChange={(e) => setPrinterId(e.currentTarget.value)}>
+                <select className="input" value={printerId} onChange={(e) => {setAlignment(undefined);setBoundary(false);setPrinterId(e.currentTarget.value);}}>
                   <option value="">{t('plot.previewOnly')}</option>
                   {app.printers.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -404,6 +428,33 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
                   ))}
                 </select>
               </label>
+              <label className="field">{t('pen.title')}
+                <select className="input" data-testid="pen-mode" value={mode} onChange={e=>{setMode(e.target.value);setStartAt(0);}}>
+                  <option value="single">{t('pen.single')}</option>
+                  <option value="original">{t('pen.original')}</option>
+                  <option value="custom">{t('pen.custom')}</option>
+                </select>
+              </label>
+              {mode==='single'&&choosePen('')}
+              <details open={mode==='custom'||undefined}>
+                <summary>{t('pen.original')} · {t('pen.exclude')} {excluded.length}</summary>
+                <p>{t('pen.help')}</p>
+                {doc.pens.map(p=><div key={p.id} className="section">
+                  <label className="check"><input type="checkbox" checked={!excluded.includes(p.id)} onChange={()=>{setExcluded(excluded.includes(p.id)?excluded.filter(id=>id!==p.id):[...excluded,p.id]);setStartAt(0);}}/><span style={{color:p.color}}>●</span> {p.name} {p.color}</label>
+                  {mode==='custom'&&choosePen(p.id)}
+                </div>)}
+              </details>
+              <small>{computed.pens.map(p=>p.name+' '+p.color).join(', ')||'—'}</small>
+              {excluded.length>0&&<Notice kind="warn">{t('pen.exclude')} · {doc.pens.filter(p=>excluded.includes(p.id)).map(p=>p.name).join(', ')}</Notice>}
+              {printer&&rawPrinter&&<>
+                <button className="btn" data-testid="align" onClick={()=>setAlignOpen(true)}>{t('sheet.title')}</button>
+                {alignOpen&&<PaperGuide printer={rawPrinter} page={page} clearance={(printer.pen.zUp??0)+paperAdjustment(paper,printer).lift} onApply={pos=>{setAlignment(pos);setScope('page');}} onClose={()=>setAlignOpen(false)}/>}
+                {alignment&&<button className="btn small" onClick={()=>setAlignment(undefined)}>{t('sheet.clear')}</button>}
+                <Bed printer={printer} page={page} program={computed.safety?computed.program:null} bounds={bounds&&Number.isFinite(bounds.minX)?[[bounds.minX,bounds.minY],[bounds.maxX,bounds.minY],[bounds.maxX,bounds.maxY],[bounds.minX,bounds.maxY]]:undefined}/>
+                <label className="check"><input data-testid="boundary" type="checkbox" checked={boundary} onChange={e=>{setBoundary(e.target.checked);setScope('page');setResume(false);setStartAt(0);}}/>{t('sheet.boundary')}</label>
+                {boundary&&<Notice>{t('sheet.dry')}</Notice>}
+                <a href={'#/printers/'+printer.id}>{t('pen.height')}</a>
+              </>}
               {printer && (
                 <>
                   <label className="field">
@@ -435,7 +486,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
                 {t('plot.showTravel')}
               </label>
               <label className="check">
-                <input type="checkbox" checked={resume} onChange={(e) => setResume(e.currentTarget.checked)} data-testid="resume" />
+                <input type="checkbox" disabled={boundary} checked={resume} onChange={(e) => setResume(e.currentTarget.checked)} data-testid="resume" />
                 {t('plot.resume')}
               </label>
               {resume && computed.pathCount > 0 && (
@@ -502,7 +553,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
                 </>
               )}
               {signatures.length > 0 && <Notice kind="warn">{t('sig.docContains', { list: signatures.map((s) => t('sig.onPage', { name: s.name, page: s.page })).join(', ') })}</Notice>}
-              {doc.pages.length > 1 && (
+              {!boundary&&!alignment&&doc.pages.length > 1 && (
                 <Seg
                   label={t('plot.scope')}
                   value={scope}
@@ -523,7 +574,7 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
                 <button className="btn" disabled={!printer || !calib?.dryRunReady || (!all && (!canDryRun || !remaining))} onClick={() => run('dryrun')} title={t('plot.dryRunHint')} data-testid="export-dryrun">
                   <Download size={15} /> {t('plot.exportDryRun')}
                 </button>
-                <button className="btn primary" disabled={!printer || !calib?.ready || (!all && (!canPlot || !remaining))} onClick={() => run('gcode')} data-testid="export-gcode">
+                <button className="btn primary" disabled={boundary||!printer || !calib?.ready || (!all && (!canPlot || !remaining))} onClick={() => run('gcode')} data-testid="export-gcode">
                   <Download size={15} /> {t('plot.exportGcode')}
                 </button>
               </div>
@@ -545,17 +596,17 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
               </p>
             </div>
             {printer && (
-              <PrinterSend key={printer.id}
+              <PrinterSend key={JSON.stringify([printer.id,alignment,boundary,mode,[...choices],excluded,pageIndex,scope,resume,startAt,paperId,optimize])}
                 printer={printer}
                 prepare={gcodeFile}
-                canPlot={!!calib?.ready && (all || (canPlot && remaining > 0))}
+                canPlot={!boundary&&!!calib?.ready && (all || (canPlot && remaining > 0))}
                 canDryRun={!!calib?.dryRunReady && (all || (canDryRun && remaining > 0))}
                 describeError={failure}
                 onContinue={continueFrom}
               />
             )}
           </div>
-          <Simulator sim={computed.sim} page={page} showTravel={showTravel} pens={doc.pens} done={computed.done} onContinue={resume ? setStartAt : undefined} />
+          <Simulator sim={computed.sim} page={page} showTravel={showTravel} pens={computed.pens} done={computed.done} onContinue={resume ? setStartAt : undefined} />
         </div>
       </div>
     </div>
@@ -788,9 +839,4 @@ function Simulator({
       )}
     </div>
   );
-}
-
-/** A document with several pens asks for the first pen at the start of every file; with one pen, it is assumed to be in the holder. */
-function penInHolder(doc: InkDocument): null | undefined {
-  return doc.pens.length > 1 ? null : undefined;
 }

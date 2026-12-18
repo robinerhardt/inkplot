@@ -57,6 +57,8 @@ export interface PrinterProfile {
     zUp: number | null;
     /** Thickness of the paper the contact height was found on (mm); 0.1 if absent. Paper types are measured against it. */
     paperThickness?: number;
+    holder?: 'rigid'|'spring';
+    compression?: number;
   };
   /** Feed rates in mm/s. */
   feeds: { draw: number; travel: number; z: number };
@@ -77,6 +79,7 @@ export interface PrinterProfile {
     yDir: 1 | -1;
     /** Rotate page 90° on the bed (page x along machine Y). */
     swapAxes: boolean;
+    rotation?: number; // radians after axis mapping
   };
   gcode: {
     start: string;
