@@ -54,16 +54,20 @@ interface Computed {
 
 type ExportKind = 'svg' | 'pdf' | 'dryrun' | 'gcode';
 
-export function PlotPage({ id }: { id?: string }) {
+export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?: string }) {
   const t = useT();
   const lang = useLang();
   const app = useApp();
   const toast = useToast();
   const docId = id ?? app.lastDocumentId ?? app.documents[0]?.id;
-  const [doc, setDoc] = useState<InkDocument | null>(null);
+  const [loadedDoc, setDoc] = useState<InkDocument | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [printerId, setPrinterId] = useState<string>(app.settings.defaultPrinterId ?? '');
-  const [printer, setPrinter] = useState<PrinterProfile | null>(null);
+  const [printerId, setPrinterId] = useState<string>(initialPrinter ?? app.settings.defaultPrinterId ?? '');
+  const [loadedPrinter, setPrinter] = useState<PrinterProfile | null>(null);
+  const [failedPrinter, setFailedPrinter] = useState('');
+  // Never enable an export for the previous selection while the new one loads.
+  const printer = loadedPrinter?.id === printerId ? loadedPrinter : null;
+  const doc = loadedDoc?.id === docId ? loadedDoc : null;
   const [optimize, setOptimize] = useState(true);
   const [showTravel, setShowTravel] = useState(true);
   const [scope, setScope] = useState<'page' | 'all'>('page');
@@ -78,24 +82,28 @@ export function PlotPage({ id }: { id?: string }) {
 
   useEffect(() => {
     if (!docId) return;
+    let active = true;
+    setLoadError(null);
     setDoc(null);
     setPageIndex(0);
     setStartAt(0);
     api.documents
       .get(docId)
-      .then(setDoc)
-      .catch((e) => setLoadError(errorMessage(e)));
+      .then(d => { if (active) setDoc(d); })
+      .catch((e) => { if (active) setLoadError(errorMessage(e)); });
+    return () => { active = false; };
   }, [docId]);
 
   useEffect(() => {
-    if (!printerId) {
-      setPrinter(null);
-      return;
-    }
+    let active = true;
+    setPrinter(null);
+    setFailedPrinter('');
+    if (!printerId) return;
     api.printers
       .get(printerId)
-      .then(setPrinter)
-      .catch(() => setPrinter(null));
+      .then(p => { if (active) setPrinter(p); })
+      .catch(() => { if (active) setFailedPrinter(printerId); });
+    return () => { active = false; };
   }, [printerId]);
 
   const calib = useMemo(() => (printer ? calibrationStatus(printer) : null), [printer]);
@@ -472,7 +480,10 @@ export function PlotPage({ id }: { id?: string }) {
             <div className="card section">
               <h2>{t('plot.safety')}</h2>
               {computed.buildError && <Notice kind="err">{computed.buildError}</Notice>}
-              {!printer && <Notice>{t('plot.noPrinter')}</Notice>}
+              {!printerId && <Notice>{t('plot.noPrinter')} <a href="#/printers">{t('nav.printers')}</a></Notice>}
+              {printerId && !printer && (failedPrinter === printerId
+                ? <Notice kind="err">{t('plot.printerError')}</Notice>
+                : <Notice>{t('common.loading')}</Notice>)}
               {computed.safety?.ok && <Notice kind="ok">{t('plot.safetyOk')}</Notice>}
               {computed.safety?.issues.map((i, k) => (
                 <Notice key={k} kind={i.severity === 'error' ? 'err' : 'warn'}>
@@ -534,7 +545,7 @@ export function PlotPage({ id }: { id?: string }) {
               </p>
             </div>
             {printer && (
-              <PrinterSend
+              <PrinterSend key={printer.id}
                 printer={printer}
                 prepare={gcodeFile}
                 canPlot={!!calib?.ready && (all || (canPlot && remaining > 0))}

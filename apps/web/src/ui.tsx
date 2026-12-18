@@ -360,7 +360,7 @@ export function Empty({ icon, title, hint, children }: { icon: ReactNode; title:
   return (
     <div className="empty">
       {icon}
-      <h3>{title}</h3>
+      <strong>{title}</strong>
       {hint && <p style={{ maxWidth: 420 }}>{hint}</p>}
       {children}
     </div>

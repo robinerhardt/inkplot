@@ -1,7 +1,7 @@
 {
   "name": "InkPlot",
   "short_name": "InkPlot",
-  "description": "Your handwriting. Your printer. Your privacy.",
+  "description": "Plot documents in your own handwriting.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

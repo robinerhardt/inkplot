@@ -1,9 +1,9 @@
 # Brand
 
 **InkPlot** is one word with a capital I and P. The tagline is
-*Your handwriting. Your printer. Your privacy.*
-(German: *Deine Handschrift. Dein Drucker. Deine Privatsphäre.*;
-Japanese: *あなたの手書き文字。あなたのプリンター。あなたのプライバシー。*)
+*Plot documents in your own handwriting.*
+(German: *Dokumente in deiner eigenen Handschrift plotten.*;
+Japanese: *自分の手書き文字で文書をプロット。*)
 
 ## Logo
 
@@ -35,6 +35,7 @@ everything else.
 | Role | Light theme | Dark theme |
 | --- | --- | --- |
 | Ink blue (brand, primary actions) | `#2f5bd3` | `#6f93f5` |
+| Wordmark | `#1b1f27` | `#ffffff` |
 | Text | `#1b1f27` | `#e7eaf0` |
 | Background | `#f6f7f9` | `#15171c` |
 | Surfaces | `#ffffff` | `#1d2027` |

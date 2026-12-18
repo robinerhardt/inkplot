@@ -12,7 +12,7 @@ export type Route =
   | { name: 'editor'; id?: string }
   | { name: 'handwriting'; id?: string }
   | { name: 'letter'; id?: string }
-  | { name: 'plot'; id?: string }
+  | { name: 'plot'; id?: string; printerId?: string }
   | { name: 'printers'; id?: string }
   | { name: 'settings' };
 
@@ -23,9 +23,10 @@ export function parseHash(hash: string): Route {
     case 'editor':
     case 'handwriting':
     case 'letter':
-    case 'plot':
     case 'printers':
       return id ? { name: head, id } : { name: head };
+    case 'plot':
+      return parts[2] ? { name: 'plot', id, printerId: parts[2] } : { name: 'plot', id };
     case 'settings':
       return { name: 'settings' };
     default:
@@ -36,7 +37,8 @@ export function parseHash(hash: string): Route {
 export function routeHref(r: Route): string {
   if (r.name === 'home') return '#/';
   const id = 'id' in r && r.id ? `/${encodeURIComponent(r.id)}` : '';
-  return `#/${r.name}${id}`;
+  const printer = r.name === 'plot' && r.id && r.printerId ? `/${encodeURIComponent(r.printerId)}` : '';
+  return `#/${r.name}${id}${printer}`;
 }
 
 export function navigate(r: Route): void {

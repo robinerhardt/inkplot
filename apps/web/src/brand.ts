@@ -14,7 +14,7 @@ export const BRAND_COLORS = {
   /** Ink blue for dark backgrounds. */
   inkOnDark: '#6f93f5',
   text: '#1b1f27',
-  textOnDark: '#e7eaf0',
+  textOnDark: '#ffffff',
 } as const;
 
 /** The mark on a 64 × 64 tile. */
@@ -70,9 +70,3 @@ export function wordmarkPath(): { d: string; width: number; top: number; bottom:
 function r(v: number): number {
   return Math.round(v * 100) / 100;
 }
-
-export const TAGLINE = {
-  en: 'Your handwriting. Your printer. Your privacy.',
-  ja: 'あなたの手書き文字。あなたのプリンター。あなたのプライバシー。',
-  de: 'Deine Handschrift. Dein Drucker. Deine Privatsphäre.',
-} as const;

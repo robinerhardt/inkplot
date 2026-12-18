@@ -61,7 +61,7 @@ function Shell() {
       page = <LetterPage key={route.id ?? 'new'} id={route.id} />;
       break;
     case 'plot':
-      page = <PlotPage id={route.id} />;
+      page = <PlotPage key={route.printerId} id={route.id} initialPrinter={route.printerId} />;
       break;
     case 'printers':
       page = <PrintersPage id={route.id} />;

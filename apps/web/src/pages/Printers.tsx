@@ -26,7 +26,7 @@ import {
 import { api, downloadBlob, safeFilename } from '../api';
 import { useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
-import { calibrationTodo } from '../messages';
+import { calibrationTodo, defaultNamesFor, gcodeFindingName } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { firstHandwritingFont } from '../components/ImportDialog';
 import { LinkSettings } from '../components/PrinterLink';
@@ -151,26 +151,27 @@ function PrinterEditor({ id }: { id: string }) {
   const setStep = (step: CalibrationStepId, done: boolean) => {
     const next = { ...p, calibration: { ...p.calibration, [step]: done ? { done: true, at: new Date().toISOString() } : { done: false } } };
     latest.current = next;
+    setDirty(true);
     setP(next);
     void save(next);
   };
 
   const createTestDoc = async () => {
-    const doc = createDocument(`Calibration test — ${p.name}`);
+    const doc = createDocument(t('printers.testTitle', { name: p.name }), 210, 297, defaultNamesFor(t));
     const page = doc.pages[0]!;
     const L = page.layers[0]!;
     const x0 = page.margins.left;
     const y0 = page.margins.top;
     const objs: DocObject[] = [
-      { id: newId('line'), type: 'line', name: '100 mm horizontal', transform: identityTransform(x0, y0 + 5), x2: 100, y2: 0 },
-      { id: newId('line'), type: 'line', name: '100 mm vertical', transform: identityTransform(x0, y0 + 10), x2: 0, y2: 100 },
-      { id: newId('rect'), type: 'rect', name: '50 mm square', transform: identityTransform(x0 + 20, y0 + 20), width: 50, height: 50 },
-      { id: newId('ell'), type: 'ellipse', name: 'Ø 40 mm circle', transform: identityTransform(x0 + 115, y0 + 45), rx: 20, ry: 20 },
+      { id: newId('line'), type: 'line', name: `100 mm · ${t('editor.horizontal')}`, transform: identityTransform(x0, y0 + 5), x2: 100, y2: 0 },
+      { id: newId('line'), type: 'line', name: `100 mm · ${t('editor.vertical')}`, transform: identityTransform(x0, y0 + 10), x2: 0, y2: 100 },
+      { id: newId('rect'), type: 'rect', name: t('printers.testSquare'), transform: identityTransform(x0 + 20, y0 + 20), width: 50, height: 50 },
+      { id: newId('ell'), type: 'ellipse', name: t('printers.testCircle'), transform: identityTransform(x0 + 115, y0 + 45), rx: 20, ry: 20 },
       {
         id: newId('txt'),
         type: 'text',
-        name: 'Handwriting test',
-        text: 'The quick brown fox jumps over the lazy dog.\nÄrger über Größe – 0123456789',
+        name: t('cal.test-handwriting'),
+        text: t('printers.testText'),
         font: firstHandwritingFont(app.profiles) ?? { kind: 'single-line', fontId: DEFAULT_FONT_ID },
         xHeight: 3,
         width: 150,
@@ -186,7 +187,7 @@ function PrinterEditor({ id }: { id: string }) {
       await api.documents.put(doc.id, doc);
       await app.refreshDocuments();
       toast(t('printers.testDocCreated'));
-      navigate({ name: 'plot', id: doc.id });
+      navigate({ name: 'plot', id: doc.id, printerId: p.id });
     } catch (e) {
       toast(errorMessage(e), 'err');
     }
@@ -222,9 +223,12 @@ function PrinterEditor({ id }: { id: string }) {
       </div>
     ),
     'test-lines': (
-      <button className="btn small" onClick={createTestDoc}>
-        <FileText size={14} /> {t('printers.testDoc')}
-      </button>
+      <div className="section">
+        {dirty && <span className="hint">{t('printers.saveFirst')}</span>}
+        <button className="btn small" disabled={dirty} onClick={createTestDoc} data-testid="calibration-page">
+          <FileText size={14} /> {t('printers.testDoc')}
+        </button>
+      </div>
     ),
   };
 
@@ -242,7 +246,7 @@ function PrinterEditor({ id }: { id: string }) {
         }} />
         {bad.map((f, i) => (
           <Notice key={i} kind={f.severity === 'danger' ? 'err' : 'warn'}>
-            {f.code} · line {f.line}: <span className="mono">{f.text}</span>
+            {t('link.issueLine', { line: f.line, text: gcodeFindingName(t, f.code) })} <span className="mono">{f.text}</span>
           </Notice>
         ))}
       </label>
@@ -305,7 +309,7 @@ function PrinterEditor({ id }: { id: string }) {
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
                   <div className="btn-row" style={{ justifyContent: 'space-between' }}>
                     <strong>{t(`cal.${step}` as MessageKey)}</strong>
-                    {required && !done && <span className="badge warn">required</span>}
+                    {required && !done && <span className="badge warn">{t('printers.required')}</span>}
                   </div>
                   <p className="muted" style={{ fontSize: 13 }}>
                     {t(`cal.${step}.d` as MessageKey)}

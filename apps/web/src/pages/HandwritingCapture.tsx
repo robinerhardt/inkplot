@@ -63,7 +63,7 @@ export function CaptureView({
   const app = useApp();
   const toast = useToast();
   const confirm = useConfirm();
-  const [source, setSource] = useState('set:lowercase');
+  const [source, setSource] = useState(app.settings.language === 'ja' ? 'set:hiragana' : 'set:lowercase');
   const [doc, setDoc] = useState<{ id: string; text: string } | null>(null);
   const docRequest = useRef(0);
   const [editing, setEditing] = useState<CustomCollection | 'new' | null>(null);
@@ -78,7 +78,7 @@ export function CaptureView({
     return uses ? [...uses.keys()] : [];
   }, [kind, sourceId, collections, uses]);
 
-  const [target, setTarget] = useState('a');
+  const [target, setTarget] = useState(source === 'set:hiragana' ? 'あ' : 'a');
   const [custom, setCustom] = useState(initialCustom ?? '');
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [strokes, setStrokes] = useState<number[][][]>([]);
@@ -210,6 +210,8 @@ export function CaptureView({
     reset();
   };
   const selectSource = (v: string) => {
+    const n = ++docRequest.current;
+    setDoc(null);
     setSource(v);
     reset();
     setCustom('');
@@ -217,7 +219,6 @@ export function CaptureView({
     if (k === 'set') setTarget(BUILTIN_COLLECTIONS.find((c) => c.id === id)?.chars[0] ?? 'a');
     else if (k === 'col') setTarget(collections.find((c) => c.id === id)?.chars[0] ?? 'a');
     else {
-      const n = ++docRequest.current;
       api.documents
         .get(id)
         .then((d) => {
@@ -227,7 +228,11 @@ export function CaptureView({
           const first = suggestCaptures(style, { text }, 1)[0]?.grapheme ?? [...textUsage(text).keys()][0];
           if (first) setTarget(first);
         })
-        .catch((e) => toast(errorMessage(e), 'err'));
+        .catch((e) => {
+          if (n !== docRequest.current) return;
+          selectSource(app.settings.language === 'ja' ? 'set:hiragana' : 'set:lowercase');
+          toast(errorMessage(e), 'err');
+        });
     }
   };
   const advance = () => {
@@ -312,7 +317,8 @@ export function CaptureView({
     <div className="section">
       <div className="card section">
         <div className="btn-row">
-          <select className="input small" style={{ width: 240 }} value={source} onChange={(e) => selectSource(e.currentTarget.value)} aria-label={t('hw.charSet')}>
+          <label className="field-label" htmlFor="capture-set">{t('hw.charSet')}</label>
+          <select id="capture-set" className="input small" style={{ width: 240 }} value={source} onChange={(e) => selectSource(e.currentTarget.value)} aria-label={t('hw.charSet')}>
             {GROUPS.map((g) => (
               <optgroup key={g} label={t(`hw.group.${g}` as MessageKey)}>
                 {BUILTIN_COLLECTIONS.filter((c) => c.group === g).map((c) => (
@@ -368,6 +374,8 @@ export function CaptureView({
         </div>
         {loadingDoc ? (
           <p className="faint">{t('hw.loadingDoc')}</p>
+        ) : kind === 'doc' && !chars.length ? (
+          <Notice>{t('hw.noText')}</Notice>
         ) : suggestions.length > 0 ? (
           <div className="btn-row" aria-label={t('hw.captureNext')}>
             <span className="field-label">{t('hw.captureNext')}</span>
@@ -400,7 +408,7 @@ export function CaptureView({
             ))}
           </div>
         )}
-        <div className="char-grid" role="listbox" aria-label={t('hw.charSet')}>
+        <div className="char-grid" role="group" aria-label={t('hw.charSet')}>
           {chars.map((ch) => {
             const n = counts.get(ch) ?? 0;
             const goal = captureTarget(ch, uses?.get(ch) ?? 0);
@@ -408,8 +416,7 @@ export function CaptureView({
             return (
               <button
                 key={ch}
-                role="option"
-                aria-selected={on}
+                aria-pressed={on}
                 className={`char-cell ${n === 0 ? 'missing' : n >= goal ? 'good' : ''}`}
                 lang={textLang(ch)}
                 onClick={() => choose(ch)}
@@ -422,7 +429,7 @@ export function CaptureView({
           })}
         </div>
       </div>
-      <div className="card section">
+      <div className="card section" hidden={kind === 'doc' && !chars.length}>
         <div className="btn-row" style={{ justifyContent: 'space-between' }}>
           <div className="btn-row">
             <span className="target-glyph" aria-live="polite" lang={textLang(current)} style={written.length > 2 ? { fontSize: 24 } : undefined}>
@@ -496,6 +503,7 @@ export function CaptureView({
         ) : (
           <div ref={wrapRef} className="capture-pad" data-testid="capture-pad">
             <canvas
+              aria-label={t('hw.writeHere', { g: current })}
               ref={canvasRef}
               style={{ width: size.w, height: size.h }}
               onPointerDown={(e) => {

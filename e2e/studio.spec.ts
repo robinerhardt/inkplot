@@ -48,12 +48,19 @@ test('consent and kana capture', async ({ page }) => {
   await page.getByTestId('create-profile').click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('main').getByLabel('Name', { exact: true })).toHaveValue('Synthetic kana');
-  await page.getByPlaceholder('Custom grapheme, pair or word').fill('ノ');
+  await page.getByPlaceholder('Character, pair or word').fill('ノ');
   await stroke(page, page.getByTestId('capture-pad').locator('canvas'));
   await page.getByTestId('save-sample').click();
   const path = '/api/profiles/' + page.url().split('/').pop();
   await expect.poll(async () => (await (await page.request.get(path)).json()).styles[0].samples)
     .toMatchObject([{ grapheme: 'ノ', strokes: [{ points: expect.any(Array) }] }]);
+  await page.getByRole('button', { name: 'Samples', exact: true }).click();
+  const cell = page.locator('.sample-cell');
+  await cell.getByLabel('Exclude from generation').click();
+  await cell.getByLabel('Include in generation').click();
+  await cell.getByLabel('Delete').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(cell).toHaveCount(1);
   await page.getByRole('button', { name: 'Test text' }).click();
   await page.locator('textarea').fill('ノあ鬱');
   await expect(page.locator('.issue-group.fallback')).toContainText('あ');
@@ -108,4 +115,29 @@ test('keyboard layer rename and dialog dismissal', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('train from a horizontal Japanese letter', async ({ page }) => {
+  await page.goto('/#/letter');
+  await page.getByTestId('letter-template').selectOption('genko-horizontal');
+  await page.getByTestId('letter-body').fill('ぬぬ');
+  await page.getByTestId('save-letter').click();
+  await expect(page).toHaveURL(/#\/letter\/.+/);
+  const id = page.url().split('/').pop();
+  await page.goto('/#/handwriting/prof_demo_synthetic');
+  await page.getByRole('combobox', { name: 'Character set', exact: true }).selectOption('doc:' + id);
+  await expect(page.locator('.target-glyph')).toHaveText('ぬ');
+  await expect(page.getByTestId('capture-pad')).toBeVisible();
+});
+
+test('calibration page retains its printer and respects the export lock', async ({ page }) => {
+  await page.goto('/#/printers/printer_e2e');
+  await page.getByTestId('calibration-page').click();
+  const printer = page.getByRole('combobox', { name: 'Printer', exact: true });
+  await expect(printer).toHaveValue('printer_e2e');
+  await expect(page.getByText(/Calibration incomplete/).first()).toBeVisible();
+  await expect(page.getByTestId('export-gcode')).toBeDisabled();
+  await printer.selectOption('');
+  await expect(page.getByText(/Calibration incomplete/)).toHaveCount(0);
+  await expect(page.getByTestId('export-dryrun')).toBeDisabled();
 });

@@ -76,7 +76,7 @@ export function HandwritingPage({ id }: { id?: string }) {
                 </a>
               </div>
             </div>
-            {signatures ? <SignatureLibrary /> : profile ? <ProfileView key={profile.id} profile={profile} /> : <Notice kind="err">404</Notice>}
+            {signatures ? <SignatureLibrary /> : profile ? <ProfileView key={profile.id} profile={profile} /> : <Notice kind="err">{t('hw.notFound')}</Notice>}
           </div>
         )}
       </div>
@@ -99,6 +99,7 @@ function NewProfileDialog({ onClose }: { onClose: () => void }) {
     }
     const p = createProfile(name.trim() || t('common.untitled'), { confirmed: true, date: new Date().toISOString(), ...(note.trim() ? { note: note.trim() } : {}) });
     try {
+      p.styles[0]!.name = t('hw.everyday');
       await app.saveProfile(p);
       onClose();
       navigate({ name: 'handwriting', id: p.id });
@@ -329,6 +330,7 @@ function JoinToggles({ s, xHeight, onChange }: { s: HandwritingSample; xHeight: 
 
 function SamplesView({ style, onSave }: { style: HandwritingStyle; onSave: (s: HandwritingStyle) => Promise<unknown> }) {
   const t = useT();
+  const confirm = useConfirm();
   const graphemes = useMemo(() => [...new Set(style.samples.map((s) => s.grapheme))].sort((a, b) => a.localeCompare(b)), [style.samples]);
   const [filter, setFilter] = useState<string>('');
   const list = style.samples.filter((s) => !filter || s.grapheme === filter);
@@ -347,7 +349,7 @@ function SamplesView({ style, onSave }: { style: HandwritingStyle; onSave: (s: H
         </select>
       </div>
       {list.length === 0 ? (
-        <p className="muted">{t('hw.noSamples', { g: filter || '…' })}</p>
+        <p className="muted">{filter ? t('hw.noSamples', { g: filter }) : t('hw.firstSample')}</p>
       ) : (
         <div className="sample-grid">
           {list.slice(0, 600).map((s) => (
@@ -362,7 +364,9 @@ function SamplesView({ style, onSave }: { style: HandwritingStyle; onSave: (s: H
                 <button className="icon-btn small" title={s.weight === 0 ? t('hw.enable') : t('hw.disable')} aria-label={s.weight === 0 ? t('hw.enable') : t('hw.disable')} onClick={() => update(s.id, (x) => ({ ...x, weight: x.weight === 0 ? 1 : 0 }))}>
                   {s.weight === 0 ? <RotateCcw size={13} /> : <Ban size={13} />}
                 </button>
-                <button className="icon-btn small" title={t('common.delete')} aria-label={t('common.delete')} onClick={() => update(s.id, () => null)}>
+                <button className="icon-btn small" title={t('common.delete')} aria-label={t('common.delete')} onClick={async () => {
+                  if (await confirm(t('hw.removeSample', { g: s.grapheme }), { danger: true, confirmLabel: t('common.delete') })) await update(s.id, () => null);
+                }}>
                   <Trash2 size={13} />
                 </button>
               </div>

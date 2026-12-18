@@ -9,7 +9,7 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 - Hardened XML, SVG, ZIP and G-code parsing, prevented HTTP caching of private API
   data and extended the Docker smoke test to ARM64. Updated Playwright to 1.66.1.
-
+- Improved first-use hints and sample management in all three languages. Capture now ignores stale document responses. Calibration pages retain the saved printer and Plot Studio clears stale export permissions on selection changes.
 - Added Chromium and WebKit workflows, viewport checks, axe audits, static security
   checks, dependency updates and version consistency checks.
 - Improved keyboard access to layer and object selection, control names, headings and
@@ -17,7 +17,8 @@ here. Document, backup and handwriting formats have independent schema versions.
 - Removed registry publication from CI. The About screen reads the package version.
 - Fixed first-use language selection for Japanese and German browsers. Saved server
   preferences still apply across devices.
-- Added reproducible light, dark and Japanese screenshots with synthetic writing.
+- Added a bilingual Mount Fuji postcard, a handwriting comparison and a brighter dark wordmark. Screenshots use reproducible synthetic data.
+- Added a TrueNAS Compose example and a staged Sidewinder X1 test checklist.
 - Existing data formats and calibration requirements are unchanged.
 
 ## 0.1.0 (development baseline)
