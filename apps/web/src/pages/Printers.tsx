@@ -5,6 +5,8 @@ import {
   CALIBRATION_STEPS,
   calibrationStatus,
   createDocument,
+  DEFAULT_CONTACT_PAPER_MM,
+  PAPER_THICKNESS,
   DEFAULT_FONT_ID,
   DEFAULT_MOTION,
   genericProfile,
@@ -191,7 +193,21 @@ function PrinterEditor({ id }: { id: string }) {
   };
 
   const stepFields: Partial<Record<CalibrationStepId, React.ReactNode>> = {
-    'pen-contact': <NumField label="Z" title={t('printers.zDown')} value={p.pen.zDown} allowEmpty step={0.1} suffix="mm" onChange={(v) => upd((x) => ({ ...x, pen: { ...x.pen, zDown: v } }))} />,
+    'pen-contact': (
+      <div style={{ display: 'grid', gap: 4 }}>
+        <NumField label="Z" title={t('printers.zDown')} value={p.pen.zDown} allowEmpty step={0.1} suffix="mm" onChange={(v) => upd((x) => ({ ...x, pen: { ...x.pen, zDown: v } }))} />
+        <span className="faint" style={{ fontSize: 12, marginTop: 4 }}>{t('printers.contactPaperLabel')}</span>
+        <NumField
+          title={t('printers.contactPaper')}
+          value={p.pen.paperThickness ?? DEFAULT_CONTACT_PAPER_MM}
+          min={PAPER_THICKNESS.min}
+          max={PAPER_THICKNESS.max}
+          step={0.01}
+          suffix="mm"
+          onChange={(v) => v !== null && upd((x) => ({ ...x, pen: { ...x.pen, paperThickness: v } }))}
+        />
+      </div>
+    ),
     'pen-clearance': <NumField label="Z" title={t('printers.zUp')} value={p.pen.zUp} allowEmpty step={0.1} suffix="mm" onChange={(v) => upd((x) => ({ ...x, pen: { ...x.pen, zUp: v } }))} />,
     'xy-offset': (
       <div className="grid2">

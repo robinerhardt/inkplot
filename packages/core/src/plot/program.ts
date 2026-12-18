@@ -3,7 +3,8 @@ import type { Vec2 } from '../geometry/index.js';
 import type { Pen } from '../document/types.js';
 import type { PrinterProfile } from '../printer/types.js';
 import type { PlotPath } from './collect.js';
-import { DEFAULT_MOTION, type MotionLimits } from './motion.js';
+import { DEFAULT_MOTION, PREVIEW_FEEDS, type MotionLimits } from './motion.js';
+import { paperAdjustment, type PaperType } from './paper.js';
 
 /** Device-independent plot program in machine (nozzle) coordinates. Page coordinates are kept for display. */
 export type PlotOp =
@@ -32,6 +33,8 @@ export interface PlotProgram {
   startAt: number;
   /** The pen in the holder once the program has run (null: unknown). */
   penAtEnd: string | null;
+  /** The paper type it was built for, and how much higher than calibrated the pen goes for it (absent: the calibration paper). */
+  paper?: { name: string; thickness: number; lift: number; thinner: boolean };
   start: Vec2;
 }
 
@@ -101,6 +104,8 @@ export interface BuildOptions {
    * holder unless the program uses several pens.
    */
   holder?: string | null;
+  /** The paper to plot on: thicker paper raises the pen, and its highest drawing speed applies. Absent: the calibration paper. */
+  paper?: PaperType | null;
 }
 
 /**
@@ -111,12 +116,15 @@ export interface BuildOptions {
 export function buildProgram(paths: readonly PlotPath[], pens: readonly Pen[], profile: PrinterProfile | null, opts: BuildOptions = {}): PlotProgram {
   const preview = opts.preview || !profile;
   const placement = preview ? PREVIEW_PLACEMENT : placementFromProfile(profile!);
-  const zUp = preview ? (profile?.pen.zUp ?? 2) : profile!.pen.zUp;
+  const zUpRaw = preview ? (profile?.pen.zUp ?? 2) : profile!.pen.zUp;
   const zDownRaw = preview ? (profile?.pen.zDown ?? 0) : profile!.pen.zDown;
-  if (zUp === null || zUp === undefined) throw new CalibrationRequiredError(['pen.zUp']);
+  if (zUpRaw === null || zUpRaw === undefined) throw new CalibrationRequiredError(['pen.zUp']);
   if (!opts.dryRun && (zDownRaw === null || zDownRaw === undefined)) throw new CalibrationRequiredError(['pen.zDown']);
-  const zDown = opts.dryRun ? zUp : zDownRaw!;
-  const feeds = profile ? { ...profile.feeds } : { draw: 30, travel: 60, z: 5 };
+  const paper = paperAdjustment(opts.paper, profile);
+  const raise = (z: number) => Math.round((z + paper.lift) * 1000) / 1000;
+  const zUp = raise(zUpRaw);
+  const zDown = opts.dryRun ? zUp : raise(zDownRaw!);
+  const feeds = { ...(profile ? profile.feeds : PREVIEW_FEEDS), draw: paper.draw };
   const penById = new Map(pens.map((p) => [p.id, p]));
   const ops: PlotOp[] = [];
   if (opts.pageIndex !== undefined) ops.push({ k: 'page', index: opts.pageIndex });
@@ -165,6 +173,7 @@ export function buildProgram(paths: readonly PlotPath[], pens: readonly Pen[], p
     paths: [...paths],
     startAt,
     penAtEnd: currentPen,
+    ...(opts.paper ? { paper: { name: opts.paper.name, thickness: opts.paper.thickness, lift: paper.lift, thinner: paper.thinner } } : {}),
     start: [0, 0],
   };
 }
@@ -183,7 +192,7 @@ export interface SheetPaths {
  * change is asked for only where the next stroke needs another pen. `holder` is the pen in the holder
  * before the first sheet; left out, the first pen is asked for at the start if the job uses several.
  */
-export function buildJob(sheets: readonly SheetPaths[], profile: PrinterProfile | null, opts: Pick<BuildOptions, 'dryRun' | 'preview' | 'holder'> = {}): PlotProgram[] {
+export function buildJob(sheets: readonly SheetPaths[], profile: PrinterProfile | null, opts: Pick<BuildOptions, 'dryRun' | 'preview' | 'holder' | 'paper'> = {}): PlotProgram[] {
   const used = new Set<string>();
   for (const s of sheets) for (const p of s.paths.slice(Math.max(0, s.startAt ?? 0))) if (p.points.length) used.add(p.penId);
   let holder: string | null | undefined = opts.holder !== undefined ? opts.holder : used.size > 1 ? null : undefined;

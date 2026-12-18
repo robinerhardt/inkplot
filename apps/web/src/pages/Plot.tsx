@@ -7,12 +7,14 @@ import {
   calibrationStatus,
   CalibrationRequiredError,
   checkProgramSafety,
+  DEFAULT_CONTACT_PAPER_MM,
   documentSignatures,
   exportGcode,
   exportGcodeJob,
   exportPlotPdf,
   exportPlotSvg,
   pageFileName,
+  paperAdjustment,
   plotPage,
   SafetyError,
   segmentAt,
@@ -68,7 +70,11 @@ export function PlotPage({ id }: { id?: string }) {
   const [sheetFile, setSheetFile] = useState<'one' | 'zip'>('one');
   const [resume, setResume] = useState(false);
   const [startAt, setStartAt] = useState(0);
+  const [paperId, setPaperId] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const papers = app.settings.papers ?? [];
+  /** The paper type chosen (null: the paper the printer was calibrated on). */
+  const paper = papers.find((p) => p.id === paperId) ?? null;
 
   useEffect(() => {
     if (!docId) return;
@@ -112,6 +118,7 @@ export function PlotPage({ id }: { id?: string }) {
         dryRun: !!usable && calib.missingValues.includes('pen.zDown'),
         startAt: from,
         holder: penInHolder(doc),
+        paper,
       });
       if (usable && printer) safety = checkProgramSafety(program, printer, { page });
     } catch (e) {
@@ -130,7 +137,7 @@ export function PlotPage({ id }: { id?: string }) {
       startAt: from,
       done: paths.slice(0, from),
     };
-  }, [doc, pageIndex, optimize, printer, calib, app.resolver, resume, startAt]);
+  }, [doc, pageIndex, optimize, printer, calib, app.resolver, resume, startAt, paper]);
 
   const signatures = useMemo(() => (doc ? documentSignatures(doc) : []), [doc]);
 
@@ -171,7 +178,7 @@ export function PlotPage({ id }: { id?: string }) {
   /** G-code for one page; throws SafetyError / CalibrationRequiredError like the single export. */
   const gcodeFor = (plot: Pick<PagePlot, 'paths' | 'pens'>, index: number, dryRun: boolean) => {
     const pg = doc.pages[index]!;
-    const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun, startAt: startFor(index), holder: penInHolder(doc) });
+    const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun, startAt: startFor(index), holder: penInHolder(doc), paper });
     return exportGcode(program, printer!, { page: pg }, { documentName: doc.name, pageLabel: pg.name ?? t('editor.page', { n: index + 1 }) });
   };
 
@@ -180,7 +187,8 @@ export function PlotPage({ id }: { id?: string }) {
    * each new sheet. Throws like the exports; a failing page is named.
    */
   const gcodeFile = (dry: boolean): PreparedFile & { empty: string[] } => {
-    if (!all) return { file: `${base}${dry ? '-dryrun' : ''}.gcode`, text: gcodeFor(computed, pageIndex, dry), sheets: 1, pages: [pageIndex], empty: [] };
+    const paperName = paper ? { paper: paper.name } : {};
+    if (!all) return { file: `${base}${dry ? '-dryrun' : ''}.gcode`, text: gcodeFor(computed, pageIndex, dry), sheets: 1, pages: [pageIndex], empty: [], ...paperName };
     const plots = doc.pages.map((_, i) => plotPage(doc, i, app.resolver, { optimize }));
     // Continuing an interrupted plot: the pages before this one are done, and so is the start of this one.
     const wanted = resume ? plots.filter((p) => p.index >= pageIndex) : plots;
@@ -191,7 +199,7 @@ export function PlotPage({ id }: { id?: string }) {
       const programs = buildJob(
         used.map((p) => ({ paths: p.paths, pens: p.pens, pageIndex: p.index, startAt: startFor(p.index) })),
         printer!,
-        { dryRun: dry, holder: penInHolder(doc) },
+        { dryRun: dry, holder: penInHolder(doc), paper },
       );
       sheets = programs.map((program, k) => ({ program, ctx: { page: doc.pages[used[k]!.index]! }, label: labelOf(used[k]!.index) }));
       return {
@@ -200,11 +208,43 @@ export function PlotPage({ id }: { id?: string }) {
         sheets: sheets.length,
         pages: used.map((p) => p.index),
         empty: wanted.filter((p) => !used.includes(p)).map((p) => labelOf(p.index)),
+        ...paperName,
       };
     } catch (e) {
       const page = e instanceof SafetyError ? sheets[e.sheet]?.label : undefined;
       throw page ? new Error(t('plot.pageFailed', { page, message: failure(e) })) : e;
     }
+  };
+
+  /** What the chosen paper changes on this printer. */
+  const paperInfo = (p: PrinterProfile) => {
+    if (!paper) {
+      return (
+        <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+          {t(papers.length ? 'plot.paperHint' : 'plot.paperNone')} <a href="#/settings">{t('nav.settings')} →</a>
+        </p>
+      );
+    }
+    const adj = paperAdjustment(paper, p);
+    const calibrated = formatNumber(lang, p.pen.paperThickness ?? DEFAULT_CONTACT_PAPER_MM, 2);
+    const notes = [
+      adj.lift > 0 ? t('plot.paperLift', { mm: formatNumber(lang, adj.lift, 2), calibrated }) : !adj.thinner ? t('plot.paperSame') : '',
+      adj.draw < p.feeds.draw ? t('plot.paperSpeed', { speed: formatNumber(lang, adj.draw, 1) }) : '',
+    ].filter(Boolean);
+    return (
+      <>
+        {adj.thinner && (
+          <Notice kind="warn">
+            {t('plot.paperThinner', { calibrated })}
+          </Notice>
+        )}
+        {notes.length > 0 && (
+          <p className="faint" style={{ fontSize: 12, margin: 0 }} data-testid="paper-info">
+            {notes.join(' ')}
+          </p>
+        )}
+      </>
+    );
   };
 
   /** After an interrupted plot: continue from a stroke of a page (the printer reported where it was). */
@@ -356,6 +396,22 @@ export function PlotPage({ id }: { id?: string }) {
                   ))}
                 </select>
               </label>
+              {printer && (
+                <>
+                  <label className="field">
+                    <span>{t('plot.paper')}</span>
+                    <select className="input" value={paper?.id ?? ''} onChange={(e) => setPaperId(e.currentTarget.value)} data-testid="paper-type">
+                      <option value="">{t('plot.paperCalibrated', { mm: formatNumber(lang, printer.pen.paperThickness ?? DEFAULT_CONTACT_PAPER_MM, 2) })}</option>
+                      {papers.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {formatNumber(lang, p.thickness, 2)} mm
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {paperInfo(printer)}
+                </>
+              )}
               {printer && calib && !calib.ready && (
                 <Notice kind="warn">
                   {t('printers.incomplete')}: {calibrationTodo(calib, t).join(' · ')}{' '}

@@ -24,7 +24,10 @@ import {
   validateDocument,
   validatePrinterProfile,
   ValidationError,
+  paperAdjustment,
+  validatePaperTypes,
   type InkDocument,
+  type PaperType,
   type PlotPath,
   type PrinterProfile,
 } from '../src/index.js';
@@ -314,5 +317,64 @@ describe('collectPlotPaths with groups', () => {
     expect(paths.map((p) => p.penId)).toEqual([doc.pens[0]!.id, 'red']);
     expect(pens.map((p) => p.id).sort()).toEqual([doc.pens[0]!.id, 'red'].sort());
     expect(paths[1]!.points[0]).toEqual([10, 25]);
+  });
+});
+
+describe('paper types', () => {
+  const doc = docWithShapes();
+  const { paths, pens } = collectPlotPaths(doc, 0, NO_RESOURCES);
+  const page = doc.pages[0]!;
+  const card: PaperType = { id: 'paper_card', name: 'Card 300 g/m²', thickness: 0.35, drawSpeed: 15 };
+
+  it('raises the pen by the extra thickness and never lowers it', () => {
+    const p = calibrated(); // contact height 1.2 found on 0.1 mm paper (the default), pen up 3
+    expect(paperAdjustment(card, p)).toEqual({ lift: 0.25, draw: 15, thinner: false });
+    const prog = buildProgram(paths, pens, p, { paper: card });
+    expect([prog.zDown, prog.zUp]).toEqual([1.45, 3.25]);
+    expect(prog.feeds.draw).toBe(15);
+    expect(prog.feeds.travel).toBe(p.feeds.travel);
+    expect(prog.paper).toEqual({ name: card.name, thickness: 0.35, lift: 0.25, thinner: false });
+    const g = exportGcode(prog, p, { page }, { date: new Date(0) });
+    expect(inspectGcode(g).zRange![0]).toBe(1.45);
+    expect(g).toMatch(/^G1 Z3.25 /m);
+    expect(g).toContain('; Paper: Card 300 g/m² (0.35 mm); pen 0.25 mm higher than calibrated');
+    expect(g).toContain(`F${15 * 60}`);
+    expect(g).not.toContain(`F${p.feeds.draw * 60} `);
+
+    // A dry run keeps the pen up, raised the same way.
+    const dry = buildProgram(paths, pens, p, { paper: card, dryRun: true });
+    expect([dry.zDown, dry.zUp]).toEqual([3.25, 3.25]);
+
+    // Thinner than the calibration paper: the calibrated heights stay.
+    const thin = { id: 'paper_thin', name: 'Thin', thickness: 0.06 };
+    expect(paperAdjustment(thin, p)).toEqual({ lift: 0, draw: p.feeds.draw, thinner: true });
+    const t = buildProgram(paths, pens, p, { paper: thin });
+    expect([t.zDown, t.zUp, t.feeds.draw]).toEqual([1.2, 3, p.feeds.draw]);
+    expect(exportGcode(t, p, { page })).toContain('thinner than the calibration paper, pen not lowered');
+
+    // The profile can say which paper the contact height was found on; a paper speed never speeds up.
+    p.pen.paperThickness = 0.35;
+    expect(paperAdjustment({ thickness: 0.35, drawSpeed: 500 }, p)).toEqual({ lift: 0, draw: p.feeds.draw, thinner: false });
+    expect(buildProgram(paths, pens, p, {}).paper).toBeUndefined();
+  });
+
+  it('keeps raised moves inside the machine limits', () => {
+    const p = calibrated();
+    p.limits.zMax = 4;
+    const prog = buildProgram(paths, pens, p, { paper: { id: 'paper_board', name: 'Board', thickness: 2 } });
+    expect(prog.zUp).toBeCloseTo(4.9);
+    expect(checkProgramSafety(prog, p, { page }).issues.map((i) => i.code)).toContain('z-range');
+    expect(() => exportGcode(prog, p, { page })).toThrow(SafetyError);
+  });
+
+  it('validates saved paper types and the calibration paper', () => {
+    expect(validatePaperTypes([card, { id: 'paper_a', name: 'Office 80 g/m²', thickness: 0.1 }])).toHaveLength(2);
+    for (const bad of [[{ ...card, thickness: 0 }], [{ ...card, thickness: 6 }], [{ ...card, drawSpeed: 0 }], [card, card], [{ ...card, id: 'a/b' }], [{ ...card, name: 3 }], 'x']) {
+      expect(() => validatePaperTypes(bad)).toThrow(ValidationError);
+    }
+    expect(() => paperAdjustment({ thickness: Number.NaN }, null)).toThrow(RangeError);
+    const p = calibrated();
+    expect(validatePrinterProfile({ ...p, pen: { ...p.pen, paperThickness: 0.3 } }).pen.paperThickness).toBe(0.3);
+    expect(() => validatePrinterProfile({ ...p, pen: { ...p.pen, paperThickness: -1 } })).toThrow(ValidationError);
   });
 });

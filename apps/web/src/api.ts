@@ -11,6 +11,8 @@ import {
   type HandwritingProfile,
   type InkDocument,
   type KanjiVgFont,
+  type PaperType,
+  type Pen,
   type PrinterProfile,
   type PrinterSummary,
   type ProfileSummary,
@@ -26,6 +28,10 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   language: Lang;
   defaultPrinterId: string | null;
+  /** Saved pens, to add to any document (absent in settings from older versions). */
+  pens?: Pen[];
+  /** Paper types to choose in Plot Studio (absent in settings from older versions). */
+  papers?: PaperType[];
 }
 
 export class ApiError extends Error {

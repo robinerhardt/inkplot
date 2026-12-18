@@ -135,7 +135,7 @@ need the writer's own samples.
 | --- | --- | --- |
 | Travel optimisation that keeps handwriting order | Tested | |
 | Configurable writing and travel speeds | Tested | Per printer profile |
-| Multiple printer, pen and paper profiles | Partial | Printer profiles; pens are per document; no paper profiles |
+| Multiple printer, pen and paper profiles | Tested, verified in browser | Printer profiles; saved pens (kept with the settings, added to any document); paper types: thickness raises both pen heights by the difference to the calibration paper (never lowers them), optional highest drawing speed. Not tried on a printer |
 | Calibration test patterns | Verified in browser | One combined test page |
 | Plot duration estimates | Tested | Acceleration, junction-deviation cornering and look-ahead, from the printer profile (`plot/motion.ts`); pen changes and USB transfer limits are not counted. Not compared with a stopwatch on a real printer yet |
 | Manual pen changes for multi-colour documents | Tested | Pause with a message; in multi-page files the pen carries over from sheet to sheet |

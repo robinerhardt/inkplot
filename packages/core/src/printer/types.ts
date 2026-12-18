@@ -55,6 +55,8 @@ export interface PrinterProfile {
     zDown: number | null;
     /** Z for pen-up moves. Null until calibrated. */
     zUp: number | null;
+    /** Thickness of the paper the contact height was found on (mm); 0.1 if absent. Paper types are measured against it. */
+    paperThickness?: number;
   };
   /** Feed rates in mm/s. */
   feeds: { draw: number; travel: number; z: number };

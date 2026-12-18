@@ -23,6 +23,9 @@ export interface MotionLimits {
 /** Cautious values for a stock printer; the planner's real values come from `M503` and similar. */
 export const DEFAULT_MOTION: MotionLimits = { accel: 500, zAccel: 100, junctionDeviation: 0.013 };
 
+/** Speeds (mm/s) for previews and estimates without a printer profile. */
+export const PREVIEW_FEEDS: Readonly<{ draw: number; travel: number; z: number }> = { draw: 30, travel: 60, z: 5 };
+
 /** Seconds for a straight move of length `l` entered at `v0`, left at `v1`, cruising at `vn`. */
 export function moveTime(l: number, v0: number, v1: number, vn: number, a: number): number {
   if (!(l > 0)) return 0;

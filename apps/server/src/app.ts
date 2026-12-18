@@ -14,11 +14,15 @@ import {
   validateKanjiVgFont,
   validatePrinterProfile,
   validateProfile,
+  validatePaperTypes,
+  validateSavedPens,
   validateSignature,
   ValidationError,
   type DocumentSummary,
   type HandwritingProfile,
   type InkDocument,
+  type PaperType,
+  type Pen,
   type PrinterProfile,
   type PrinterSummary,
   type ProfileSummary,
@@ -48,9 +52,16 @@ export interface Settings {
   theme: 'system' | 'light' | 'dark';
   language: 'en' | 'de' | 'ja';
   defaultPrinterId: string | null;
+  /** Saved pens, to add to any document. */
+  pens: Pen[];
+  /** Paper types to choose in Plot Studio. */
+  papers: PaperType[];
 }
 
-const DEFAULT_SETTINGS: Settings = { theme: 'system', language: 'en', defaultPrinterId: null };
+const DEFAULT_SETTINGS: Settings = { theme: 'system', language: 'en', defaultPrinterId: null, pens: [], papers: [] };
+
+/** Lists kept with the settings; a client that leaves one out keeps the stored one. */
+const SETTINGS_LISTS = ['pens', 'papers'] as const;
 
 function validateSettings(data: unknown): Settings {
   if (typeof data !== 'object' || data === null) throw new ValidationError(['$: expected object']);
@@ -59,8 +70,20 @@ function validateSettings(data: unknown): Settings {
   if (!['system', 'light', 'dark'].includes(d.theme as string)) issues.push('$.theme: invalid');
   if (!['en', 'de', 'ja'].includes(d.language as string)) issues.push('$.language: invalid');
   if (d.defaultPrinterId !== null && (typeof d.defaultPrinterId !== 'string' || d.defaultPrinterId.length > 64)) issues.push('$.defaultPrinterId: invalid');
+  const list = <T>(v: unknown, validate: (v: unknown) => T[]): T[] => {
+    if (v === undefined) return [];
+    try {
+      return validate(v);
+    } catch (e) {
+      if (!(e instanceof ValidationError)) throw e;
+      issues.push(...e.issues);
+      return [];
+    }
+  };
+  const pens = list(d.pens, validateSavedPens);
+  const papers = list(d.papers, validatePaperTypes);
   if (issues.length) throw new ValidationError(issues);
-  return { theme: d.theme as Settings['theme'], language: d.language as Settings['language'], defaultPrinterId: d.defaultPrinterId as string | null };
+  return { theme: d.theme as Settings['theme'], language: d.language as Settings['language'], defaultPrinterId: d.defaultPrinterId as string | null, pens, papers };
 }
 
 export interface BackupLimits {
@@ -203,15 +226,22 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     });
   }
 
-  app.get('/api/settings', async () => {
+  const readSettings = async (): Promise<Settings> => {
     try {
       return validateSettings(JSON.parse(await fs.readFile(settingsFile, 'utf8')));
     } catch {
       return DEFAULT_SETTINGS;
     }
-  });
+  };
+  app.get('/api/settings', readSettings);
   app.put('/api/settings', async (req) => {
     const s = validateSettings(req.body);
+    // A client that does not know a list (an older version, or a change it saved offline before) keeps it.
+    const body = req.body as Record<string, unknown>;
+    if (SETTINGS_LISTS.some((k) => body[k] === undefined)) {
+      const stored = await readSettings();
+      for (const k of SETTINGS_LISTS) if (body[k] === undefined) (s[k] as unknown[]) = stored[k];
+    }
     await writeFileAtomic(settingsFile, JSON.stringify(s));
     return s;
   });

@@ -2,6 +2,7 @@
 import { newId } from '../random.js';
 import { Checker } from '../validate.js';
 import { DEFAULT_MOTION } from '../plot/motion.js';
+import { PAPER_THICKNESS } from '../plot/paper.js';
 import { PRINTER_FORMAT, PRINTER_VERSION, type CalibrationStepId, type PrinterProfile } from './types.js';
 
 export const CALIBRATION_STEPS: readonly CalibrationStepId[] = [
@@ -155,6 +156,7 @@ export function validatePrinterProfile(data: unknown): PrinterProfile {
       const v = d.pen[k];
       if (v !== null) c.num(`$.pen.${k}`, v, -500, 500);
     }
+    if (d.pen.paperThickness !== undefined) c.num('$.pen.paperThickness', d.pen.paperThickness, PAPER_THICKNESS.min, PAPER_THICKNESS.max);
   }
   if (c.obj('$.feeds', d.feeds)) for (const k of ['draw', 'travel', 'z'] as const) c.num(`$.feeds.${k}`, d.feeds[k], 0.1, 1000);
   if (c.obj('$.maxFeeds', d.maxFeeds)) {

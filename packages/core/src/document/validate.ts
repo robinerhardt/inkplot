@@ -1,7 +1,38 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { Checker, COLOR_RE, isPoint } from '../validate.js';
+import { Checker, COLOR_RE, isPoint, ValidationError } from '../validate.js';
 import { parsePathData } from '../geometry/svgpath.js';
-import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type InkDocument } from './types.js';
+import { DOCUMENT_FORMAT, DOCUMENT_VERSION, type InkDocument, type Pen } from './types.js';
+
+/** At most this many pens in the library of saved pens. */
+export const MAX_SAVED_PENS = 64;
+
+/** The library of saved pens (kept with the settings), checked like a document's pens. */
+export function validateSavedPens(data: unknown): Pen[] {
+  const c = new Checker();
+  const out: Pen[] = [];
+  if (c.arr('$.pens', data, MAX_SAVED_PENS)) {
+    const ids = new Set<string>();
+    data.forEach((p, i) => {
+      const path = `$.pens[${i}]`;
+      if (!c.obj(path, p)) return;
+      if (c.id(`${path}.id`, p.id)) {
+        if (ids.has(p.id)) c.fail(`${path}.id`, 'duplicate id');
+        ids.add(p.id);
+      }
+      c.str(`${path}.name`, p.name, 100);
+      if (typeof p.color !== 'string' || !COLOR_RE.test(p.color)) c.fail(`${path}.color`, 'expected #rrggbb');
+      c.num(`${path}.width`, p.width, 0.01, 20);
+      out.push({ id: p.id as string, name: p.name as string, color: p.color as string, width: p.width as number });
+    });
+  }
+  if (c.issues.length) throw new ValidationError(c.issues);
+  return out;
+}
+
+/** Whether two pens are the same pen for the library: name, colour and width. */
+export function samePen(a: Pick<Pen, 'name' | 'color' | 'width'>, b: Pick<Pen, 'name' | 'color' | 'width'>): boolean {
+  return a.name.trim() === b.name.trim() && a.color.toLowerCase() === b.color.toLowerCase() && Math.abs(a.width - b.width) < 1e-9;
+}
 
 const MAX_PAGE_MM = 2000;
 const MAX_OBJECTS = 200_000;

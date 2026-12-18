@@ -33,6 +33,7 @@ export * from './plot/collect.js';
 export * from './plot/optimize.js';
 export * from './plot/motion.js';
 export * from './plot/program.js';
+export * from './plot/paper.js';
 export * from './plot/simulate.js';
 export * from './plot/svg-export.js';
 export * from './plot/pdf-export.js';

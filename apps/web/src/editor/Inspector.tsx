@@ -9,6 +9,7 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalSpaceAround,
+  BookmarkPlus,
   Dices,
   FileSignature,
   Plus,
@@ -19,9 +20,11 @@ import {
   createLayer,
   isEmptyBounds,
   marksToPaths,
+  MAX_SAVED_PENS,
   newId,
   PAPER_SIZES,
   findPaperSize,
+  samePen,
   type DocObject,
   type FillStyle,
   type FontRef,
@@ -33,10 +36,10 @@ import {
   type TextObject,
   type VariationPreset,
 } from '@inkplot/core';
-import { useT, type MessageKey } from '../i18n';
-import { NumField, Notice, Seg, useToast } from '../ui';
+import { formatNumber, useLang, useT, type MessageKey } from '../i18n';
+import { Dialog, errorMessage, NumField, Notice, Seg, useToast } from '../ui';
 import { inkStrokesOnPage, NewSignatureDialog } from '../components/Signatures';
-import { navigate } from '../store';
+import { navigate, useApp } from '../store';
 import { objectGeometry, selectionBounds } from '../components/render';
 import type { EditorApi } from './history';
 import { alignObjects, distributeObjects, editableIds, mapObjects, moveObject, rotateObject, scaleObject, selectedObjects, updatePage, type AlignMode } from './model';
@@ -495,6 +498,19 @@ function TextSection({
 function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkDocument }) {
   const t = useT();
   const toast = useToast();
+  const app = useApp();
+  const lang = useLang();
+  const [savingPens, setSavingPens] = useState(false);
+  const savedPens = app.settings.pens ?? [];
+  /** Saved pens this document does not have yet. */
+  const addablePens = savedPens.filter((s) => !doc.pens.some((p) => samePen(p, s)));
+  const savePen = (pen: InkDocument['pens'][number]) => {
+    const name = pen.name.trim() || t('names.newPen', { n: savedPens.length + 1 });
+    app
+      .updateSettings({ pens: [...savedPens, { id: newId('pen'), name, color: pen.color, width: pen.width }] })
+      .then(() => toast(t('editor.penSaved', { name })))
+      .catch((e: unknown) => toast(errorMessage(e), 'err'));
+  };
   const plotGuides = () => {
     // Ids are made outside the recipe: recipes must be pure.
     const layer = createLayer(t('editor.guidesLayer'));
@@ -603,6 +619,10 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
       <div className="panel-section">
         <div className="panel-title">
           <span>{t('editor.pens')}</span>
+          <span style={{ flex: 1 }} />
+          <button className="icon-btn small" title={t('editor.savePens')} aria-label={t('editor.savePens')} onClick={() => setSavingPens(true)} data-testid="save-pens">
+            <BookmarkPlus size={15} />
+          </button>
           <button
             className="icon-btn small"
             title={t('editor.addPen')}
@@ -641,6 +661,60 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
             </button>
           </div>
         ))}
+        {addablePens.length > 0 && (
+          <select
+            className="input small"
+            value=""
+            aria-label={t('editor.addSavedPen')}
+            disabled={doc.pens.length >= 64}
+            onChange={(e) => {
+              const pen = addablePens.find((p) => p.id === e.currentTarget.value);
+              if (pen) setPens([...doc.pens, { ...pen, id: newId('pen') }]);
+            }}
+            data-testid="add-saved-pen"
+          >
+            <option value="">{t('editor.addSavedPen')}</option>
+            {addablePens.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} · {p.color} · {formatNumber(lang, p.width, 2)} mm
+              </option>
+            ))}
+          </select>
+        )}
+        {savingPens && (
+          <Dialog
+            title={t('editor.savePens')}
+            onClose={() => setSavingPens(false)}
+            footer={
+              <button className="btn" onClick={() => setSavingPens(false)}>
+                {t('common.close')}
+              </button>
+            }
+          >
+            <p className="muted" style={{ marginTop: 0 }}>{t('editor.savePensHint')}</p>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+              {doc.pens.map((pen) => {
+                const saved = savedPens.some((s) => samePen(s, pen));
+                return (
+                  <li key={pen.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span aria-hidden="true" style={{ width: 16, height: 16, borderRadius: 4, background: pen.color, border: '1px solid var(--border)', flex: 'none' }} />
+                    <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{pen.name}</span>
+                    <span className="faint mono" style={{ fontSize: 12 }}>{formatNumber(lang, pen.width, 2)} mm</span>
+                    <button
+                      className="btn small"
+                      disabled={saved || savedPens.length >= MAX_SAVED_PENS}
+                      aria-label={saved ? t('editor.penIsSaved') : t('editor.savePen', { name: pen.name })}
+                      onClick={() => savePen(pen)}
+                      data-testid="save-pen"
+                    >
+                      {saved ? t('editor.penSavedShort') : t('common.save')}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </Dialog>
+        )}
       </div>
     </div>
   );

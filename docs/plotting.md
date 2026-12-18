@@ -33,11 +33,44 @@ file per page. For G-code you choose between:
 
 ## Pens
 
+Pens belong to a document. To use a pen in other documents, save it from the editor
+(the bookmark button above the pen list); saved pens are listed in Settings, go into
+backups and can be added to any document from its pen list.
+
 When the next stroke needs a different pen, the pen lifts, the head parks and the
 printer waits with the profile's pen-change G-code. In a multi-page file, the pen in the
 holder carries over from one sheet to the next. A change is asked for only where a
 stroke needs another pen. A document with more than one pen asks for its first pen at
 the start of every file, so you never plot with the wrong one by accident.
+
+## Paper types
+
+Card, envelopes and thick paper put their surface higher than the paper the contact
+height was found on, so the pen would press harder or drag across them when it travels.
+**Settings → Paper types** keeps a list of papers, each with its thickness and,
+optionally, a highest drawing speed. Choose one in Plot Studio under **Paper**:
+
+- On paper thicker than the calibration paper, pen-down and pen-up both go up by the
+  difference: the same pressure while drawing and the same clearance while travelling.
+- The pen is never lowered below the calibrated heights. On thinner paper the heights
+  stay as calibrated, and Plot Studio warns that the pen may not reach the paper. Find
+  the contact height again on that paper if lines are missing.
+- A highest drawing speed only ever slows the pen down (for absorbent paper, or ink that
+  needs time). Travel and pen-lift speeds stay the profile's.
+- The raised heights go through the same safety checks as everything else, so they
+  must stay inside the machine limits. The estimate, the preview and every export use
+  the adjusted values, and the G-code header names the paper and the extra height.
+
+The thickness of the calibration paper is entered with the contact height on the
+printer page; without it, InkPlot assumes 0.1 mm. Typical thicknesses: office paper
+80 g/m² ≈ 0.1 mm, 120 g/m² ≈ 0.15 mm, card 300 g/m² ≈ 0.35 mm. Envelopes vary: measure
+them with calipers where the pen writes, and leave out seams and flaps. With a
+[printer connection](printer-connections.md), the start dialog names the paper the
+uploaded file was made for.
+
+Paper types change the pen heights only by the thickness you enter. They have not been
+tried on a printer yet: check the first lines on a new paper before plotting a whole
+page.
 
 ## Time estimates
 

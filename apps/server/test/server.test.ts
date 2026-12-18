@@ -131,7 +131,7 @@ describe('storage API', () => {
   });
 
   it('persists settings', async () => {
-    expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null });
+    expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null, pens: [], papers: [] });
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
     expect((await app.inject('/api/settings')).json().language).toBe('de');
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'ja', defaultPrinterId: null } });
@@ -244,5 +244,41 @@ describe('requests from other sites', () => {
     const encoded = await app.inject({ method: 'PUT', url: '/%61pi/settings', headers: { 'sec-fetch-site': 'cross-site' }, payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
     expect(encoded.statusCode).toBe(403);
     expect((await app.inject({ method: 'POST', url: '/api/restore', headers: { 'sec-fetch-site': 'cross-site', 'content-type': 'application/zip' }, payload: Buffer.from('PK') })).statusCode).toBe(403);
+  });
+});
+
+describe('saved pens', () => {
+  const base = { theme: 'dark', language: 'de', defaultPrinterId: null };
+  const fine = { id: 'pen_fine', name: 'Fineliner', color: '#1a2b3c', width: 0.3 };
+
+  it('keeps a validated pen library with the settings', async () => {
+    expect((await app.inject('/api/settings')).json().pens).toEqual([]);
+    const saved = await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [fine] } });
+    expect(saved.json().pens).toEqual([fine]);
+    expect((await app.inject('/api/settings')).json()).toEqual({ ...base, pens: [fine], papers: [] });
+    // An older client without the field keeps the library; an empty list clears it.
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, theme: 'light' } })).json().pens).toEqual([fine]);
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [] } })).json().pens).toEqual([]);
+    for (const bad of [[{ ...fine, color: 'red' }], [fine, fine], [{ ...fine, width: 0 }], [{ ...fine, id: '../x' }], Array.from({ length: 65 }, (_, i) => ({ ...fine, id: `p${i}` }))]) {
+      expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: bad } })).statusCode).toBe(422);
+    }
+  });
+
+  it('keeps paper types the same way', async () => {
+    const card = { id: 'paper_card', name: 'Card', thickness: 0.35, drawSpeed: 15 };
+    await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [fine], papers: [card] } });
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [] } })).json()).toMatchObject({ pens: [], papers: [card] });
+    expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: base })).json()).toMatchObject({ pens: [], papers: [card] });
+    const bad = await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, papers: [{ ...card, thickness: 9 }] } });
+    expect(bad.statusCode).toBe(422);
+    expect((await app.inject('/api/settings')).json().papers).toEqual([card]);
+  });
+
+  it('goes into backups and comes back', async () => {
+    await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [fine] } });
+    const zip = new Uint8Array((await app.inject('/api/backup')).rawPayload);
+    await app.inject({ method: 'PUT', url: '/api/settings', payload: { ...base, pens: [] } });
+    expect((await app.inject({ method: 'POST', url: '/api/restore', headers: { 'content-type': 'application/zip' }, payload: Buffer.from(zip) })).statusCode).toBe(200);
+    expect((await app.inject('/api/settings')).json().pens).toEqual([fine]);
   });
 });

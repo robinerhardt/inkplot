@@ -90,6 +90,10 @@ export function exportGcodeJob(sheets: readonly JobSheet[], profile: PrinterProf
   c(`Estimated time: ${Math.round(total((s) => s.estimatedSeconds))} s, pen lifts: ${total((s) => s.penLifts)}, pen changes: ${total((s) => s.penChanges)}`);
   if (sheets.some((s) => s.program.startAt > 0)) c('Continues an interrupted plot: strokes before the first one below are left out.');
   c(`Pen Z: down ${fmt(zDown)} / up ${fmt(zUp)}; feeds mm/s: draw ${feeds.draw}, travel ${feeds.travel}, z ${feeds.z}`);
+  if (first.paper) {
+    const p = first.paper;
+    c(`Paper: ${p.name} (${fmt(p.thickness)} mm); ${p.lift > 0 ? `pen ${fmt(p.lift)} mm higher than calibrated` : p.thinner ? 'thinner than the calibration paper, pen not lowered' : 'pen as calibrated'}`);
+  }
   c('IMPORTANT: home the printer before inserting the pen. This file does not home.');
   out.push('');
   for (const line of profile.gcode.start.split(/\r?\n/)) out.push(line);

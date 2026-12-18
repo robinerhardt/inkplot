@@ -17,8 +17,10 @@ the Artillery Sidewinder X1 with a passive pen holder as the example.
   G-code.
 - It never homes (`G28`) unless you enable **Allow homing** in the profile. Homing with
   a pen installed can crash the pen into the bed.
-- It never sends anything to a printer. You copy the exported file to the printer
-  yourself (SD card, OctoPrint, …).
+- It never sends anything to a printer on its own. You copy the exported file to the
+  printer yourself (SD card, OctoPrint, …), or, with an optional
+  [printer connection](printer-connections.md), upload and start it with a click.
+  Uploading never starts a plot.
 - It never exports executable G-code while calibration data is missing or the plot
   would leave the safe area.
 
@@ -58,7 +60,10 @@ nozzle = paperOrigin + direction × pagePosition − penOffset
    above the bed.
 4. **Contact height.** Put paper on the bed. Lower Z in 0.1 mm steps from the printer
    menu until the pen just marks the paper. Enter that Z as *pen down*. A passive
-   holder needs a little pressure: 0.1–0.3 mm below first contact is typical.
+   holder needs a little pressure: 0.1–0.3 mm below first contact is typical. Also
+   enter the thickness of that paper (0.1 mm for 80 g/m² office paper, the default):
+   [paper types](plotting.md#paper-types) for card and envelopes are measured against
+   it.
 5. **Pen-up height.** Usually 1–2 mm above pen down. The pen must clear paper bumps,
    tape and clips. The safety check warns when the clearance is under 0.5 mm.
 6. **XY offset.** Make a dot with the pen at a known nozzle position, then jog the

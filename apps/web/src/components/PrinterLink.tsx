@@ -167,6 +167,8 @@ export interface PreparedFile {
   sheets: number;
   /** The document page of each sheet. */
   pages: number[];
+  /** The paper type it was made for (absent: the paper the printer was calibrated on). */
+  paper?: string;
 }
 
 interface Sent {
@@ -177,6 +179,7 @@ interface Sent {
   sheets: number;
   pages: number[];
   marks: StrokeMark[];
+  paper?: string;
 }
 
 const STATE_BADGE: Record<LinkState, 'ok' | 'warn' | 'err' | 'info' | ''> = {
@@ -297,7 +300,7 @@ export function PrinterSend({
     }
     void run(dry ? 'dry' : 'plot', async () => {
       const r = await api.links.upload(printer.id, f.file, f.text);
-      setSent({ file: r.file, drawing: r.drawing, bytes: r.bytes, sheets: f.sheets, pages: f.pages, marks: strokeMarks(f.text) });
+      setSent({ file: r.file, drawing: r.drawing, bytes: r.bytes, sheets: f.sheets, pages: f.pages, marks: strokeMarks(f.text), ...(f.paper ? { paper: f.paper } : {}) });
       toast(t('link.uploadedToast', { file: r.file }));
     });
   };
@@ -410,6 +413,7 @@ export function PrinterSend({
             <div className="section" style={{ gap: 8 }}>
               <Notice kind="ok">
                 {t('link.uploaded', { file: sent.file })} · {t(sent.drawing ? 'link.draws' : 'link.dryRun')}
+                {sent.paper && <> · {t('link.paper', { paper: sent.paper })}</>}
               </Notice>
               <div className="btn-row">
                 <button className="btn primary" disabled={!!busy || isRunning || state === 'offline' || state === 'error'} onClick={openStart} data-testid="link-start">
@@ -439,6 +443,7 @@ export function PrinterSend({
         >
           <p>
             <span className="mono">{sent.file}</span> · {t(sent.drawing ? 'link.draws' : 'link.dryRun')}
+            {sent.paper && <> · {t('link.paper', { paper: sent.paper })}</>}
           </p>
           <div className="section" style={{ gap: 8 }}>
             {CHECKS.map((key, i) => (

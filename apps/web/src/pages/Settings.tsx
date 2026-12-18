@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from 'react';
-import { Download, Trash2, Upload } from 'lucide-react';
-import { KanjiVgLimitError, kanjiVgFont, readKanjiVgFile } from '@inkplot/core';
+import { Download, Plus, Trash2, Upload } from 'lucide-react';
+import { KanjiVgLimitError, kanjiVgFont, MAX_PAPER_TYPES, newId, PAPER_THICKNESS, readKanjiVgFile, type PaperType } from '@inkplot/core';
 import { api, offline, setOfflineCopies } from '../api';
 import { Logo, Wordmark } from '../components/Brand';
 import { formatDay, formatNumber, LANGUAGES, useLang, useT, type MessageKey } from '../i18n';
 import { getTouchMode, setTouchMode, type TouchMode } from '../pen';
 import { useApp } from '../store';
-import { errorMessage, Notice, pickFile, Seg, useConfirm, useToast } from '../ui';
+import { errorMessage, Notice, NumField, pickFile, Seg, useConfirm, useToast } from '../ui';
 
 /** Keys (a translated description, or key caps that read the same everywhere) and what they do. */
 const SHORTCUTS: [keys: MessageKey | { caps: string }, action: MessageKey][] = [
@@ -33,6 +33,10 @@ export function SettingsPage() {
   const app = useApp();
   const toast = useToast();
   const confirm = useConfirm();
+  const papers = app.settings.papers ?? [];
+  const setPapers = (next: PaperType[]) => {
+    app.updateSettings({ papers: next }).catch((e: unknown) => toast(errorMessage(e), 'err'));
+  };
   const [about, setAbout] = useState<{ version: string; license?: string; sourceUrl?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [touchMode, setTouchState] = useState<TouchMode>(getTouchMode);
@@ -170,6 +174,73 @@ export function SettingsPage() {
           <p className="muted">{t('settings.touchHint')}</p>
         </section>
 
+        <section className="card section" aria-labelledby="pens-h" data-testid="saved-pens">
+          <h2 id="pens-h">{t('settings.savedPens')}</h2>
+          <p className="muted">{t('settings.savedPensHint')}</p>
+          {(app.settings.pens ?? []).length === 0 ? (
+            <p className="faint" style={{ margin: 0 }}>{t('settings.noSavedPens')}</p>
+          ) : (
+            <ul className="plain-list" style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>
+              {(app.settings.pens ?? []).map((pen) => (
+                <li key={pen.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span aria-hidden="true" style={{ width: 16, height: 16, borderRadius: 4, background: pen.color, border: '1px solid var(--border)', flex: 'none' }} />
+                  <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{pen.name}</span>
+                  <span className="faint mono" style={{ fontSize: 12 }}>
+                    {pen.color} · {formatNumber(lang, pen.width, 2)} mm
+                  </span>
+                  <button
+                    className="icon-btn small"
+                    aria-label={t('settings.removeSavedPen', { name: pen.name })}
+                    title={t('settings.removeSavedPen', { name: pen.name })}
+                    onClick={() => {
+                      app
+                        .updateSettings({ pens: (app.settings.pens ?? []).filter((p) => p.id !== pen.id) })
+                        .catch((e: unknown) => toast(errorMessage(e), 'err'));
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card section" aria-labelledby="papers-h" data-testid="paper-types">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <h2 id="papers-h" style={{ margin: 0 }}>{t('settings.papers')}</h2>
+            <button
+              className="btn small"
+              disabled={papers.length >= MAX_PAPER_TYPES}
+              onClick={() => setPapers([...papers, { id: newId('paper'), name: t('names.newPaper', { n: papers.length + 1 }), thickness: 0.1 }])}
+              data-testid="add-paper"
+            >
+              <Plus size={14} /> {t('settings.addPaper')}
+            </button>
+          </div>
+          <p className="muted">{t('settings.papersHint')}</p>
+          {papers.length === 0 ? (
+            <p className="faint" style={{ margin: 0 }}>{t('settings.noPapers')}</p>
+          ) : (
+            <div className="paper-list">
+              <div className="faint paper-grid paper-head" style={{ fontSize: 12 }} aria-hidden="true">
+                <span>{t('common.name')}</span>
+                <span>{t('settings.paperThickness')}</span>
+                <span title={t('settings.paperSpeedHint')}>{t('settings.paperSpeed')}</span>
+                <span />
+              </div>
+              {papers.map((paper) => (
+                <PaperRow
+                  key={paper.id}
+                  paper={paper}
+                  onChange={(next) => setPapers(papers.map((p) => (p.id === paper.id ? next : p)))}
+                  onRemove={() => setPapers(papers.filter((p) => p.id !== paper.id))}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
         <section className="card section" aria-labelledby="offline-h">
           <h2 id="offline-h">{t('settings.offline')}</h2>
           <p className="muted">{t('settings.offlineText')}</p>
@@ -298,6 +369,63 @@ export function SettingsPage() {
           </p>
         </section>
       </div>
+    </div>
+  );
+}
+
+/** One paper type: name, thickness and highest drawing speed, each saved when the field is left. */
+function PaperRow({ paper, onChange, onRemove }: { paper: PaperType; onChange: (p: PaperType) => void; onRemove: () => void }) {
+  const t = useT();
+  const [name, setName] = useState(paper.name);
+  const [seen, setSeen] = useState(paper.name);
+  if (seen !== paper.name) {
+    setSeen(paper.name);
+    setName(paper.name);
+  }
+  const commitName = () => {
+    const v = name.trim().slice(0, 100);
+    if (v && v !== paper.name) onChange({ ...paper, name: v });
+    else setName(paper.name);
+  };
+  return (
+    <div className="paper-grid" data-testid="paper-row">
+      <input
+        className="input small"
+        value={name}
+        maxLength={100}
+        aria-label={t('common.name')}
+        onChange={(e) => setName(e.currentTarget.value)}
+        onBlur={commitName}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+      <NumField
+        title={t('settings.paperThickness')}
+        value={paper.thickness}
+        min={PAPER_THICKNESS.min}
+        max={PAPER_THICKNESS.max}
+        step={0.01}
+        digits={2}
+        suffix="mm"
+        onChange={(v) => v !== null && v !== paper.thickness && onChange({ ...paper, thickness: v })}
+      />
+      <NumField
+        title={t('settings.paperSpeedHint')}
+        value={paper.drawSpeed ?? null}
+        allowEmpty
+        min={0.1}
+        max={1000}
+        step={1}
+        digits={1}
+        suffix="mm/s"
+        onChange={(v) => {
+          if ((v ?? undefined) === paper.drawSpeed) return;
+          const { drawSpeed: _old, ...rest } = paper;
+          onChange(v === null ? rest : { ...rest, drawSpeed: v });
+        }}
+      />
+      <button className="icon-btn small" aria-label={t('settings.removePaper', { name: paper.name })} title={t('settings.removePaper', { name: paper.name })} onClick={onRemove}>
+        <Trash2 size={14} />
+      </button>
     </div>
   );
 }
