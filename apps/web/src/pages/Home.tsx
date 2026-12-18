@@ -115,6 +115,11 @@ export function HomePage() {
           </div>
         </header>
 
+        {!app.profiles.length&&<section className="welcome">
+          <div><h2>{t('flow.profile')}</h2><p>{t('guide.why')}</p></div>
+          <a className="btn primary" href="#/handwriting/guide">{t('guide.start')}</a>
+          <a className="btn" href="#/handwriting/manual">{t('guide.manual')}</a>
+        </section>}
         {app.online === false && (app.sync.enabled ? <Notice kind="warn">{t('home.offline')}</Notice> : <Notice kind="err">{t('home.serverUnavailable')}</Notice>)}
 
         <section className="section" aria-labelledby="docs-h">

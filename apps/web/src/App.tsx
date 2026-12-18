@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useMemo } from 'react';
-import { FilePen, Home as HomeIcon, Mail, Printer, Settings as SettingsIcon, Signature, Waypoints } from 'lucide-react';
+import { FilePen, Mail, Printer, Settings as SettingsIcon, Signature } from 'lucide-react';
 import { I18nContext, makeT, setCurrentLang, useT } from './i18n';
 import { AppProvider, routeHref, useApp, useApplyTheme, useRoute, type Route } from './store';
 import { ConfirmProvider, ToastProvider } from './ui';
@@ -33,16 +33,14 @@ function Shell() {
       settings: t('nav.settings'),
     };
     const name = section[route.name];
-    document.title = name ? `${name} · InkPlot` : 'InkPlot';
-  }, [route.name, t]);
+    const title=('id' in route && ['editor','plot','letter'].includes(route.name))?app.documents.find(d=>d.id===route.id)?.name:null;
+    document.title=[title,name,'InkPlot'].filter(Boolean).join(' · ');
+  }, [route,app.documents,t]);
 
-  const editorId = route.name === 'editor' ? route.id : (app.lastDocumentId ?? undefined);
   const nav: { route: Route; label: string; icon: React.ReactNode; match: Route['name'] }[] = [
-    { route: { name: 'home' }, label: t('nav.home'), icon: <HomeIcon size={18} />, match: 'home' },
-    { route: editorId ? { name: 'editor', id: editorId } : { name: 'editor' }, label: t('nav.editor'), icon: <FilePen size={18} />, match: 'editor' },
+    { route: { name: 'home' }, label: t('flow.library'), icon: <FilePen size={18} />, match: 'home' },
     { route: { name: 'handwriting' }, label: t('nav.handwriting'), icon: <Signature size={18} />, match: 'handwriting' },
     { route: { name: 'letter' }, label: t('nav.letter'), icon: <Mail size={18} />, match: 'letter' },
-    { route: editorId ? { name: 'plot', id: editorId } : { name: 'plot' }, label: t('nav.plot'), icon: <Waypoints size={18} />, match: 'plot' },
     { route: { name: 'printers' }, label: t('nav.printers'), icon: <Printer size={18} />, match: 'printers' },
   ];
 
@@ -52,16 +50,16 @@ function Shell() {
       page = <HomePage />;
       break;
     case 'editor':
-      page = <EditorPage key={route.id ?? 'none'} id={route.id} />;
+      page = route.id?<EditorPage key={route.id} id={route.id} />:<HomePage/>;
       break;
     case 'handwriting':
-      page = <HandwritingPage id={route.id} />;
+      page = <HandwritingPage key={route.id} id={route.id} />;
       break;
     case 'letter':
       page = <LetterPage key={route.id ?? 'new'} id={route.id} />;
       break;
     case 'plot':
-      page = <PlotPage key={route.printerId} id={route.id} initialPrinter={route.printerId} />;
+      page = !route.id?<HomePage/>:<PlotPage key={JSON.stringify([route.id,route.printerId])} id={route.id} initialPrinter={route.printerId} />;
       break;
     case 'printers':
       page = <PrintersPage id={route.id} />;
@@ -79,7 +77,7 @@ function Shell() {
           <Wordmark className="label" height={15} />
         </div>
         {nav.map((n) => (
-          <a key={n.match} className="nav-item" href={routeHref(n.route)} aria-current={route.name === n.match ? 'page' : undefined} title={n.label}>
+          <a key={n.match} className="nav-item" href={routeHref(n.route)} aria-current={route.name === n.match || (n.match==='home'&&['editor','plot'].includes(route.name)) ? 'page' : undefined} title={n.label}>
             {n.icon}
             <span className="label">{n.label}</span>
           </a>

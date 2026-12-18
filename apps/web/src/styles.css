@@ -447,3 +447,29 @@ button.issue-char:hover { border-color: var(--accent); color: var(--accent); }
 .pdf-modes .seg { flex-wrap: wrap; }
 .pdf-modes .seg button { flex: 1 1 120px; min-height: 36px; }
 .dialog-body > svg.preview-paper { flex: none; }
+
+/* Document workflows and setup */
+.welcome { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:24px; background:var(--accent-soft); border-radius:var(--radius); }
+.welcome div {flex:1 1 340px; max-width:64ch}
+.welcome p, [data-testid="profile-guide"] p {line-height:1.55; margin:4px 0;}
+[data-testid="profile-guide"] {overflow-wrap:anywhere;line-height:1.5}
+[data-testid="profile-guide"] input[type=file] {max-width:100%}
+.btn[aria-pressed=true]:not(.primary) {color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+summary {cursor:pointer;font-weight:550; padding:8px 0; color:var(--text)}
+summary:focus-visible {outline:2px solid var(--accent)}
+details[open] > summary {margin-bottom:8px}
+progress.progress {width:100%;accent-color:var(--accent)}
+.dialog-body .section, .dialog-body .cols2 > div, .split .field {min-width:0}
+.editor-top .title-input {min-width:100px;max-width:100%}
+@media (pointer:coarse) {
+ .dialog .btn,.welcome .btn,summary {min-height:44px}
+}
+@media(max-width:600px){
+ .welcome {padding:16px}
+ .editor-top .title-input {width:145px;flex:1}
+ .dialog-body .cols2 {grid-template-columns:1fr}
+ .dialog-foot {padding:8px}
+ .dialog-foot .btn,.welcome .btn {white-space:normal;height:auto;min-height:40px}
+}
+/* Keep collapsed controls out of hit testing across WebKit and Chromium. */
+details:not([open]) > :not(summary) { display: none; }

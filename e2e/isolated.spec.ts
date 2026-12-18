@@ -3,6 +3,10 @@ import { test, expect } from './fixtures.ts';
 import { inspect } from './layout.ts';
 
 test('languages, dark mode and checked restore', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('a[href="#/handwriting/guide"]').click();
+  await expect(page.getByTestId('profile-guide')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.goto('/#/settings');
   async function choose(name: string) {
     const saved = page.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method() === 'PUT');

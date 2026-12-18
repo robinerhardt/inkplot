@@ -5,11 +5,11 @@ import { inspect } from './layout.ts';
 for (const [route, ready, dialogs] of [
   ['', 'new-document', ['new-document']],
   ['editor/doc_e2e_sample', 'canvas', ['open-history', 'open-insert-signature']],
-  ['handwriting/prof_demo_synthetic', 'capture-pad', ['new-profile','open-history']],
+  ['handwriting/prof_demo_synthetic', 'capture-pad', ['new-profile','open-history','guided-profile']],
   ['handwriting/signatures', 'new-signature', ['new-signature']],
   ['letter', 'save-letter', []],
   ['plot/doc_e2e_sample', 'export-svg', []],
-  ['printers/printer_e2e', 'new-sidewinder', []],
+  ['printers/printer_e2e', 'new-sidewinder', ['height-guide','setup-paper']],
   ['settings', 'backup-now', []],
 ] as const) {
   test('layout ' + (route || 'home'), async ({ page }) => {

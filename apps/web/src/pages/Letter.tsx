@@ -193,10 +193,10 @@ export function LetterPage({ id }: { id?: string }) {
       <header className="page-header">
         <div>
           <h1>{t('letter.title')}</h1>
-          <p className="muted">{t('letter.subtitle')}</p>
+          <p className="muted">{t('flow.letter')}</p>
         </div>
         <div className="btn-row">
-          {existing && (
+          {existing&&(JSON.stringify(existing.letter)!==JSON.stringify(spec)||existing.name!==name)?<span className="badge warn">{t('editor.unsaved')}</span>:existing && (
             <>
               <button className="btn" onClick={() => navigate({ name: 'editor', id: existing.id })}>
                 <FilePen size={16} /> {t('letter.openEditor')}
@@ -206,7 +206,7 @@ export function LetterPage({ id }: { id?: string }) {
               </button>
             </>
           )}
-          <button className="btn primary" onClick={save} disabled={busy || !result.fontAvailable || !!loadError} data-testid="save-letter">
+          <button className="btn primary" onClick={save} disabled={busy || (!!id && !existing) || !result.fontAvailable || !!loadError} data-testid="save-letter">
             <Mail size={16} /> {existing ? t('letter.update') : t('letter.create')}
           </button>
         </div>
@@ -254,6 +254,7 @@ export function LetterPage({ id }: { id?: string }) {
             <span>{t('letter.font')}</span>
             <FontSelect value={spec.font} profiles={app.profiles} onChange={(font) => set({ font })} />
           </label>
+          <details data-testid="letter-advanced"><summary>{t('flow.advanced')}</summary><div className="section">
           {ruling && (
             <label className="check">
               <input type="checkbox" checked={spec.followRuling !== false} onChange={(e) => set({ followRuling: e.currentTarget.checked })} />
@@ -343,6 +344,7 @@ export function LetterPage({ id }: { id?: string }) {
             )}
           </div>
         
+          </div></details>
           <div className="field">
             <span>{t('sig.one')}</span>
             <div className="grid2">

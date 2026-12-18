@@ -496,6 +496,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
     >
       <h1 className="sr-only">{t('nav.editor')} · {doc.name}</h1>
       <div className="editor-top" role="toolbar" aria-label={t('nav.editor')}>
+        <button className="btn small ghost" data-testid="library" onClick={async()=>{await save();if(stateRef.current.revision===savedRevision.current)navigate({name:'home'});}}>‹ {t('flow.library')}</button>
         <input
           className="title-input"
           value={doc.name}
@@ -570,12 +571,12 @@ function EditorView({ initial }: { initial: InkDocument }) {
           <button className="btn small ghost" onClick={() => setSigning(true)} title={t('sig.insert')} data-testid="open-insert-signature">
             <FileSignature size={15} /> <span className="hide-narrow">{t('sig.insert')}</span>
           </button>
-          <button className="btn small" onClick={() => void save().then(() => navigate({ name: 'plot', id: doc.id }))}>
+          <button className="btn small" onClick={() => void save().then(() => { if(stateRef.current.revision===savedRevision.current) navigate({ name: 'plot', id: doc.id }); })}>
             <Waypoints size={15} /> {t('editor.plotIt')}
           </button>
         </div>
-        <span className="save-state" role="status" data-testid="save-state">
-          {saveLabel}
+        <span className="save-state" role="status">
+          <span data-testid="save-state">{saveLabel}</span>{saveState==='saved'&&app.online===true&&!app.sync.pending?' · '+t('flow.here'):''}
         </span>
       </div>
 
