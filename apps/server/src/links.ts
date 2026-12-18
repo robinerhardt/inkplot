@@ -8,16 +8,19 @@
  * starts only the file it uploaded last for that printer, once, while that profile is unchanged.
  * API keys stay on the server: they are never sent to browsers and never included in backups.
  */
-import { createHash } from 'node:crypto';
+import { LinkError } from './link-error.js';
+import { video } from './camera.js';
+import { Monitor, fresh, guard, manual } from './klipper.js';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
-import { checkGcodeForPrinter, type GcodeCheckIssue, type PrinterProfile } from '@inkplot/core';
+import { checkGcodeForPrinter, type PrinterProfile } from '@inkplot/core';
 import { BadRequestError, writeFileAtomic } from './store.js';
 
 export type LinkKind = 'octoprint' | 'moonraker';
 
-interface StoredLink {
+export interface StoredLink {
   kind: LinkKind;
   /** Normalised: protocol, host and a path ending in "/". */
   url: string;
@@ -42,19 +45,7 @@ export interface LinkState {
   message?: string;
 }
 
-/** An error for the user: a code the app translates, with values for the message. */
-export class LinkError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly code: string,
-    public readonly params: Record<string, string | number> = {},
-    public readonly issues?: GcodeCheckIssue[],
-  ) {
-    super(`${code}${Object.keys(params).length ? ` ${JSON.stringify(params)}` : ''}`);
-    this.name = 'LinkError';
-  }
-}
-
+export { LinkError };
 const HOST_ENTRY = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
 
 /** INKPLOT_PRINTER_HOSTS: host or host:port entries, written as in the printer's address. */
@@ -99,8 +90,8 @@ export function uploadName(raw: unknown): string {
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 
-async function readLimited(res: Response, host: string): Promise<string> {
-  if (!res.body) return '';
+async function readBytes(res: Response, host: string, limit = MAX_RESPONSE_BYTES) {
+  if (!res.body) return Buffer.alloc(0);
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let n = 0;
@@ -108,13 +99,13 @@ async function readLimited(res: Response, host: string): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     n += value.byteLength;
-    if (n > MAX_RESPONSE_BYTES) {
+    if (n > limit) {
       await reader.cancel();
       throw new LinkError(424, 'link-response', { host });
     }
     chunks.push(value);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 }
 
 /** A short, single-line reason from an error response (OctoPrint: {error}, Moonraker: {error: {message}}). */
@@ -127,15 +118,20 @@ function detailOf(text: string): string {
   } catch {
     // not JSON: keep the text
   }
-  return d.replace(/\p{Cc}+/gu, ' ').trim().slice(0, 200);
+  return d
+    .replace(/\p{Cc}+/gu, ' ')
+    .trim()
+    .slice(0, 200);
 }
 
-type Caller = ((method: 'GET' | 'POST', rel: string, opts?: { json?: unknown; form?: FormData; timeoutMs?: number }) => Promise<unknown>) & { host: string };
+export type Caller = ((method: 'GET' | 'POST', rel: string, opts?: { json?: unknown; form?: FormData; digest?: boolean; timeoutMs?: number }) => Promise<unknown>) & {
+  host: string;
+};
 
 function caller(link: StoredLink, hosts: readonly string[]): Caller {
   const base = new URL(link.url);
   const host = base.host;
-  const call = async (method: 'GET' | 'POST', rel: string, opts: { json?: unknown; form?: FormData; timeoutMs?: number } = {}) => {
+  const call = async (method: 'GET' | 'POST', rel: string, opts: { json?: unknown; form?: FormData; digest?: boolean; timeoutMs?: number } = {}) => {
     // Checked on every call: the operator may have changed the list since the connection was saved.
     if (!hosts.includes(host)) throw new LinkError(403, 'link-host', { host, hosts: hosts.join(', ') });
     const headers: Record<string, string> = { Accept: 'application/json' };
@@ -151,14 +147,26 @@ function caller(link: StoredLink, hosts: readonly string[]): Caller {
     try {
       res = await fetch(target, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000) });
     } catch {
+      if (method === 'POST' && link.kind === 'moonraker') throw new LinkError(424, 'moon-uncertain');
       throw new LinkError(424, 'link-unreachable', { host });
     }
-    const text = await readLimited(res, host);
+    const bytes = await readBytes(res, host, opts.digest && res.ok ? 64 * 1024 * 1024 : MAX_RESPONSE_BYTES);
+    if (opts.digest && res.ok) return createHash('sha256').update(bytes).digest('hex');
+    const text = bytes.toString('utf8');
+    if (link.apiKey && text.includes(link.apiKey)) throw new LinkError(424, 'link-response', { host });
     // Never follow a redirect: it could lead anywhere, including hosts that are not allowed.
     if (res.status >= 300 && res.status < 400) throw new LinkError(424, 'link-redirect', { host });
     if (res.status === 401 || res.status === 403) throw new LinkError(424, 'link-auth', { host, status: res.status });
     if (res.status === 409) throw new LinkError(409, 'link-busy', { host, detail: detailOf(text) });
     if (!res.ok) throw new LinkError(424, 'link-failed', { host, status: res.status, detail: detailOf(text) });
+    if (method === 'POST' && link.kind === 'moonraker' && !opts.form) {
+      try {
+        if (obj(JSON.parse(text)).result === 'ok') return 'ok';
+      } catch {
+        /* malformed acknowledgement */
+      }
+      throw new LinkError(424, 'moon-uncertain');
+    }
     if (!text.trim()) return null;
     let parsed: unknown;
     try {
@@ -351,10 +359,10 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
   const file = path.join(opts.dataDir, 'printer-links.json');
   const enabled = opts.hosts.length > 0;
   /** The file uploaded last per printer: the only one InkPlot will start. */
-  const uploads = new Map<string, { file: string; profile: string; at: number }>();
+  const uploads = new Map<string, { file: string; profile: string; at: number; hash: string; pause: boolean }>();
   /** The stored profile as checked; any change to it means the file has to be checked again. */
   const profileHash = (p: PrinterProfile) => createHash('sha256').update(JSON.stringify(p)).digest('hex');
-  const starting = new Set<string>();
+
   let writing: Promise<unknown> = Promise.resolve();
 
   const readAll = async (): Promise<Record<string, StoredLink>> => {
@@ -380,7 +388,7 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
     if (!enabled) throw new LinkError(403, 'link-disabled');
     await opts.getPrinter(printerId);
     const link = (await readAll())[printerId];
-    if (!link) throw new LinkError(404, 'link-missing');
+    if (!link || normalizeLinkUrl(link.url, opts.hosts) !== link.url) throw new LinkError(404, 'link-missing');
     return link;
   };
   const backend = (link: StoredLink) => (link.kind === 'octoprint' ? octoprint : moonraker)(caller(link, opts.hosts));
@@ -390,34 +398,40 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
     return { enabled, hosts: opts.hosts, links: Object.fromEntries(Object.entries(all).map(([id, l]) => [id, summary(l)])) };
   });
 
-  app.put<{ Params: { printerId: string } }>('/api/links/:printerId', async (req) => {
-    if (!enabled) throw new LinkError(403, 'link-disabled');
-    const id = req.params.printerId;
-    await opts.getPrinter(id);
-    const b = obj(req.body);
-    if (b.kind !== 'octoprint' && b.kind !== 'moonraker') throw new BadRequestError('kind must be "octoprint" or "moonraker"');
-    const kind = b.kind;
-    const url = normalizeLinkUrl(b.url, opts.hosts);
-    // apiKey: a string sets it, null or "" removes it, absent keeps the stored one.
-    if (b.apiKey !== undefined && b.apiKey !== null && b.apiKey !== '' && (typeof b.apiKey !== 'string' || !API_KEY.test(b.apiKey))) throw new BadRequestError('apiKey: 1–200 printable characters without spaces');
-    let saved!: StoredLink;
-    await update((all) => {
-      const key = b.apiKey === undefined ? all[id]?.apiKey : typeof b.apiKey === 'string' && b.apiKey ? b.apiKey : undefined;
-      saved = { kind, url, ...(key ? { apiKey: key } : {}) };
-      all[id] = saved;
-    });
-    uploads.delete(id);
-    return summary(saved);
-  });
+  app.put<{ Params: { printerId: string } }>('/api/links/:printerId', async (req) =>
+    exclusive(async () => {
+      if (!enabled) throw new LinkError(403, 'link-disabled');
+      const id = req.params.printerId;
+      await opts.getPrinter(id);
+      const b = obj(req.body);
+      if (b.kind !== 'octoprint' && b.kind !== 'moonraker') throw new BadRequestError('kind must be "octoprint" or "moonraker"');
+      const kind = b.kind;
+      const url = normalizeLinkUrl(b.url, opts.hosts);
+      // A blank form can reuse the key only on the same backend and endpoint.
+      if (b.apiKey !== undefined && b.apiKey !== null && b.apiKey !== '' && (typeof b.apiKey !== 'string' || !API_KEY.test(b.apiKey)))
+        throw new BadRequestError('apiKey: 1–200 printable characters without spaces');
+      let saved!: StoredLink;
+      await update((all) => {
+        const key =
+          b.apiKey === undefined ? (all[id]?.url === url && all[id]?.kind === kind ? all[id]?.apiKey : undefined) : typeof b.apiKey === 'string' && b.apiKey ? b.apiKey : undefined;
+        saved = { kind, url, ...(key ? { apiKey: key } : {}) };
+        all[id] = saved;
+      });
+      forget(id);
+      return summary(saved);
+    }),
+  );
 
-  app.delete<{ Params: { printerId: string } }>('/api/links/:printerId', async (req) => {
-    if (!enabled) throw new LinkError(403, 'link-disabled');
-    await update((all) => {
-      delete all[req.params.printerId];
-    });
-    uploads.delete(req.params.printerId);
-    return { ok: true };
-  });
+  app.delete<{ Params: { printerId: string } }>('/api/links/:printerId', async (req) =>
+    exclusive(async () => {
+      if (!enabled) throw new LinkError(403, 'link-disabled');
+      await update((all) => {
+        delete all[req.params.printerId];
+      });
+      forget(req.params.printerId);
+      return { ok: true };
+    }),
+  );
 
   app.post<{ Params: { printerId: string } }>('/api/links/:printerId/test', async (req) => backend(await linkFor(req.params.printerId)).test());
 
@@ -427,42 +441,174 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
     return { ...state, uploaded: uploads.get(id)?.file ?? null };
   });
 
-  app.post<{ Params: { printerId: string } }>('/api/links/:printerId/upload', async (req) => {
-    const id = req.params.printerId;
-    const link = await linkFor(id);
-    const profile = await opts.getPrinter(id);
-    const b = obj(req.body);
-    if (typeof b.gcode !== 'string') throw new BadRequestError('gcode must be a string');
-    const check = checkGcodeForPrinter(b.gcode, profile);
-    if (!check.ok) throw new LinkError(422, 'gcode-rejected', { count: check.issues.length }, check.issues);
-    const stored = await backend(link).upload(uploadName(b.name), Buffer.from(b.gcode, 'utf8'));
-    uploads.set(id, { file: stored, profile: profileHash(profile), at: Date.now() });
-    return { file: stored, bytes: Buffer.byteLength(b.gcode, 'utf8'), drawing: check.drawing };
+  // Serialize mutations across profiles on this server (including aliases of a host).
+  let busy = false;
+  const exclusive = async <T>(fn: () => Promise<T>) => {
+    if (busy) throw new LinkError(409, 'moon-job');
+    busy = true;
+    try {
+      return await fn();
+    } finally {
+      busy = false;
+    }
+  };
+  const monitors = new Map<string, Monitor>();
+  const owned = new Map<string, { file: string; profile: string }>();
+  const forget = (id: string) => {
+    monitors.get(id)?.close();
+    viewing.get(id)?.abort();
+    owned.delete(id);
+    uploads.delete(id);
+  };
+  app.addHook('onClose', async () => {
+    for (const m of monitors.values()) m.close();
   });
 
-  app.post<{ Params: { printerId: string } }>('/api/links/:printerId/start', async (req) => {
+  app.get<{ Params: { printerId: string } }>('/api/links/:printerId/live', async (req) => {
     const id = req.params.printerId;
     const link = await linkFor(id);
-    const profile = await opts.getPrinter(id);
-    const up = uploads.get(id);
-    if (!up || up.file !== obj(req.body).file || Date.now() - up.at > UPLOAD_VALID_MS) throw new LinkError(409, 'upload-unknown');
-    if (up.profile !== profileHash(profile)) throw new LinkError(409, 'printer-changed');
-    if (starting.has(id)) throw new LinkError(409, 'link-busy', { host: new URL(link.url).host, detail: '' });
-    starting.add(id);
-    try {
-      await backend(link).start(up.file);
-      // One start per upload: plotting the same file again means uploading it again.
-      uploads.delete(id);
-    } finally {
-      starting.delete(id);
+    if (link.kind !== 'moonraker') throw new LinkError(409, 'moon-configuration');
+    let m = monitors.get(id);
+    if (!m) {
+      if (monitors.size >= 8) throw new LinkError(429, 'moon-job');
+      m = new Monitor(link, caller(link, opts.hosts), () => monitors.delete(id));
+      monitors.set(id, m);
     }
-    return { ok: true, file: up.file };
+    const result = m.read(await opts.getPrinter(id));
+    const state = result.live ? moonState(result.live.job) : 'offline';
+    return { ...result, state, owned: !!result.live?.file && owned.get(id)?.file === result.live.file };
   });
+
+  const viewing = new Map<string, AbortController>();
+  app.get<{ Params: { printerId: string; index: string } }>('/api/links/:printerId/camera/:index', async (req, reply) => {
+    const id = req.params.printerId;
+    const link = await linkFor(id);
+    const camera = monitors.get(id)?.cameras[Number(req.params.index)];
+    const url = camera?.url;
+    if (!url || new URL(url).origin !== new URL(link.url).origin) throw new LinkError(404, 'link-missing');
+    if (!viewing.has(id) && viewing.size >= 8) throw new LinkError(429, 'moon-job');
+    viewing.get(id)?.abort();
+    const controller = new AbortController();
+    viewing.set(id, controller);
+    reply.raw.once('close', () => {
+      controller.abort();
+      if (viewing.get(id) === controller) viewing.delete(id);
+    });
+    try {
+      // No cookies, API credentials, redirects or user-provided camera URLs.
+      const res = await fetch(url, { redirect: 'error', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(camera.stream ? 25000 : 3500)]) });
+      if (res.ok && camera.stream && res.body && res.headers.get('content-type')?.split(';')[0] === 'multipart/x-mixed-replace') {
+        const v = video(res);
+        return reply.type(v.type).send(v.stream);
+      }
+      if (res.ok && !camera.stream && res.headers.get('content-type')?.split(';')[0] === 'image/jpeg') {
+        const bytes = await readBytes(res, new URL(url).host);
+        if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return reply.type('image/jpeg').send(bytes);
+      }
+    } catch {
+      /* fail closed */
+    }
+    controller.abort();
+    throw new LinkError(424, 'link-response', { host: new URL(url).host });
+  });
+
+  app.post<{ Params: { printerId: string } }>('/api/links/:printerId/motion', { bodyLimit: 1024 }, async (req) =>
+    exclusive(async () => {
+      const id = req.params.printerId;
+      const link = await linkFor(id);
+      const p = await opts.getPrinter(id);
+      if (link.kind !== 'moonraker' || p.firmware !== 'klipper') throw new LinkError(409, 'moon-configuration');
+      const c = caller(link, opts.hosts);
+      const script = manual(await fresh(c, p), p, obj(req.body));
+      await c('POST', 'printer/gcode/script', { json: { script }, timeoutMs: 90000 });
+      return { ok: true };
+    }),
+  );
+
+  app.post<{ Params: { printerId: string } }>('/api/links/:printerId/upload', async (req) =>
+    exclusive(async () => {
+      const id = req.params.printerId;
+      const link = await linkFor(id);
+      const profile = await opts.getPrinter(id);
+      const b = obj(req.body);
+      if (typeof b.gcode !== 'string') throw new BadRequestError('gcode must be a string');
+      const check = checkGcodeForPrinter(b.gcode, profile);
+      if (!check.ok) throw new LinkError(422, 'gcode-rejected', { count: check.issues.length }, check.issues);
+      const moon = link.kind === 'moonraker';
+      if (!moon && (await backend(link).status()).state !== 'idle') throw new LinkError(409, 'moon-job');
+      const pause = /^PAUSE$/m.test(b.gcode);
+      if (moon) {
+        const s = await fresh(caller(link, opts.hosts), profile);
+        if (profile.firmware !== 'klipper') throw new LinkError(409, 'moon-configuration');
+        if (!s.idle) throw new LinkError(409, 'moon-job');
+        if (pause && !s.controls) throw new LinkError(409, 'moon-macros');
+      }
+      const name = moon ? uploadName(b.name).replace('.gcode', '-' + randomUUID() + '.gcode') : uploadName(b.name);
+      const bytes = Buffer.from(b.gcode, 'utf8');
+      uploads.delete(id);
+      const stored = await backend(link).upload(name, bytes);
+      if (moon && stored !== 'inkplot/' + name) throw new LinkError(424, 'link-response', { host: new URL(link.url).host });
+      uploads.set(id, { file: stored, profile: profileHash(profile), at: Date.now(), hash: createHash('sha256').update(bytes).digest('hex'), pause });
+      return { file: stored, bytes: bytes.length, drawing: check.drawing };
+    }),
+  );
+
+  app.post<{ Params: { printerId: string } }>('/api/links/:printerId/start', async (req) =>
+    exclusive(async () => {
+      const id = req.params.printerId;
+      const link = await linkFor(id);
+      const profile = await opts.getPrinter(id);
+      const up = uploads.get(id);
+      if (!up || up.file !== obj(req.body).file || Date.now() - up.at > UPLOAD_VALID_MS) throw new LinkError(409, 'upload-unknown');
+      if (up.profile !== profileHash(profile)) throw new LinkError(409, 'printer-changed');
+      if (link.kind === 'moonraker') {
+        if (obj(req.body).confirmed !== true) throw new LinkError(409, 'moon-motion');
+        const c = caller(link, opts.hosts);
+        const hash = await c('GET', 'server/files/gcodes/' + up.file, { digest: true, timeoutMs: 30000 });
+        if (typeof hash !== 'string' || hash.length !== up.hash.length || !timingSafeEqual(Buffer.from(hash), Buffer.from(up.hash))) throw new LinkError(409, 'upload-unknown');
+        const s = await fresh(c, profile);
+        guard(s);
+        if (up.pause && !s.controls) throw new LinkError(409, 'moon-macros');
+        if (profileHash(await opts.getPrinter(id)) !== up.profile) throw new LinkError(409, 'printer-changed');
+      } else if ((await backend(link).status()).state !== 'idle') throw new LinkError(409, 'moon-job');
+      // Consume before dispatch. A timeout does not tell us whether the machine started.
+      uploads.delete(id);
+      await backend(link).start(up.file);
+      owned.set(id, { file: up.file, profile: up.profile });
+      return { ok: true, file: up.file };
+    }),
+  );
 
   for (const action of ['pause', 'resume', 'cancel'] as const) {
-    app.post<{ Params: { printerId: string } }>(`/api/links/:printerId/${action}`, async (req) => {
-      await backend(await linkFor(req.params.printerId))[action]();
-      return { ok: true };
-    });
+    app.post<{ Params: { printerId: string } }>(`/api/links/:printerId/${action}`, async (req) =>
+      exclusive(async () => {
+        const id = req.params.printerId;
+        const link = await linkFor(id);
+        if (link.kind === 'moonraker') {
+          const p = await opts.getPrinter(id);
+          const s = await fresh(caller(link, opts.hosts), p);
+          if (!s.controls) throw new LinkError(409, 'moon-macros');
+          if (
+            !s.file ||
+            s.file !== owned.get(id)?.file ||
+            !['printing', 'paused'].includes(s.job) ||
+            (action === 'resume' && s.job !== 'paused') ||
+            (action === 'pause' && s.job !== 'printing')
+          )
+            throw new LinkError(409, 'moon-job');
+          if (action === 'resume') {
+            if (obj(req.body).confirmed !== true) throw new LinkError(409, 'moon-motion');
+            if (profileHash(p) !== owned.get(id)?.profile) throw new LinkError(409, 'printer-changed');
+            guard(s, false);
+          }
+        } else {
+          const state = await backend(link).status();
+          if (!state.file || state.file !== owned.get(id)?.file || !['printing', 'paused'].includes(state.state)) throw new LinkError(409, 'moon-job');
+        }
+        await backend(link)[action]();
+        if (action === 'cancel') owned.delete(id);
+        return { ok: true };
+      }),
+    );
   }
 }

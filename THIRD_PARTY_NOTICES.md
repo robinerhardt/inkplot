@@ -21,6 +21,7 @@ This is an engineering record, not legal advice.
 | Unicode Unihan database (`kJoyoKanji`, `kJinmeiyoKanji`) | character data | extracted to `tools/kanji/`, converted into `packages/core/src/handwriting/data/kanji.ts` | Unicode License v3 (Unicode-3.0, permissive, notice required) | Yes, see below |
 | MEXT 学年別漢字配当表 (kanji by school grade) | list of facts from a government notice | `tools/kanji/mext-grades.txt`, converted into the same file | not protected by copyright (Japanese Copyright Act, Art. 13) | Yes, see below |
 | parser-for-goodnotes wiki (Kaih1825) | documentation | read as format description only, **no code copied** | MIT | n/a (nothing copied); credited |
+| [ws](https://github.com/websockets/ws) and @types/ws | npm runtime and development | server-side Moonraker subscriptions and type declarations | MIT | Yes |
 | React, React DOM, scheduler | npm runtime | web UI | MIT | Yes |
 | lucide-react | npm runtime | icons in the web UI | ISC | Yes |
 | fflate | npm runtime | ZIP reading/writing (Goodnotes, backups), PDF compression | MIT | Yes |

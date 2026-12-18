@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Printer connections against small simulated OctoPrint and Moonraker servers (no real printer).
+import { WebSocketServer } from 'ws';
+import { cameraUrl, frames } from '../src/camera.js';
 import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -19,11 +21,12 @@ interface Seen {
   body: string;
 }
 interface Fake {
+  server: http.Server;
   host: string;
   seen: Seen[];
   close(): Promise<void>;
 }
-type Answer = { status: number; json?: unknown; headers?: Record<string, string> };
+type Answer = { raw?: string; status: number; json?: unknown; headers?: Record<string, string> };
 
 async function fakeServer(handle: (r: Seen) => Answer): Promise<Fake> {
   const seen: Seen[] = [];
@@ -35,12 +38,12 @@ async function fakeServer(handle: (r: Seen) => Answer): Promise<Fake> {
       seen.push(r);
       const a = handle(r);
       res.writeHead(a.status, { 'Content-Type': 'application/json', ...a.headers });
-      res.end(a.json === undefined ? '' : JSON.stringify(a.json));
+      res.end(a.raw ?? (a.json === undefined ? '' : JSON.stringify(a.json)));
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
-  return { host: `127.0.0.1:${port}`, seen, close: () => new Promise((r) => server.close(() => r())) };
+  return { server, host: `127.0.0.1:${port}`, seen, close: () => new Promise((r) => server.close(() => r())) };
 }
 
 /** Multipart field values and the uploaded file's name. */
@@ -66,7 +69,10 @@ function fakeOctoPrint(key: string) {
     const u = new URL(r.url, 'http://x');
     if (r.method === 'GET' && u.pathname === '/api/version') return { status: 200, json: { api: '0.1', server: '1.10.2', text: 'OctoPrint 1.10.2' } };
     if (r.method === 'GET' && u.pathname === '/api/job')
-      return { status: 200, json: { state: state.job, job: { file: { name: state.file, path: state.file, size: 1000 } }, progress: { completion: state.completion, filepos: state.filepos } } };
+      return {
+        status: 200,
+        json: { state: state.job, job: { file: { name: state.file, path: state.file, size: 1000 } }, progress: { completion: state.completion, filepos: state.filepos } },
+      };
     if (r.method === 'POST' && u.pathname === '/api/files/local') {
       const { filename } = multipart(r.body);
       return { status: 201, json: { done: true, files: { local: { name: filename, path: filename, origin: 'local' } } } };
@@ -97,22 +103,42 @@ function fakeOctoPrint(key: string) {
 }
 
 function fakeMoonraker(key: string) {
-  const state = { print: 'standby', filename: '' };
+  const state = { print: 'standby', filename: '', data: '', temperature: 22, target: 0, homed: 'xyz', config: {} as Record<string, unknown>, failStart: false };
   const handle = (r: Seen): Answer => {
     if (r.headers['x-api-key'] !== key) return { status: 401, json: { error: { code: 401, message: 'Unauthorized' } } };
     const u = new URL(r.url, 'http://x');
-    if (r.method === 'GET' && u.pathname === '/server/info') return { status: 200, json: { result: { klippy_connected: true, klippy_state: 'ready', moonraker_version: 'v0.9.3' } } };
+    if (r.method === 'GET' && u.pathname === '/server/info')
+      return { status: 200, json: { result: { klippy_connected: true, klippy_state: 'ready', moonraker_version: 'v0.9.3' } } };
+    if (r.method === 'GET' && u.pathname.startsWith('/server/files/gcodes/')) return { status: 200, raw: state.data };
+    if (r.method === 'POST' && u.pathname === '/printer/gcode/script') return { status: 200, json: { result: 'ok' } };
     if (r.method === 'GET' && u.pathname === '/printer/objects/query')
       return {
         status: 200,
-        json: { result: { eventtime: 1, status: { print_stats: { state: state.print, filename: state.filename, message: '' }, virtual_sdcard: { progress: 0.25, file_position: 4321, is_active: true } } } },
+        json: {
+          result: {
+            status: {
+              webhooks: { state: 'ready' },
+              configfile: { config: { printer: { kinematics: 'cartesian' }, pause_resume: {}, virtual_sdcard: {}, ...state.config } },
+              idle_timeout: { state: 'Ready' },
+              pause_resume: { is_paused: state.print === 'paused' },
+              toolhead: { position: [10, 20, 5], homed_axes: state.homed, axis_minimum: [0, 0, 0], axis_maximum: [320, 330, 100] },
+              gcode_move: { homing_origin: [0, 0, 0], speed_factor: 1, gcode_position: [10, 20, 5] },
+              heaters: { available_heaters: ['extruder'] },
+              extruder: { temperature: state.temperature, target: state.target },
+              print_stats: { state: state.print, filename: state.filename, message: '' },
+              virtual_sdcard: { progress: 0.25, file_position: 4321, is_active: state.print === 'printing' },
+            },
+          },
+        },
       };
     if (r.method === 'POST' && u.pathname === '/server/files/upload') {
       const { fields, filename } = multipart(r.body);
+      state.data = multipart(r.body).file!;
       // As in Moonraker's file manager documentation: not wrapped in {result}.
       return { status: 201, json: { item: { path: `${fields.path}/${filename}`, root: fields.root }, print_started: false, action: 'create_file' } };
     }
     if (r.method === 'POST' && u.pathname === '/printer/print/start') {
+      if (state.failStart) return { status: 200, json: { error: 'unknown' } };
       state.print = 'printing';
       state.filename = u.searchParams.get('filename') ?? '';
       return { status: 200, json: { result: 'ok' } };
@@ -135,8 +161,19 @@ function calibrated(): PrinterProfile {
   return p;
 }
 
-const stroke: PlotPath = { points: [[20, 20], [60, 30]], penId: 'p', sourceId: 's', preserveDirection: true, orderGroup: 's', role: 'ink' };
-const gcodeFor = (p: PrinterProfile) => exportGcode(buildProgram([stroke], [{ id: 'p', name: 'Black', color: '#000000', width: 0.4 }], p), p, { page: { width: 148, height: 105 } });
+const stroke: PlotPath = {
+  points: [
+    [20, 20],
+    [60, 30],
+  ],
+  penId: 'p',
+  sourceId: 's',
+  preserveDirection: true,
+  orderGroup: 's',
+  role: 'ink',
+};
+const gcodeFor = (p: PrinterProfile) =>
+  exportGcode(buildProgram([stroke], [{ id: 'p', name: 'Black', color: '#000000', width: 0.4 }], p), p, { page: { width: 148, height: 105 } });
 
 let dir: string;
 let app: FastifyInstance;
@@ -208,7 +245,7 @@ describe('printer connection settings', () => {
     expect(Object.values(backup).some((d) => Buffer.from(d).toString('utf8').includes('SECRET123'))).toBe(false);
 
     // Leaving the key out keeps it; null removes it.
-    await app.inject({ method: 'PUT', url: `/api/links/${p.id}`, payload: { kind: 'moonraker', url: 'http://octopi.local:80/' } });
+    await app.inject({ method: 'PUT', url: `/api/links/${p.id}`, payload: { kind: 'octoprint', url: 'http://octopi.local:80/' } });
     expect(fs.readFileSync(file, 'utf8')).toContain('SECRET123');
     expect((await app.inject({ method: 'PUT', url: `/api/links/${p.id}`, payload: { kind: 'moonraker', url: 'http://octopi.local/', apiKey: null } })).json().hasKey).toBe(false);
     expect(fs.readFileSync(file, 'utf8')).not.toContain('SECRET123');
@@ -269,10 +306,10 @@ describe('OctoPrint', () => {
     expect(octo.state.job).toBe('Printing');
     expect((await app.inject({ method: 'POST', url: `${base}/cancel` })).statusCode).toBe(200);
     expect(octo.state.job).toBe('Operational');
-    // The printer's own refusal comes through as "busy".
+    // No controls are sent after the owned job is over.
     const notPrinting = await app.inject({ method: 'POST', url: `${base}/pause` });
     expect(notPrinting.statusCode).toBe(409);
-    expect(notPrinting.json()).toMatchObject({ error: 'link-busy', params: { detail: 'Printer is not printing' } });
+    expect(notPrinting.json().error).toBe('moon-job');
   });
 
   it('reports wrong keys, unreachable printers and redirects without following them', async () => {
@@ -300,25 +337,133 @@ describe('Moonraker', () => {
     const fake = await fakeServer(moon.handle);
     fakes.push(fake);
     await start([fake.host]);
-    const p = await addPrinter();
+    const p = await addPrinter({ ...calibrated(), firmware: 'klipper' });
     await app.inject({ method: 'PUT', url: `/api/links/${p.id}`, payload: { kind: 'moonraker', url: `http://${fake.host}`, apiKey: 'MKEY' } });
     const base = `/api/links/${p.id}`;
     expect((await app.inject({ method: 'POST', url: `${base}/test` })).json()).toEqual({ software: 'Moonraker v0.9.3', ready: true });
     const up = (await app.inject({ method: 'POST', url: `${base}/upload`, payload: { name: 'Karte', gcode: gcodeFor(p) } })).json();
-    expect(up.file).toBe('inkplot/inkplot-Karte.gcode');
+    expect(up.file).toMatch(/^inkplot\/inkplot-Karte-[a-f0-9-]+\.gcode$/);
     expect(multipart(fake.seen.find((r) => r.url === '/server/files/upload')!.body).fields).toEqual({ root: 'gcodes', path: 'inkplot' });
     expect(moon.state.print).toBe('standby');
-    await app.inject({ method: 'POST', url: `${base}/start`, payload: { file: up.file } });
-    expect(fake.seen.at(-1)!.url).toBe('/printer/print/start?filename=inkplot%2Finkplot-Karte.gcode');
-    expect((await app.inject(`${base}/status`)).json()).toEqual({ state: 'printing', file: 'inkplot/inkplot-Karte.gcode', progress: 0.25, filePosition: 4321, uploaded: null });
+    await app.inject({ method: 'POST', url: `${base}/start`, payload: { file: up.file, confirmed: true } });
+    expect(fake.seen.at(-1)!.url).toBe('/printer/print/start?filename=' + encodeURIComponent(up.file));
+    expect((await app.inject(`${base}/status`)).json()).toEqual({ state: 'printing', file: up.file, progress: 0.25, filePosition: 4321, uploaded: null });
     for (const [action, state] of [
       ['pause', 'paused'],
       ['resume', 'printing'],
       ['cancel', 'cancelled'],
     ] as const) {
-      expect((await app.inject({ method: 'POST', url: `${base}/${action}` })).json()).toEqual({ ok: true });
+      expect((await app.inject({ method: 'POST', url: `${base}/${action}`, payload: { confirmed: true } })).json()).toEqual({ ok: true });
       expect(moon.state.print).toBe(state);
     }
     expect((await app.inject(`${base}/status`)).json().state).toBe('cancelled');
+  });
+  it('refuses unsafe actions, changed files, unrelated jobs and uncertain repeat starts', async () => {
+    const moon = fakeMoonraker('MKEY');
+    const fake = await fakeServer(moon.handle);
+    fakes.push(fake);
+    await start([fake.host]);
+    const p = await addPrinter({ ...calibrated(), firmware: 'klipper', allowHoming: true });
+    const base = '/api/links/' + p.id;
+    await app.inject({ method: 'PUT', url: base, payload: { kind: 'moonraker', url: 'http://' + fake.host, apiKey: 'MKEY' } });
+    const post = async (action: string, payload: Record<string, unknown> = {}) => (await app.inject({ method: 'POST', url: base + '/' + action, payload })).json();
+    const gcode = gcodeFor(p);
+    expect(gcode).toContain('TURN_OFF_HEATERS\nG21\nG90');
+    expect(gcode).not.toMatch(/M84|G28|START_PRINT|END_PRINT/);
+    for (const line of ['G28', 'START_PRINT', 'M104 S1', 'END_PRINT', 'G1 X1 Y2 E2 F60', 'G1 Z0.6 F60', 'G1 Z1 F60 (PAUSE)', 'PAUSE', 'G91', 'SET_GCODE_OFFSET Z=2']) {
+      expect((await post('upload', { gcode: gcode.replace('G90', 'G90\n' + line) })).error).toBe('gcode-rejected');
+    }
+    moon.state.config = { 'gcode_macro pause': { rename_existing: 'PAUSE_BASE' } };
+    expect((await post('upload', { gcode: gcode + 'PAUSE\nM400\n' })).error).toBe('moon-macros');
+    moon.state.config = {};
+    const job = await post('upload', { gcode });
+    expect(job.file).toBeTruthy();
+    const startJob = () => post('start', { file: job.file, confirmed: true });
+    const saved = moon.state.data;
+    moon.state.data += 'G28';
+    expect((await startJob()).error).toBe('upload-unknown');
+    moon.state.data = saved;
+    moon.state.target = 1;
+    expect((await startJob()).error).toBe('moon-heat');
+    moon.state.target = 0;
+    moon.state.temperature = 80;
+    expect((await startJob()).error).toBe('moon-heat');
+    moon.state.temperature = 20;
+    moon.state.homed = 'xy';
+    expect((await startJob()).error).toBe('moon-axes');
+    const home = { action: 'home', axis: 'Z', confirm: true };
+    expect((await post('motion', home)).error).toBe('moon-motion');
+    expect(await post('motion', { ...home, holderRemoved: true })).toEqual({ ok: true });
+    expect(JSON.parse(fake.seen.at(-1)!.body)).toEqual({ script: 'G28 Z' });
+    moon.state.homed = 'xyz';
+    const jog = { action: 'jog', axis: 'X', step: 1, speed: 2, confirm: true };
+    expect(await post('motion', jog)).toEqual({ ok: true });
+    expect(JSON.parse(fake.seen.at(-1)!.body)).toEqual({ script: 'G90\nG1 X11 F120\nM400' });
+    for (const bad of [{ axis: 'X\nG28' }, { speed: 100 }, { axis: 'Z', step: -5 }, { confirm: false }])
+      expect((await post('motion', { ...jog, ...bad })).error).toBe('moon-motion');
+    moon.state.print = 'printing';
+    moon.state.filename = 'another.gcode';
+    for (const action of ['cancel', 'pause', 'resume']) expect((await post(action)).error).toBe('moon-job');
+    expect((await post('motion', jog)).error).toBe('moon-job');
+    expect((await startJob()).error).toBe('moon-job');
+    moon.state.print = 'standby';
+    moon.state.failStart = true;
+    expect((await startJob()).error).toBe('moon-uncertain');
+    expect((await startJob()).error).toBe('upload-unknown');
+    expect(fake.seen.filter((r) => r.url.startsWith('/printer/print/start'))).toHaveLength(1);
+  });
+  it('subscribes with header authentication, merges deltas and replaces stale state on reconnect', async () => {
+    const fake = await fakeServer(fakeMoonraker('MKEY').handle);
+    fakes.push(fake);
+    const ws = new WebSocketServer({ server: fake.server, path: '/websocket' });
+    await start([fake.host]);
+    const p = await addPrinter({ ...calibrated(), firmware: 'klipper' });
+    const url = '/api/links/' + p.id;
+    await app.inject({ method: 'PUT', url, payload: { kind: 'moonraker', url: 'http://' + fake.host, apiKey: 'MKEY' } });
+    const subscriptions: string[] = [];
+    ws.on('connection', (socket, req) => {
+      socket.on('message', (data) => {
+        subscriptions.push([req.url, req.headers['x-api-key'], JSON.parse(data.toString()).method].join(' '));
+        socket.send(
+          JSON.stringify({
+            id: 1,
+            result: { status: { webhooks: { state: 'ready' }, toolhead: { position: [subscriptions.length, 7, 8] }, configfile: { config: { printer: { secret: 'hidden' } } } } },
+          }),
+        );
+      });
+    });
+    const read = async () => (await app.inject(url + '/live')).json();
+    expect((await read()).live).toBeNull();
+    await expect.poll(async () => (await read()).live?.position).toEqual([1, 7, 8]);
+    const first = [...ws.clients][0]!;
+    first.send(JSON.stringify({ method: 'notify_status_update', params: [{ toolhead: { homed_axes: 'xyz' } }, 1] }));
+    await expect.poll(async () => (await read()).live?.homed).toBe('xyz');
+    expect(JSON.stringify(await read())).not.toMatch(/hidden|MKEY/);
+    first.terminate();
+    await expect.poll(async () => (await read()).live, { interval: 25 }).toBeNull();
+    await expect.poll(async () => (await read()).live?.position).toEqual([2, 7, 8]);
+    expect((await read()).live.homed).toBe('');
+    expect(subscriptions).toEqual(Array(2).fill('/websocket MKEY printer.objects.subscribe'));
+    expect(fake.seen.every((r) => r.method === 'GET')).toBe(true);
+    await app.inject({ method: 'DELETE', url });
+    ws.close();
+  });
+  it('reframes MJPEG without forwarding camera headers', async () => {
+    const data = Buffer.concat([Buffer.from('X-Secret: private'), Buffer.from([255, 216, 255, 1, 255, 217])]);
+    const output: Buffer[] = [];
+    for await (const part of frames(new Response(data), 'safe')) output.push(part);
+    expect(output[0]?.toString()).toContain('--safe');
+    expect(output[0]?.toString()).not.toContain('private');
+  });
+  it('permits only same-origin snapshot paths and rejects credentialed URLs', () => {
+    const base = 'https://printer.example/';
+    expect(cameraUrl('/webcam/?action=snapshot', base)).toBe(base + 'webcam/?action=snapshot');
+    for (const input of [
+      '//other.example/webcam/?action=snapshot',
+      '/printer/gcode/script',
+      'https://user:pass@printer.example/webcam/?action=snapshot',
+      '/webcam/?action=snapshot&key=x',
+    ])
+      expect(cameraUrl(input, base)).toBeNull();
   });
 });
