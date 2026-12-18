@@ -67,6 +67,16 @@ test('guided profile, local kit, review, refinement and recovery', async ({ page
   await id('refine-style').click();
   await page.getByLabel(/Characters or words/).fill('a');
   await expect(id('prompt')).toHaveValue(/Units: a/);
+  const include = page.getByRole('dialog').getByRole('checkbox');
+  await expect(include).not.toBeChecked();
+  await include.check();
+  const revision = page.waitForEvent('download');
+  await id('guide-kit').click();
+  const files = unzipSync(readFileSync(await (await revision).path()));
+  const style = new TextDecoder().decode(files['selected-style.json']);
+  expect(JSON.parse(style).style.samples).toHaveLength(3);
+  expect(style).not.toContain(key);
+  expect(style).not.toContain(name);
   await next();
   const data = JSON.parse(readFileSync(file, 'utf8'));
   data.styles[0].samples[0].advance = 3.25;

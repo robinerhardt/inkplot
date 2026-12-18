@@ -100,7 +100,7 @@ function sample(grapheme, strokes, id, rng, cell) {
     exit: [last[0], last[1]],
     position: 'any',
     weight: 1,
-    source: { type: 'import', exact: false, ref: cell ? 'synthetic:hershey-japanese' : 'synthetic:hershey-script' },
+    source: { type: 'synthesized', exact: false, ref: cell ? 'synthetic:hershey-japanese' : 'synthetic:hershey-script' },
     createdAt: '2026-01-01T00:00:00.000Z',
   };
 }

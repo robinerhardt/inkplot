@@ -28,6 +28,20 @@ import {
 const read = (file: string) => JSON.parse(readFileSync(new URL('../../../ai-toolkit/' + file + '.json', import.meta.url), 'utf8'));
 const schema = read('profile.schema');
 describe('handwriting exchange', () => {
+  it('enforces unit, per-sample and total budgets independently', () => {
+    const p = read('example-latin');
+    const template = p.styles[0].samples[0];
+    const points = Array.from({ length: 2048 }, () => [1, 2]);
+    const sample = (i: number) => ({ ...template, grapheme: String.fromCodePoint(0x4e00 + i), id: 's' + i, strokes: [{ points }] });
+    p.styles[0].samples = [sample(0)];
+    check(p, schema);
+    p.styles[0].samples[0].strokes.push({ points: [[2, 3]] });
+    expect(() => check(p, schema)).toThrow();
+    p.styles[0].samples = Array.from({ length: 41 }, (_, i) => ({ ...sample(i), grapheme: 'a' }));
+    expect(() => check(p, schema)).toThrow(/samples\[40\]/);
+    p.styles[0].samples = Array.from({ length: 98 }, (_, i) => sample(i));
+    expect(() => check(p, schema)).toThrow(/samples\[97\]/);
+  });
   it('checks both synthetic examples and rejects invalid geometry, provenance and metadata', () => {
     for (const id of ['example-latin', 'example-kana']) {
       const p = read(id);
