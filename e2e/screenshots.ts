@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark'] as const) {
 
     await page.goto('/#/handwriting/prof_demo_synthetic');
     await page.getByRole('button', { name: 'Test text' }).click();
-    await page.locator('textarea').fill('Postcards from the coast\nWish you were here!');
+    await page.locator('textarea').fill('We saw Fuji at sunrise.\nまたいっしょにこようね。');
     await page.locator('textarea').blur();
     await expect(page.locator('.preview-paper svg path').first()).toHaveAttribute('d', /M/);
     await capture('handwriting');
@@ -31,10 +31,10 @@ for (const theme of ['light', 'dark'] as const) {
     // The Uniform preset ignores the per-letter random seed.
     await page.locator('select:has(option[value="exact"])').selectOption('exact');
     await page.getByTestId('letter-body').fill([
-      'Dear friend,', '',
-      'The first ferry left before sunrise. From the pier we watched the lights drift across the bay.',
-      'By noon the wind had dropped and the whole harbour looked like blue glass.',
-      '', 'Wish you were here!', '', 'Your travelling pen',
+      'Dear Sam,', '',
+      'We took the first bus to the lake. For an hour all we could see was fog.',
+      'Just as we packed up our breakfast, the clouds lifted and there was Fuji, twice. Once in the sky and once in the lake.',
+      '', 'Next time, bring your sketchbook.', '', 'Mika',
     ].join('\n'));
     await page.getByTestId('letter-body').blur();
     await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();
@@ -46,6 +46,13 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('export-svg')).toBeEnabled();
     await page.getByLabel('Show travel moves').uncheck();
     await capture('plot');
+
+    await page.setViewportSize({ width: 1440, height: 490 });
+    await page.goto('/#/plot/doc_e2e_compare');
+    await expect(page.locator('select:has(option[value=doc_e2e_compare])')).toHaveValue('doc_e2e_compare');
+    await expect(page.getByTestId('export-svg')).toBeEnabled();
+    await page.getByLabel('Show travel moves').uncheck();
+    await page.locator('.plot-stage').screenshot({ path: 'docs/assets/comparison-' + theme + '.png', animations: 'disabled' });
   });
 }
 

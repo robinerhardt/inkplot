@@ -54,7 +54,10 @@ including the Hershey-derived profile from `tools/demo/synthetic-profile.mjs`.
 It creates a postcard from editor objects and enters the letters through the UI.
 The letters use Uniform variation to ignore the random seed. Small rasterization
 differences can occur between captures, so these images are not pixel baselines.
-The Japanese view deliberately shows the fallback warning for a Latin-only writer.
+The postcard uses synthetic Latin and kana samples from Hershey Script and
+Hershey Japanese. The comparison captures the actual Plot Studio canvas area with
+travel moves hidden. The vertical Japanese letter includes additional characters
+to demonstrate the fallback warning.
 Use an installed Japanese system font. Font rendering varies by OS.
 
 For manual exploration only, `npm run demo:seed` writes the synthetic profile to a

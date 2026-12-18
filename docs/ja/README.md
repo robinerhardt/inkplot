@@ -1,13 +1,14 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/inkplot-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="../assets/brand/inkplot-logo-light.svg">
     <img src="../assets/brand/inkplot-logo-light.svg" alt="InkPlot" width="260">
   </picture>
 </p>
 
 # InkPlot ユーザーガイド
 
-**あなたの手書き文字。あなたのプリンター。あなたのプライバシー。**
+**自分の手書き文字で文書をプロット。**
 
 手紙を入力すると、記録した筆跡を使ってペンの動きを再現できます。AIやクラウドサービスは不要です。
 文書や筆跡は自分のサーバーに保存されます。オフライン用のコピーやバックアップにも残るため、
@@ -20,7 +21,7 @@
 ![原稿用紙の縦書きと代替フォントの警告](../assets/letter-ja.png)
 
 この画面では、合成した欧文の筆跡に含まれないかなを単線フォントで補っています。
-[単線フォントと合成筆跡の比較](../assets/editor-light.png) · [プロットのプレビュー](../assets/plot-dark.png) · [英語版](../../README.md)
+[単線フォントと合成筆跡の比較](../assets/comparison-light.png) · [プロットのプレビュー](../assets/plot-dark.png) · [英語版](../../README.md)
 
 このガイドは日本語で使うための要点をまとめたものです。詳しい技術資料（[セキュリティ](../security.md)、
 [キャリブレーション](../printer-calibration.md)、[手紙と用紙](../letters.md)、[ロードマップ](../roadmap.md)

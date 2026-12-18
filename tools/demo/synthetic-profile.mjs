@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Synthetic demonstration handwriting for tests, screenshots and manual checks.
-// Built from the bundled Hershey script font: every variant is the font glyph with a
+// Built from the bundled Hershey Script and Japanese fonts: every variant is the font glyph with a
 // small random deformation, plus synthetic timing and pressure. It is nobody's
 // handwriting. Deterministic for a given seed.
 import { BUILTIN_FONTS, createRng, getSingleLineGlyph } from '@inkplot/core';
@@ -9,24 +9,25 @@ const XH = 3; // style x-height in mm at capture size, as InkPlot's default styl
 const CHARS = [...'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789äöüÄÖÜß.,;:!?-\'"()'];
 
 export function syntheticProfile({ seed = 2026, variants = 4, name = 'Demo Writer (synthetic)', id = 'prof_demo_synthetic' } = {}) {
-  const font = BUILTIN_FONTS.hersheyScript;
-  if (!font) throw new Error('Hershey script font not found');
-  const m = font.metrics;
-  const k = XH / m.xHeight;
+  const kana = 'またいっしょにこようね。';
   const rng = createRng(seed);
   const samples = [];
-  for (const ch of CHARS) {
+  for (const ch of [...CHARS, ...kana]) {
+    const cell = kana.includes(ch);
+    const font = cell ? BUILTIN_FONTS.hersheyJapanese : BUILTIN_FONTS.hersheyScript;
+    const m = font.metrics;
+    const k = cell ? XH * 2.1 / m.cellSize : XH / m.xHeight;
     const g = getSingleLineGlyph(font, ch);
     if (!g) continue;
     const base = g.strokes.map((s) => s.map(([x, y]) => [x * k, (y - m.baseline) * k]));
-    for (let v = 0; v < variants; v++) samples.push(sample(ch, deform(base, rng.fork(`${ch}:${v}`)), `smp_demo_${ch.codePointAt(0).toString(16)}_${v}`, rng.fork(`t:${ch}:${v}`)));
+    for (let v = 0; v < variants; v++) samples.push(sample(ch, deform(base, rng.fork(`${ch}:${v}`)), `smp_demo_${ch.codePointAt(0).toString(16)}_${v}`, rng.fork(`t:${ch}:${v}`), cell));
   }
   return {
     format: 'inkplot-profile',
     version: 1,
     id,
     name,
-    consent: { confirmed: true, date: '2026-01-01', note: 'Synthetic demonstration data generated from the Hershey script font. Not a real person.' },
+    consent: { confirmed: true, date: '2026-01-01', note: 'Synthetic demonstration data generated from Hershey Script and Japanese. Not a real person.' },
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     styles: [
@@ -62,8 +63,8 @@ function deform(strokes, rng) {
 }
 
 /** Normalised sample with synthetic timing (slower in tight turns) and pressure. */
-function sample(grapheme, strokes, id, rng) {
-  const minX = Math.min(...strokes.flat().map((p) => p[0]));
+function sample(grapheme, strokes, id, rng, cell) {
+  const minX = cell ? 0 : Math.min(...strokes.flat().map((p) => p[0]));
   const maxX = Math.max(...strokes.flat().map((p) => p[0]));
   const r3 = (v) => Math.round(v * 1000) / 1000;
   let t = 0;
@@ -94,12 +95,12 @@ function sample(grapheme, strokes, id, rng) {
     grapheme,
     kind: 'glyph',
     strokes: out,
-    advance: r3(maxX - minX),
+    advance: r3(cell ? XH * 2.1 : maxX - minX),
     entry: [first[0], first[1]],
     exit: [last[0], last[1]],
     position: 'any',
     weight: 1,
-    source: { type: 'import', exact: false, ref: 'synthetic:hershey-script' },
+    source: { type: 'import', exact: false, ref: cell ? 'synthetic:hershey-japanese' : 'synthetic:hershey-script' },
     createdAt: '2026-01-01T00:00:00.000Z',
   };
 }

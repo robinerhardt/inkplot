@@ -1,31 +1,43 @@
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/inkplot-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/brand/inkplot-logo-light.svg">
     <img src="docs/assets/brand/inkplot-logo-light.svg" alt="InkPlot" width="290">
   </picture>
-  <h1>Your handwriting. Your printer. Your privacy.</h1>
-  <p>Turn a typed letter into pen strokes, preview every line and take it to paper.<br>
-  InkPlot runs on your own computer or home server. No AI, cloud account or telemetry.</p>
+  <h1>Plot documents in your own handwriting.</h1>
+  <p>Write a few samples, paste a letter and preview the strokes before you plot.<br>
+  InkPlot runs on your computer or home server without AI, telemetry or a cloud account.</p>
   <p><a href="https://github.com/robinerhardt/inkplot/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/robinerhardt/inkplot/actions/workflows/ci.yml/badge.svg?branch=main"></a> &nbsp; <code>AGPL-3.0-only</code> &nbsp; <code>EN · DE · 日本語</code></p>
   <p><a href="#quick-start">Quick start</a> · <a href="#compatibility">Compatibility</a> · <a href="docs/ja/README.md">日本語ガイド</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a></p>
 </div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/editor-dark.png">
-  <img src="docs/assets/editor-light.png" alt="A mountain postcard in the editor with the same greeting in a single-line font above and synthetic handwriting below">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/editor-light.png">
+  <img src="docs/assets/editor-light.png" alt="Mount Fuji at sunrise on a Japanese postcard in the InkPlot editor">
 </picture>
 
-*One greeting, two pens. The lower line uses a synthetic profile generated from Hershey Script. All [screenshots](docs/testing.md#screenshots) use generated data.*
+*“We saw Fuji at sunrise.” またいっしょにこようね。 — “Let’s come back together.”*
 
 ## From a sample to a page
 
-1. **Capture a few letters.** Write several versions of each character in Handwriting Studio. InkPlot chooses among those strokes and varies spacing and slant. You can repeat a result with the same seed.
-2. **Compose the page.** Paste text, choose [stationery](docs/letters.md) and review missing characters. Add drawings or import SVG, PDF or [Goodnotes strokes](docs/goodnotes-format.md). Japanese layouts include vertical writing and furigana.
-3. **Preview the pen.** Watch the simulation, inspect travel moves and export SVG or a true-size PDF. Executable G-code requires [calibration](docs/printer-calibration.md) and safety checks.
+1. **Write a few samples.** In Handwriting Studio, choose a character and write it several times. Choose a saved document under **Character set** to practise just the letters you need.
+2. **Lay out the page.** Paste text, choose [stationery](docs/letters.md) and check for missing characters. Japanese layouts support vertical writing and furigana. You can also add drawings or import SVG, PDF and [Goodnotes strokes](docs/goodnotes-format.md).
+3. **Check the pen path.** Watch the simulation and export an SVG or a life-size PDF. G-code export requires [calibration](docs/printer-calibration.md) and safety checks.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/comparison-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/comparison-light.png">
+    <img src="docs/assets/comparison-light.png" width="520" alt="We saw Fuji at sunrise in a standard single-line font above and a handwriting profile below">
+  </picture>
+</p>
+
+The top line uses a built-in single-line font. The blue line uses a handwriting profile. All [screenshots](docs/testing.md#screenshots) use fictional documents and synthetic samples generated from Hershey fonts.
 
 | [Handwriting](docs/handwriting-format.md) | [Letter studio](docs/letters.md) | [Plot simulation](docs/plotting.md) |
 | --- | --- | --- |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/handwriting-dark.png"><img src="docs/assets/handwriting-light.png" alt="Captured variants and generated script"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/letter-dark.png"><img src="docs/assets/letter-light.png" alt="A letter laid out on A4"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/plot-dark.png"><img src="docs/assets/plot-light.png" alt="Completed postcard simulation with distance and time estimates"></picture> |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/handwriting-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/handwriting-light.png"><img src="docs/assets/handwriting-light.png" alt="Captured variants and generated script"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/letter-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/letter-light.png"><img src="docs/assets/letter-light.png" alt="A letter laid out on A4"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/plot-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/plot-light.png"><img src="docs/assets/plot-light.png" alt="Completed postcard simulation with distance and time estimates"></picture> |
 
 ## Quick start
 
@@ -43,13 +55,13 @@ Open [localhost:8787](http://localhost:8787) and choose **Write a letter**. You 
 
 - **Permission denied on Linux?** Give the container user (UID 1000) write access to the data folder or set `user:` in [Compose](docker-compose.yml) to the folder owner's numeric UID and GID.
 - **Page won't open?** Check `docker compose logs --tail=50 inkplot`. If port 8787 is busy, change the mapping to `127.0.0.1:8788:8787`, run `docker compose up -d` and open port 8788.
-- **TrueNAS SCALE?** On a Compose-capable installation, build from the checkout with an absolute dataset mount such as `/mnt/tank/inkplot:/data`. Grant the container UID write access in the dataset ACL. For an assigned apps UID/GID of 568, set `user: "568:568"`. The default port is local to the NAS. See [network access and backups](docs/security.md) before connecting from another device.
+- **TrueNAS SCALE** — Follow the [installation guide](docs/truenas.md) for private image transfer, dataset permissions, login and backups.
 
 **The default installation has no login.** Keep the loopback binding. For LAN access, configure HTTPS and a password or authenticated reverse proxy first. See [configuration](.env.example) and [printer connections](docs/printer-connections.md).
 
 ## Compatibility
 
-**No physical hardware has been verified.** InkPlot is in private development.
+**No physical hardware has been verified.** Start with the [Sidewinder X1 test checklist](docs/printer-calibration.md#first-physical-test).
 
 | Target | Tested in software | Still unverified |
 | --- | --- | --- |
