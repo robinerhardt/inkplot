@@ -87,6 +87,8 @@ Run `docker compose down` to stop InkPlot. Documents and profiles stay in `inkpl
 
 InkPlot includes a passive pen-holder profile for the Artillery Sidewinder X1 and generic profiles for Marlin, Klipper and GRBL. Optional [OctoPrint and Moonraker connections](docs/printer-connections.md) are disabled by default. Upload and start are separate actions.
 
+With [Klipper](docs/printer-connections.md#setting-up-klipper), check live positions, temperatures and job progress, jog calibrated axes and save measured pen heights. Custom pause macros can restrict job controls and pen changes.
+
 **Physical plotting has not yet been validated.** [Calibrate your machine](docs/printer-calibration.md), check the simulated path and start with a supervised [pen-up dry run](docs/printer-calibration.md#first-physical-test).
 
 ## Guides

@@ -239,6 +239,16 @@ profile. The browser keeps the uploaded text to map the reported file position t
 stroke (`gcode/progress.ts`). Errors carry a code and parameters for translation; printer
 failures use HTTP 424, because the app reads 502–504 as "InkPlot server down".
 
+For Klipper, `apps/server/src/klipper.ts` owns the authenticated Moonraker
+[WebSocket subscription](https://moonraker.readthedocs.io/en/latest/external_api/printer/)
+and merges deltas into a fresh snapshot after each connection. Up to eight monitors
+serve the session-protected `…/live` endpoint. They expire after 30 seconds without
+a reader. Ping timeouts discard stale state and retry delays grow from 0.5 to 15 seconds.
+Only selected [status fields](https://www.klipper3d.org/Status_Reference.html) reach
+the browser. Camera IDs index validated snapshots. `…/motion` translates a closed set
+of confirmed actions into [Klipper commands](https://www.klipper3d.org/G-Codes.html).
+Mutations are serialized and use fresh HTTP queries, independently of display data.
+
 An `onRequest` hook refuses changing requests (anything but GET, HEAD, OPTIONS, on any
 path) that browsers mark as cross-site: `Sec-Fetch-Site` must be `same-origin` or
 `none`; without it, an `Origin` header must name the server's own host. Requests with

@@ -113,7 +113,9 @@ first prompt.
 - **Printer connections** ([printer-connections.md](printer-connections.md)) are off
   unless `INKPLOT_PRINTER_HOSTS` lists hosts. Addresses must use one of those hosts, with
   no credentials, query or fragment. Redirects are not followed, requests time out, and
-  answers over 1 MB are refused. API keys stay in `printer-links.json` (mode 0600) in the
+  status responses are limited to 1 MiB. File verification and short MJPEG streams
+  are capped at 64 MiB each. Camera requests carry no API key and use only approved
+  same-origin webcam paths. API keys stay in `printer-links.json` (mode 0600) in the
   data directory: they are never returned to browsers and never included in backups.
 - Handwriting profiles record the subject's consent (date and optional note). A
   profile cannot be created without confirming consent.

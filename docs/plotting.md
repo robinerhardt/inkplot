@@ -104,7 +104,7 @@ the page. Before your first long plot, find out what yours does:
 - Klipper: your `CANCEL_PRINT` macro.
 
 With a [printer connection](printer-connections.md) to OctoPrint or Moonraker you can
-pause, resume and stop from Plot Studio. Without one, InkPlot cannot pause or stop the
+pause, resume and stop jobs started in this server session from Plot Studio. Klipper requires unmodified built-in pause controls. Without one, InkPlot cannot pause or stop the
 printer.
 
 ## Continuing an interrupted plot

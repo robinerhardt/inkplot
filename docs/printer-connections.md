@@ -4,28 +4,8 @@ InkPlot can hand a plot straight to **OctoPrint** or to **Moonraker** (Klipper) 
 you copying a G-code file. From Plot Studio you can upload it, start it, pause, resume
 or stop it, and see how far the printer has got.
 
-> **Status:** tested against simulated OctoPrint and Moonraker servers, in automated
-> tests and by hand in the browser. It has **not** been used with a real OctoPrint, a real
-> Moonraker or a printer yet. Try a dry run first, and stay at the printer.
-
-## What InkPlot does and does not do
-
-It does:
-
-- upload a plot or a dry run, built exactly like the G-code export, **without starting it**;
-- start the file it just uploaded, after you tick a short checklist;
-- pause, resume and stop the job, each on a click (resuming and stopping ask first);
-- show the job's state, how much of the file the printer has read and which stroke it
-  is reading, and set up continuing from that stroke after a pause or a stop.
-
-It does not:
-
-- start anything by itself, or send anything to the printer you did not click;
-- connect OctoPrint to the printer, home, heat, or send single commands;
-- change OctoPrint's or Klipper's settings.
-
-While Plot Studio shows a printer with a connection, InkPlot asks for the job status
-every 3 seconds during a job and every 10 seconds otherwise. These requests only read.
+> Automated tests use simulated printers. A live read-only check covered Klipper
+> status and subscriptions. Physical plotting and machine controls remain unverified.
 
 ## Turning it on
 
@@ -58,12 +38,65 @@ Then open **Printers**, pick the printer and fill in **Printer connection**:
 Moonraker's server info. It reports whether the printer software is ready, for example
 whether Klipper is running.
 
+## Setting up Klipper
+
+1. Enable the [server login](security.md) or restrict access to a trusted local machine.
+   Anyone with access to the app can operate configured printers. Use HTTPS on shared networks.
+   Add only a trusted printer host and port to the allowlist above. Use a stable address and
+   trusted DNS. Keep the printer API off the public internet.
+2. Select **Klipper** in the printer profile and save. Select **Moonraker**, enter its
+   base address and optional API key, save the connection and test it. Enter the key
+   again when changing the endpoint or backend. The server needs WebSocket access to
+   the same base path. The dashboard reconnects automatically and waits for a new snapshot.
+3. Check the hostname, firmware, homed axes and machine travel. Klipper reports
+   toolhead coordinates. **Ready** means Klipper is running. It says nothing about
+   clearance. Measure the holder offset, clamps, paper origin, safe rectangle, park
+   point and Z range yourself. Enter them in [calibration](printer-calibration.md).
+   Reported travel never overwrites these values. If discovery fails, edit the profile
+   manually. Remote movement still requires fresh telemetry.
+4. For optional homing, first inspect the machine's homing sequence, probe and endstops.
+   Remove the **pen and holder**. Enable manual homing under **G-code**, save, then open
+   **Move and measure**. Confirm the full travel path before each operation. Individual
+   axes are offered for supported kinematics. Z alone requires homed X and Y.
+   Custom homing overrides block this control. A configured safe Z home may move XY too.
+5. Establish safe initial heights manually. Save measured Z at rest for contact and
+   clearance, then reconfirm both calibration steps. Jogging requires dry-run calibration.
+   Start with the smallest increment. XY requires pen clearance. Z steps are limited to
+   1 mm and 2 mm/s, XY to 10 mm and 20 mm/s, with lower profile limits respected.
+   Jogging cannot descend below the saved contact height. Use the printer's own controls
+   for initial positioning outside the calibrated envelope.
+6. Start with one pen and one sheet. Review the simulation, upload a dry run, review the
+   file and complete the checklist. Stay beside the machine with a physical stop available.
+   Do not operate it from another client at the same time. Other software can change state
+   between a check and a command. After a timeout, inspect the machine before any further action.
+
+### What the dashboard checks
+
+The server reads the current state again before motion. Starts require idle status,
+homed XYZ, profile limits inside machine travel, a known in-range position, matching
+G-code and toolhead coordinates, zero homing offsets and 100% speed. The nozzle and
+bed must report zero targets and at most 40 °C. This is a conservative software
+threshold. Check for residual heat in person. Missing data, extra unsupported heaters
+or overridden motion commands can block operation. An active mesh or offsets may
+prevent a match. InkPlot never changes the printer configuration to compensate.
+
+Klipper files use a fixed sequence including `TURN_OFF_HEATERS`, millimetres, absolute
+coordinates, a lift before travel, a raised park and a final motion wait. They skip
+custom profile blocks and leave motors enabled. Firmware idle timeouts still apply.
+Before running an exported file independently, repeat the checks yourself.
+
+Progress follows bytes read. Remaining time extrapolates from print duration and
+progress, so it can vary substantially. Optional webcam viewing uses MJPEG or refreshes JPEG snapshots
+about once per second. Only same-origin `/webcam/?action=snapshot` or `?action=stream` endpoints (including
+numbered webcams) are accepted. No credentials are forwarded. A separate camera host,
+a WebRTC-only stream or an unsupported path stays unavailable.
+
 ## Sending and plotting
 
 In Plot Studio choose the printer, then **Upload dry run** or **Upload plot** in
 **Send to printer**. With **All pages** selected, the pages go as one file that waits
 before each new sheet (see [plotting.md](plotting.md)). Uploading starts nothing.
-Files are named `inkplot-<document>.gcode`; Moonraker keeps them in the `inkplot` folder
+Files are named `inkplot-<document>.gcode`; Moonraker adds a unique suffix and keeps them in the `inkplot` folder
 of its G-code files.
 
 **Start…** opens a checklist: the paper is fixed at the calibrated position, the pen
@@ -99,9 +132,19 @@ profile's **New sheet** G-code:
   commands*); it has not been tried with a real OctoPrint. The printer's display shows
   the `M117` message. Insert the sheet, then press **Resume** in InkPlot or in OctoPrint.
   If you changed those two settings, check the behaviour with a dry run first.
-- **Klipper through Moonraker:** the default is `PAUSE`, which needs `[pause_resume]`
-  (Mainsail and Fluidd configurations include `PAUSE`, `RESUME` and `CANCEL_PRINT`
-  macros). InkPlot's **Resume** runs Moonraker's resume, which calls `RESUME`.
+- **Klipper through Moonraker** uses built-in `[pause_resume]`. InkPlot lifts, parks
+  and waits for queued moves before a planned `PAUSE`. Wait for the head to stop.
+  Fit the next pen at the same height or replace the sheet, check clearance and resume.
+  A manual pause mid-stroke may leave the tip on the paper. Do not move the head
+  manually while paused. Resume can return to the saved position.
+
+**Custom macros** for `PAUSE`, `RESUME` or `CANCEL_PRINT` may retract filament,
+heat or move unexpectedly. InkPlot blocks those controls and jobs containing
+pauses when built-in controls are unavailable or overridden. For these setups use
+single-pen mapping and one sheet per job, or separate colour passes on registered
+paper. Verify how you will stop the machine before starting. Never depend on the
+dashboard for an emergency stop. Only use multi-pen jobs with verified native
+controls. InkPlot does not install or rewrite macros.
 
 Plot Studio recognises a pause before a new sheet and says which sheet to insert.
 
@@ -113,7 +156,7 @@ Plot Studio recognises a pause before a new sheet and says which sheet to insert
     resumed* before it continues. OctoPrint's documentation has an example that lifts the
     head on pause and returns on resume. With a pen holder on the print head, lifting the
     head lifts the pen.
-  - Klipper's `PAUSE` macros usually lift and park the head.
+  - Klipper's built-in pause does not guarantee a lift.
 - **Stop** runs OctoPrint's *After print job is cancelled* script or Klipper's
   `CANCEL_PRINT`. Those are written for 3D printing: check that they do not heat,
   extrude or move somewhere the pen holder could hit.
@@ -129,7 +172,12 @@ needed.
 - The address must be on `INKPLOT_PRINTER_HOSTS`, checked again on every request. The
   address may not contain a user name, password, query or fragment. Redirects are not
   followed. Requests time out after 10 seconds (uploads after 2 minutes), and answers
-  over 1 MB are refused.
+  over 1 MiB are refused except for bounded file verification and MJPEG (64 MiB each).
+  Manual motion has a 90-second timeout. These timeouts do not stop the printer.
+- Moonraker starts require the same SHA-256 file digest and consume the start permission
+  before dispatch. Job controls require the same active filename started in this
+  server session. After a server restart use the printer's own controls. Reconnection
+  never restarts, resumes or repeats a command.
 - API keys are stored in `printer-links.json` in the data directory, readable only by
   the server's user. They are never sent back to browsers and are **not** included in
   backups: after restoring a backup elsewhere, set the connection up again.

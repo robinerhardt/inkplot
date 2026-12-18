@@ -53,7 +53,7 @@ nozzle = paperOrigin + direction × pagePosition − penOffset
 | 10 | Plot test squares | | | — |
 | 11 | Plot test handwriting | | | — |
 
-1. **Home without a pen.** Remove the pen and home all axes from the printer's own
+1. **Home without a pen.** For [Klipper manual homing](printer-connections.md#setting-up-klipper), remove the holder too. Remove the pen and home all axes from the printer's own
    menu. InkPlot's G-code assumes the printer was homed *before* the pen went in.
 2. **Mount the holder** next to the hotend. Keep the hotend cold.
 3. **Raise Z** within verified limits until the pen can be inserted safely with
