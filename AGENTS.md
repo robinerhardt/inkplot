@@ -5,7 +5,7 @@ These rules apply to anyone, human or AI, changing this repository.
 ## Non-negotiables
 
 1. **Never commit personal data.** No real Goodnotes notebooks, PDFs, scans,
-   handwriting profiles or samples, printer data, `.env` files or credentials. Tests use
+   handwriting profiles or samples, printer data, `.env` files, local launch settings or credentials. Tests use
    synthetic fixtures generated in code (`packages/core/test/helpers`). If you need a real
    file to investigate something, keep it outside the repository.
 2. **Never fake functionality.** No placeholder buttons, no "coming soon" actions that
@@ -47,4 +47,4 @@ These rules apply to anyone, human or AI, changing this repository.
   `_one` singular forms). Messages from `packages/core` that users see carry a key and
   parameters (like `SafetyIssue.key`) so the app can translate them.
 - Before you finish: `npm run check` (lint, typecheck, tests, build, SPDX). For UI
-  changes, also run the app and try the change in a browser.
+  changes, run `npm run test:e2e` and try the change in a browser. Keep CI checkout compatible with Git SHA-256.

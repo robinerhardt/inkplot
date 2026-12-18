@@ -125,7 +125,7 @@ first prompt.
   sent to the InkPlot server. The service worker keeps the app's own files only,
   never API answers. See [tablet.md](tablet.md).
 - Deleted documents, templates, profiles and printers go to a trash folder inside the
-  data directory rather than being erased immediately. Signatures are the exception:
+  data directory. There is no trash restore screen. Signatures are the exception:
   deleting one removes the file at once.
 - **Version history:** when a document, template, handwriting profile or printer is
   changed, the server keeps the version it replaces (`.revisions/` in the data
@@ -254,6 +254,10 @@ the runtime. Two proposed major updates remain incompatible with this configurat
   npm ci stops with ERESOLVE because typescript-eslint 8.76.0 requires TypeScript
   >=4.8.4 and <6.1.0. Upgrade the toolchain together once supported, without forcing
   peer dependencies.
+
+[PR 1](https://github.com/robinerhardt/inkplot/pull/1) concerns the CI artifact
+uploader only. It remains a separate major-version review. No runtime incompatibility
+was established for that action.
 
 ## Known limitations
 

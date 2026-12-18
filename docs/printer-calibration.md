@@ -56,11 +56,10 @@ nozzle = paperOrigin + direction × pagePosition − penOffset
 1. **Home without a pen.** Remove the pen and home all axes from the printer's own
    menu. InkPlot's G-code assumes the printer was homed *before* the pen went in.
 2. **Mount the holder** next to the hotend. Keep the hotend cold.
-3. **Raise Z** by about 10 mm, then insert the pen so its tip sits a few millimetres
-   above the bed.
-4. **Contact height.** Put paper on the bed. Lower Z in 0.1 mm steps from the printer
-   menu until the pen just marks the paper. Enter that Z as *pen down*. A passive
-   holder needs a little pressure: 0.1–0.3 mm below first contact is typical. Also
+3. **Raise Z** within verified limits until the pen can be inserted safely with
+   clearance above the bed and all fixtures.
+4. **Contact height.** Put paper on the bed. Lower Z in the smallest controlled steps from the printer
+   menu until the pen just marks the paper. Enter that Z as *pen down*. Do not add an arbitrary depth below contact. Also
    enter the thickness of that paper (0.1 mm for 80 g/m² office paper, the default):
    [paper types](plotting.md#paper-types) for card and envelopes are measured against
    it.
@@ -107,4 +106,55 @@ These values come from typical passive pen-holder setups, not from a measured ma
   offset are wrong, or the page doesn't fit the reachable area. Re-check step 7 with a
   dry run.
 - **Pen drags between strokes**: raise the pen-up height.
-- **Lines are faint or skip**: lower the pen-down Z in 0.1 mm steps, or slow the writing feed.
+- **Lines are faint or skip**: check ink flow, paper flatness and feed. Re-measure contact without forcing the tip.
+
+## First physical test
+
+**Manual checklist, unverified on hardware.** Use the [manufacturer's instructions](https://www.artillery3d.com/pages/3d-printing-user-support)
+for your exact printer and the holder maker's fitting procedure. Stop if the mounting,
+firmware behaviour or travel limits are uncertain. A simulation cannot detect collisions.
+
+### Before enabling motion
+
+- [ ] Locate the physical stop or accessible power switch. Keep hands away during
+  motion. If the machine drags, stalls, heats unexpectedly or moves the wrong way,
+  stop immediately using the machine controls and cut power if needed. Do not rely
+  on a browser or network stop. Wait for all motion to cease before inspecting.
+- [ ] With power off and the machine cold, inspect the mount, tip retention, cable
+  slack and bed travel. Keep fixtures clear of the entire carriage and moving bed.
+  Remove anything that could interfere with homing. If safe installation would
+  require working on a powered carriage, stop and resolve the mounting method first.
+- [ ] Use a single sheet of scrap paper secured flat. Follow steps 1–8 above.
+  Home with no pen using the printer controls. Leave automatic homing off.
+  If position is lost, remove the pen and start over.
+- [ ] Record the pen, paper, offset, origin, directions, measured contact and absolute
+  raised Z. Check clearance across the sheet and along the park route including the
+  final lift to the lesser of pen-up plus 5 mm and the configured Z maximum.
+  Verify both nozzle and pen paths. Save the profile. Never mark an untested step done.
+
+### Increase the test area gradually
+
+1. [ ] **Pen-up pass.** Draw a single 10 mm square well inside the measured area
+   using one pen in the editor. In Plot Studio select the saved printer and turn on
+   travel moves. Check start, corners, lifts and park. Export **Dry run** and inspect
+   the file for pen-up travel throughout, including the first move. Leave custom
+   commands empty. Check for unexpected homing, heat or extrusion. Transfer the
+   reviewed file manually and supervise the entire pass. Stop at any contact.
+2. [ ] **First ink.** After a clean dry run and verified contact, repeat with normal
+   export for the same square. Measure both sides and diagonals. Look for drag
+   marks or paper movement. If mirrored, check direction. If shifted, verify origin
+   and offset. If skewed, check paper alignment and mechanics before continuing.
+3. [ ] **Calibration sheet.** Use **Create test page** only if its whole path fits.
+   Dry-run this larger job first, then compare both 100 mm axes, tick spacing,
+   square and circle with the preview. Record actual dimensions and any deviation.
+4. [ ] **Handwriting page.** Use a consented profile, a few repeated letters,
+   punctuation and kana. Check fallback warnings, dots, clean lifts, spacing and
+   legibility. Test vertical text separately. Repeat the dry run for each new layout.
+5. [ ] **Complete letter.** Use one sheet and one pen. Check line endings, margins
+   and every travel segment before a dry run and supervised ink pass. Defer pen
+   changes and multi-page pauses until separately verified on the firmware.
+
+For each pass record the commit, profile, media, preview stroke count, estimated
+time, actual time, measured dimensions, smears and unexpected moves in a private
+log. Change one setting at a time. After a stop check the mount and paper, re-home
+without the pen, re-establish calibration and repeat the dry run before resuming.

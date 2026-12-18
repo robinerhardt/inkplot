@@ -183,7 +183,7 @@ Exact versions are pinned in `package-lock.json`. To reproduce the audit, run:
 npm ls --omit=dev --all --json
 ```
 
-and read each package's `license` field. At the last audit (2026-12-17) every installed
+and check the corresponding entries in `package-lock.json`. At the last audit (2026-12-18) every installed
 production package was MIT, ISC, BSD-3-Clause, BlueOak-1.0.0 or Apache-2.0 (pdf.js). All
 of these are permissive and compatible with AGPL-3.0-only. Each package's own license
 file and copyright notice stays with it in `node_modules`. The pdf.js data that the web

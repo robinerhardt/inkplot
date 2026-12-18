@@ -1,0 +1,29 @@
+# Adapt the dataset paths and dedicated UID:GID before installing.
+services:
+  inkplot:
+    image: inkplot:nas-1
+    pull_policy: never
+    user: "568:568"
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      INKPLOT_PASSWORD_FILE: /run/secrets/inkplot/password
+    volumes:
+      - type: bind
+        source: /mnt/tank/inkplot/data
+        target: /data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /mnt/tank/inkplot/secret
+        target: /run/secrets/inkplot
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
