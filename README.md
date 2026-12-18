@@ -6,7 +6,7 @@
   </picture>
   <h1>Plot documents in your own handwriting.</h1>
   <p>Write a few samples, paste a letter and preview the strokes before you plot.<br>
-  InkPlot runs on your computer or home server without AI, telemetry or a cloud account.</p>
+  InkPlot runs on your computer or home server without telemetry, a cloud account or an AI subscription.</p>
   <p>English · Deutsch · 日本語</p>
   <p><a href="#features">Features</a> · <a href="#file-formats">File formats</a> · <a href="#quick-start">Quick start</a> · <a href="#hardware">Hardware</a> · <a href="docs/ja/README.md">日本語ガイド</a></p>
 </div>
@@ -21,9 +21,10 @@
 
 ## Features
 
-- **Personal handwriting.** Write with a [tablet pen](docs/tablet.md) or [import existing handwriting](docs/imports.md). Label a word, correct the suggested character splits and save the strokes to a profile. Several samples per letter let InkPlot vary the shape, spacing and slant.
+- **Guided profile creation.** Turn existing notes into a stroke profile with an external AI assistant of your choice. Compare new writing with your samples and refine individual letters. [See the workflow](docs/handwriting-guide.md).
+- **Local handwriting capture.** Write with a [tablet pen](docs/tablet.md) or [import existing handwriting](docs/imports.md). Label a word, correct the suggested character splits and save the strokes to a profile. Several samples per letter let InkPlot vary the shape, spacing and slant.
 - **Letters and layouts.** Paste text into [Letter Studio](docs/letters.md), choose stationery or arrange text and drawings in the editor. Japanese layouts support vertical writing, manuscript paper and furigana.
-- **Plot preview.** Simulate the pen path and travel moves. Use different colours with manual pen changes, save a plot file or connect to OctoPrint or Moonraker.
+- **Plot preview.** Simulate the pen path and travel moves. Map colours to one or more pens, check paper alignment, save a plot file or connect to OctoPrint or Moonraker.
 - **Local storage.** Edit offline and sync when your server is available again. Schedule local backups and review changes before restoring.
 
 <p align="center">
@@ -39,6 +40,21 @@ The top line uses a built-in single-line font. The blue line uses a handwriting 
 | [Handwriting](docs/handwriting-format.md) | [Letter studio](docs/letters.md) | [Plot simulation](docs/plotting.md) |
 | --- | --- | --- |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/handwriting-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/handwriting-light.png"><img src="docs/assets/handwriting-light.png" alt="Captured variants and generated script"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/letter-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/letter-light.png"><img src="docs/assets/letter-light.png" alt="A letter laid out on A4"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/plot-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/plot-light.png"><img src="docs/assets/plot-light.png" alt="Completed postcard simulation with distance and time estimates"></picture> |
+
+## From notes to a letter
+
+Open **Handwriting** and choose your languages and samples. Download the
+[toolkit](ai-toolkit/README.md), copy your prompt and give both to an assistant
+that can inspect files and run code. Drop the returned profile into InkPlot,
+try a new sentence and save it to start your first letter.
+
+InkPlot sends nothing to AI providers. You decide what to share. For a fully
+local workflow, capture or label strokes directly in InkPlot.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/guide-dark.png">
+  <img src="docs/assets/guide-light.png" width="760" alt="Choosing handwriting sources and practice text in the profile guide">
+</picture>
 
 ## File formats
 

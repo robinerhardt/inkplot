@@ -48,6 +48,13 @@ The image job waits for both checks. It builds linux/amd64 and linux/arm64 witho
 publishing, then starts each architecture with a read-only root and checks its user,
 health endpoint and web UI. ARM64 runs under QEMU on the AMD64 runner.
 
+## Guided setup
+
+`e2e/guides.spec.ts` downloads and inspects a local toolkit, imports synthetic
+JSON, renders a test plot and restores a version after a correction. Printer
+tests use synthetic profiles, manual measurements and simulated endpoints.
+They cannot establish handwriting resemblance, physical clearance or ink flow.
+
 ## Screenshots
 
 After installing Chromium, run `npm run demo:screenshots` from the checkout. This

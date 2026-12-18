@@ -7,6 +7,11 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Guide writers through a local toolkit for optional external AI assistance. Review sample origins and missing letters, test new text and restore prior revisions after targeted corrections.
+- Keep word samples at word boundaries, avoid joining punctuation and prefer measured paths over synthesized alternatives.
+- Open documents by URL, return to the library after saving and keep advanced letter settings folded.
+- Choose physical pens independently of document colours. Fit a temporary paper position, preview its boundary and record rigid or spring-holder contact measurements.
+
 - Add a Klipper dashboard with Moonraker subscriptions, optional webcam snapshots, guarded manual movement and Z measurements. Use fixed Klipper output, verify uploaded files before start and block incompatible pause macros. Re-enter the API key after changing connection type or address.
 
 - Keep newly saved profiles visible when an earlier profile list finishes loading late.

@@ -269,3 +269,27 @@ loads, and in a dialog when a request answers `auth-required` later.
 - `GcodeDialect` (`marlin`, `klipper`, `grbl`).
 - Handwriting uses stored strokes, deterministic seeded variation and local font data.
   No model, remote inference or AI service is required.
+
+## External handwriting exchange
+
+The guide assembles the checked-in [toolkit](../ai-toolkit/README.md) as static
+assets in the browser. The Node validator and UI share the restricted v1 checker.
+The guide reads plain JSON only, then applies the core profile validator. No
+provider adapter runs in InkPlot. Only setup selections persist between visits.
+The review renders temporary styles through the text engine and a transient
+document through the plot pipeline, bypassing the committed layout cache. New
+profiles receive fresh IDs. A targeted update keeps the existing style and
+metrics and saves a server revision first.
+
+## Physical placement
+
+Plot Studio filters digital pens and maps surviving paths to physical pens after
+collection and before optimization. A boundary pass uses the selected point
+extents and a raised program with custom motion blocks cleared. In alignment,
+the core applies axis directions and swaps, then fits a rigid rotation and
+translation to measured pen-tip coordinates. It subtracts the pen offset last.
+The same program supplies the machine overlay, limit checks and exported moves.
+The preview keeps page coordinates for normal reading. A saved position stores
+measurements in the browser, keyed by printer. It is rechecked on use. The
+height guide stores calibrated values in the printer profile. The same gated
+Moonraker motion route handles both guides.

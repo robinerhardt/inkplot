@@ -44,6 +44,8 @@ section lists the foundation they build on.
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
+| [Guided profile creation](handwriting-guide.md) | Tested | Local toolkit, schema, prompt, import, comparison, selective revision and recovery in Playwright. External generation and resemblance to real writers still need evaluation |
+| Sample provenance | Tested | Declared captured, reconstructed and synthesized samples. Synthetic variants only fill gaps. No automatic verification of authorship |
 | Multiple captured variants per character | Tested | Weighted choice, no repeat within a sliding window |
 | Variation of letter / word spacing, baseline, size, slant | Tested | Line, word and glyph levels plus slow drift of size and slant |
 | Configurable intensity, completely deterministic mode | Tested | Intensity 0–2; preset "Uniform" (`exact`) ignores the seed and always uses the same variant per context |
@@ -140,6 +142,9 @@ need the writer's own samples.
 | Multiple printer, pen and paper profiles | Tested, verified in browser | Printer profiles; saved pens (kept with the settings, added to any document); paper types: thickness raises both pen heights by the difference to the calibration paper (never lowers them), optional highest drawing speed. Not tried on a printer |
 | Calibration test patterns | Verified in browser | One combined test page |
 | Plot duration estimates | Tested | Acceleration, junction-deviation cornering and look-ahead, from the printer profile (`plot/motion.ts`); pen changes and USB transfer limits are not counted. Not compared with a stopwatch on a real printer yet |
+| Physical pen selection | Tested | Single by default, original pens, custom mapping and exclusions before optimization |
+| Temporary paper alignment | Tested | Manual two or four corners, saved browser guides, rigid fit and raised boundary preview. Physical alignment unverified |
+| Height guide and small jogs | Implemented | Manual initial measurements, optional bounded compensation for compliant holders. Automated math and simulated motion checks. Contact must be observed |
 | Manual pen changes for multi-colour documents | Tested | Pause with a message; in multi-page files the pen carries over from sheet to sheet |
 | Multi-page plotting queues | Verified in browser | One G-code file for several pages: the head parks and the printer waits for each new sheet (profile's **New sheet** G-code), or one file per page as a ZIP ([plotting.md](plotting.md)). Not yet run on a printer; whether the X1's stock display resumes from `M0` is unverified |
 | Safe interruption and recovery | Verified in browser | Continue an interrupted plot from any stroke, picked on the preview; every stroke is numbered in the G-code. With a printer connection: pause, resume and stop from Plot Studio, and continue from the stroke the printer was reading. Checked against a simulated OctoPrint only; [plotting.md](plotting.md) explains what stopping can do on a real printer |

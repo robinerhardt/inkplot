@@ -26,10 +26,19 @@ for (const theme of ['light', 'dark'] as const) {
     await page.locator('textarea').blur();
     await expect(page.locator('.preview-paper svg path').first()).toHaveAttribute('d', /M/);
     await capture('handwriting');
+    await page.getByTestId('guided-profile').click();
+    await page.getByTestId('guide-next').click();
+    await page.getByRole('dialog').getByText('日本語',{exact:true}).click();
+    await page.getByTestId('guide-next').click();
+    await page.getByRole('dialog').getByText('Goodnotes',{exact:true}).click();
+    await capture('guide');
+    await page.keyboard.press('Escape');
 
     await page.goto('/#/letter');
     // The Uniform preset ignores the per-letter random seed.
+    await page.getByTestId('letter-advanced').locator('summary').click();
     await page.locator('select:has(option[value="exact"])').selectOption('exact');
+    await page.getByTestId('letter-advanced').locator('summary').click();
     await page.getByTestId('letter-body').fill([
       'Dear Sam,', '',
       'We took the first bus to the lake. For an hour all we could see was fog.',
@@ -45,6 +54,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto('/#/plot/doc_e2e_sample');
     await expect(page.getByTestId('export-svg')).toBeEnabled();
     await page.getByLabel('Show travel moves').uncheck();
+    await page.getByTestId('pen-mode').selectOption('original');
     await capture('plot');
 
     await page.setViewportSize({ width: 1440, height: 490 });
@@ -65,7 +75,9 @@ test.describe('Japanese interface', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
     await page.getByTestId('letter-template').selectOption('genko-vertical');
     // The Uniform preset ignores the per-letter random seed.
+    await page.getByTestId('letter-advanced').locator('summary').click();
     await page.locator('select:has(option[value="exact"])').selectOption('exact');
+    await page.getByTestId('letter-advanced').locator('summary').click();
     await page.getByTestId('letter-body').fill('なつのたより\nあさのうみは、しずかです。\nかもめが、そらをとんでいます。\nまた、ここであいましょう。');
     await page.getByTestId('letter-body').blur();
     await page.getByRole('heading', { level: 1 }).scrollIntoViewIfNeeded();

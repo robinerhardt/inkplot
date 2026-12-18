@@ -88,7 +88,7 @@ segment; the gap between strokes is a pen lift.
 edge is 0.12 cells below the baseline and its top 0.88 cells above it, like the
 ideographic em box of fonts. Vertical text keeps a character's position in its cell.
 
-**`source.type`** is `capture`, `goodnotes`, `pdf-vector`, `scan` `import` or `synthesized`.
+**`source.type`** is `capture`, `goodnotes`, `pdf-vector`, `scan`, `import` or `synthesized`.
 `exact: false` marks *approximate reconstructions* (for example centreline-traced
 scans). The UI shows them differently and the quality report counts them apart.
 
