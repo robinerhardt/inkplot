@@ -469,9 +469,10 @@ function SvgImport({ text, name, target, onClose, onNewDocument, busy }: { text:
       }
     >
       {result.error && <Notice kind="err">{result.error}</Notice>}
-      <label className="field">
+      <div className="field">
         <span>{t('import.svg.fill')}</span>
         <Seg
+          label={t('import.svg.fill')}
           value={fill}
           onChange={setFill}
           options={[
@@ -480,7 +481,7 @@ function SvgImport({ text, name, target, onClose, onNewDocument, busy }: { text:
             { value: 'ignore', label: t('import.svg.fill.ignore') },
           ]}
         />
-      </label>
+      </div>
       {r && rep && (
         <>
           <div className="preview-paper" style={{ height: 260 }}>

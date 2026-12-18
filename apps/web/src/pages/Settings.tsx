@@ -144,6 +144,7 @@ export function SettingsPage() {
           <div className="field">
             <span>{t('settings.theme')}</span>
             <Seg
+              label={t('settings.theme')}
               value={s.theme}
               onChange={(v) => update({ theme: v })}
               options={[

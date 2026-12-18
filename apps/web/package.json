@@ -1,6 +1,6 @@
 {
   "name": "@inkplot/web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -10,7 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@inkplot/core": "0.1.0",
+    "@inkplot/core": "0.2.0",
     "lucide-react": "1.94.0",
     "pdfjs-dist": "6.5.438",
     "react": "19.3.1",

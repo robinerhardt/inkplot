@@ -126,13 +126,14 @@ export function LayersPanel({ ed }: { ed: EditorApi }) {
           </button>
         </span>
       </div>
-      <div role="tree" aria-label={t('editor.layers')}>
+      <div role="group" aria-label={t('editor.layers')}>
         {layersTopFirst.map((l) => (
-          <div key={l.id} role="treeitem" aria-expanded={l.id === layerId} aria-selected={l.id === layerId}>
-            <div className="layer-row" aria-selected={l.id === layerId} onClick={() => ed.setLayer(l.id)} onDoubleClick={() => setRenaming(l.id)}>
+          <div key={l.id} role="group" aria-label={l.name}>
+            <div className="layer-row" data-selected={l.id === layerId} onClick={() => ed.setLayer(l.id)} onDoubleClick={() => setRenaming(l.id)}>
               {renaming === l.id ? (
                 <input
                   className="input small rename"
+                  aria-label={t('common.rename')}
                   autoFocus
                   defaultValue={l.name}
                   onKeyDown={(e) => {
@@ -147,7 +148,12 @@ export function LayersPanel({ ed }: { ed: EditorApi }) {
                   }}
                 />
               ) : (
-                <span className="name">{l.name}</span>
+                <button className="name" aria-pressed={l.id === layerId} onKeyDown={(e) => {
+                  if (e.key === 'F2') {
+                    e.preventDefault();
+                    setRenaming(l.id);
+                  }
+                }}>{l.name}</button>
               )}
               <span className="faint" style={{ fontSize: 11 }}>
                 {l.objects.length}
@@ -182,15 +188,15 @@ export function LayersPanel({ ed }: { ed: EditorApi }) {
                 <div
                   key={o.id}
                   className="layer-row obj-row"
-                  aria-selected={selection.includes(o.id)}
+                  data-selected={selection.includes(o.id)}
                   onClick={(e) => {
                     if (e.shiftKey || e.metaKey || e.ctrlKey) ed.select(selection.includes(o.id) ? selection.filter((x) => x !== o.id) : [...selection, o.id]);
                     else ed.select([o.id]);
                   }}
                 >
-                  <span className="name" style={{ opacity: o.hidden ? 0.5 : 1 }}>
+                  <button className="name" aria-pressed={selection.includes(o.id)} style={{ textDecoration: o.hidden ? 'line-through' : undefined }}>
                     {objLabel(o, t)}
-                  </span>
+                  </button>
                   <button
                     className="icon-btn small"
                     aria-label={`${t('editor.toggleVisible')}: ${objLabel(o, t)}`}

@@ -494,6 +494,7 @@ function EditorView({ initial }: { initial: InkDocument }) {
         }
       }}
     >
+      <h1 className="sr-only">{t('nav.editor')} · {doc.name}</h1>
       <div className="editor-top" role="toolbar" aria-label={t('nav.editor')}>
         <input
           className="title-input"
@@ -517,13 +518,11 @@ function EditorView({ initial }: { initial: InkDocument }) {
             <History size={17} />
           </button>
         </div>
-        <div className="toolbar-group" role="radiogroup" aria-label={t('editor.tools')}>
+        <div className="toolbar-group" role="group" aria-label={t('editor.tools')}>
           {toolButtons.map((b) => (
             <button
               key={b.tool}
               className="icon-btn"
-              role="radio"
-              aria-checked={tool === b.tool}
               aria-pressed={tool === b.tool}
               title={b.label}
               aria-label={b.label}

@@ -1,0 +1,46 @@
+# Testing InkPlot
+
+Use Node.js 24 and run these commands from the repository root.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npx playwright install --with-deps chromium webkit
+npm run test:e2e
+```
+
+The check runs ESLint (including security rules), TypeScript, Vitest, production
+builds, SPDX and version checks. Run it before each commit. After a UI edit, rebuild
+before Playwright. To isolate one failure, use e.g.
+`npm run test:e2e -- --project=tablet --grep 'kana'`.
+
+Playwright starts the built server on 127.0.0.1 with separate temporary storage on
+28797 (synthetic profiles, postcard and uncalibrated printer), 28798 (shared settings
+and backup restore) and 28799 (random test password). An occupied port stops the run.
+No existing data directory, printer host or live printer is needed. Normal shutdown
+removes these directories. Never seed a personal server or commit browser artifacts.
+Traces may contain the disposable session or test password. CI retains a failed
+browser report for five days.
+
+Chromium and WebKit cover editing, history, Japanese capture, fallback, vertical
+letters and SVG downloads. Network emulation is Chromium-only. The layout tests
+also run on a portrait tablet and phone. They attach screenshots and check viewport
+bounds, non-scrollable clipping, dialog containment and hit targets. axe checks
+include WCAG 2.2 AA target size. Device presets emulate browser viewports and input,
+not an actual Pencil, printer or IME. Check screen readers, keyboard-only use,
+high zoom and real touch devices separately before claiming accessibility conformance.
+
+## CI and security
+
+The CI jobs clone into a fresh SHA-256 repository, verify the event commit, then run
+local tools on the files. The check job runs static analysis and fails on high or
+critical npm advisories. Regex heuristics emit review warnings, including on bounded
+date patterns. Dynamic filesystem and object access need manual review and tests.
+No source upload to a scanning service or Code Security subscription is required.
+Dependabot is configured for weekly npm, Docker and Actions updates. Its hosted
+updater is separate from the workflow. A green check alone cannot verify updater
+support for SHA-256. See the [roadmap](roadmap.md) for verification status.
+
+The image job waits for both checks. It builds linux/amd64 and linux/arm64 without
+publishing, then starts an amd64 image with a read-only root and checks its user,
+health endpoint and web UI.

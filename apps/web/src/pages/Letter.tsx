@@ -343,6 +343,7 @@ export function LetterPage({ id }: { id?: string }) {
                 className="input small"
                 value={spec.signature?.id ?? ''}
                 disabled={vertical}
+                aria-label={t('sig.one')}
                 data-testid="letter-signature"
                 onChange={(e) => {
                   const chosen = signatures.find((s) => s.id === e.currentTarget.value);

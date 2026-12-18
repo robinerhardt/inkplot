@@ -241,9 +241,10 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
       {!pdf && !failure && <p className="muted">{t('import.pdf.loading')}</p>}
       {pdf && (
         <>
-          <label className="field">
+          <div className="field">
             <span>{t('import.pdf.as')}</span>
             <Seg
+              label={t('import.pdf.as')}
               value={mode}
               onChange={setMode}
               options={[
@@ -252,14 +253,15 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
                 { value: 'both', label: t('import.pdf.both') },
               ]}
             />
-          </label>
+          </div>
           <p className="muted" style={{ marginTop: -4 }}>
             {t(`import.pdf.${mode}Hint`)}
           </p>
           {wantLines && (
-            <label className="field">
+            <div className="field">
               <span>{t('import.svg.fill')}</span>
               <Seg
+                label={t('import.svg.fill')}
                 value={fill}
                 onChange={setFill}
                 options={[
@@ -268,7 +270,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
                   { value: 'ignore', label: t('import.svg.fill.ignore') },
                 ]}
               />
-            </label>
+            </div>
           )}
           {wantLines && analysing && <p className="muted">{t('import.pdf.analysing', { done: analysed.length, total: chosen.length })}</p>}
           {wantLines && report.length > 0 && (

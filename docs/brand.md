@@ -38,7 +38,7 @@ everything else.
 | Text | `#1b1f27` | `#e7eaf0` |
 | Background | `#f6f7f9` | `#15171c` |
 | Surfaces | `#ffffff` | `#1d2027` |
-| Warning | `#9a6200` | `#e4b155` |
+| Warning | `#895600` | `#e4b155` |
 | Danger | `#c43d3d` | `#f07a7a` |
 
 The full set of UI colours is defined as CSS variables in

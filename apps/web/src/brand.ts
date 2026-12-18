@@ -73,5 +73,6 @@ function r(v: number): number {
 
 export const TAGLINE = {
   en: 'Your handwriting. Your printer. Your privacy.',
+  ja: 'あなたの手書き文字。あなたのプリンター。あなたのプライバシー。',
   de: 'Deine Handschrift. Dein Drucker. Deine Privatsphäre.',
 } as const;

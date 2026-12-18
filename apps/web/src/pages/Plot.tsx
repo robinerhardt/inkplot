@@ -470,7 +470,7 @@ export function PlotPage({ id }: { id?: string }) {
             )}
 
             <div className="card section">
-              <h3>{t('plot.safety')}</h3>
+              <h2>{t('plot.safety')}</h2>
               {computed.buildError && <Notice kind="err">{computed.buildError}</Notice>}
               {!printer && <Notice>{t('plot.noPrinter')}</Notice>}
               {computed.safety?.ok && <Notice kind="ok">{t('plot.safetyOk')}</Notice>}
@@ -482,7 +482,7 @@ export function PlotPage({ id }: { id?: string }) {
               ))}
               {warningSummary.length > 0 && (
                 <>
-                  <h3>{t('plot.warnings')}</h3>
+                  <h2>{t('plot.warnings')}</h2>
                   {warningSummary.map((w) => (
                     <Notice key={w} kind="warn">
                       {w}

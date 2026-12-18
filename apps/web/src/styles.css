@@ -19,16 +19,16 @@
   --border-strong: #c7cdd6;
   --text: #1b1f27;
   --text-muted: #5b6472;
-  --text-faint: #8a93a1;
+  --text-faint: #606978;
   --accent: #2f5bd3;
   --accent-hover: #2a51bd;
   --accent-soft: #e6edfc;
   --accent-text: #ffffff;
   --danger: #c43d3d;
   --danger-soft: #fbeaea;
-  --warning: #9a6200;
+  --warning: #895600;
   --warning-soft: #fdf3e0;
-  --success: #24804a;
+  --success: #207341;
   --success-soft: #e6f4ec;
   --canvas-bg: #e9ecf0;
   --paper: #ffffff;
@@ -49,10 +49,10 @@
   --border-strong: #3a414e;
   --text: #e7eaf0;
   --text-muted: #a2aab8;
-  --text-faint: #6f7887;
+  --text-faint: #9ea8b8;
   --accent: #6f93f5;
   --accent-hover: #86a5f7;
-  --accent-soft: #233150;
+  --accent-soft: #202d48;
   --accent-text: #0d1220;
   --danger: #f07a7a;
   --danger-soft: #3a2224;
@@ -315,8 +315,8 @@ input[type='range'] { accent-color: var(--accent); width: 100%; }
 .canvas-hud .zoom-label { min-width: 52px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--text-muted); }
 .layer-row { display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 8px; border-radius: 5px; cursor: pointer; min-height: 30px; }
 .layer-row:hover { background: var(--bg-hover); }
-.layer-row[aria-selected='true'] { background: var(--accent-soft); }
-.layer-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.layer-row[data-selected='true'] { background: var(--accent-soft); }
+.layer-row .name { background: transparent; border: 0; color: inherit; padding: 0; min-height: 24px; text-align: left; cursor: pointer; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .layer-row input.rename { flex: 1; min-width: 0; height: 24px; }
 .obj-row { padding-left: 26px; font-size: 12.5px; color: var(--text-muted); min-height: 26px; }
 .page-thumb { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; }

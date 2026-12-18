@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import metadata from '../package.json' with { type: 'json' };
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -197,6 +198,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     hardDelete: true,
   });
   const collections = { documents, templates, profiles, printers, signatures } as const;
+  // eslint-disable-next-line security/detect-non-literal-regexp -- only the fixed collection keys above
   const BACKUP_ENTRY = new RegExp(`^(${Object.keys(collections).join('|')})/([A-Za-z0-9_-]{1,64})\\.json$`);
   for (const c of Object.values(collections)) await c.init();
   const settingsFile = path.join(config.dataDir, 'settings.json');
@@ -248,7 +250,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
 
   app.get('/api/health', async () => ({
     ok: true,
-    version: config.version ?? '0.1.0',
+    version: config.version ?? metadata.version,
     license: 'AGPL-3.0-only',
     sourceUrl: config.sourceUrl ?? DEFAULT_SOURCE_URL,
   }));

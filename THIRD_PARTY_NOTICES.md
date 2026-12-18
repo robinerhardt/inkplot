@@ -30,6 +30,10 @@ This is an engineering record, not legal advice.
 | OpenJPEG and PDFium JBIG2 decoders (JavaScript builds shipped with pdf.js) | image decoders | served under `pdfjs/wasm/` for JPEG 2000 and JBIG2 pictures in PDFs | BSD-2-Clause (OpenJPEG), BSD-3-Clause (PDFium); Mozilla's wrappers BSD-2-Clause and Apache-2.0 | Yes |
 | @napi-rs/canvas | optional npm dependency of pdf.js | used by pdf.js under Node.js only (tests), and by `npm run brand` to draw InkPlot's own PNG app icons; not in the web build or the container image | MIT | Yes |
 | Fastify, @fastify/static and their dependencies | npm runtime | local HTTP server | MIT, ISC, BSD-3-Clause, BlueOak-1.0.0 | Yes |
+| @playwright/test, playwright, playwright-core | npm dev | browser tests and synthetic screenshots | Apache-2.0 | Yes (test tools) |
+| @axe-core/playwright, axe-core | npm dev | accessibility tests | MPL-2.0 | Yes (unmodified test tools, excluded from app) |
+| eslint-plugin-security | npm dev | static analysis | Apache-2.0 | Yes (build tool) |
+| safe-regex, regexp-tree | npm dev (transitive) | regular expression checks | MIT | Yes (build tools) |
 | TypeScript | npm dev | compiler | Apache-2.0 | Yes (build tool, not distributed in output) |
 | Vite, Vitest, ESLint, typescript-eslint, esbuild, Rollup | npm dev | build and test | MIT | Yes (build tools) |
 | caniuse-lite | npm dev (transitive) | browser data for build tooling | CC-BY-4.0 | Yes (build-time data, not shipped) |

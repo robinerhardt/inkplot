@@ -378,7 +378,7 @@ export function Seg<T extends string>({
   /** `lang` marks a label in another language (e.g. language names) for screen readers. */
   options: { value: T; label: string; title?: string; lang?: string }[];
   onChange: (v: T) => void;
-  label?: string;
+  label: string;
   disabled?: boolean;
 }) {
   return (

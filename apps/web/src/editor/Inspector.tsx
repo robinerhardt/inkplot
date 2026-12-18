@@ -275,6 +275,7 @@ function FillSection({ obj, set, locked }: { obj: DocObject & { fill?: FillStyle
       )}
       <span className="field-label">{t('editor.fill')}</span>
       <Seg
+        label={t('editor.fill')}
         value={fill.mode}
         options={[
           { value: 'none', label: t('editor.fill.none') },
@@ -560,6 +561,7 @@ function PageInspector({ ed, page, doc }: { ed: EditorApi; page: Page; doc: InkD
           </select>
         </label>
         <Seg
+          label={t('home.orientation')}
           value={landscape ? 'l' : 'p'}
           options={[
             { value: 'p', label: t('home.portrait') },

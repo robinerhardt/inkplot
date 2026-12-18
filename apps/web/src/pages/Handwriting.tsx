@@ -198,7 +198,7 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
           <span className="field-label">{t('hw.styles')}</span>
           {profile.styles.map((s) => (
             <button key={s.id} className={`btn small ${s.id === style?.id ? 'primary' : ''}`} onClick={() => setStyleId(s.id)}>
-              {s.name} <span style={{ opacity: 0.7 }}>({s.samples.length})</span>
+              {s.name} <span>({s.samples.length})</span>
             </button>
           ))}
           <button
@@ -253,6 +253,7 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
           </div>
         )}
         <Seg
+          label={t('hw.title')}
           value={tab}
           onChange={setTab}
           options={(['capture', 'samples', 'quality', 'test', 'metrics'] as Tab[]).map((x) => ({ value: x, label: t(`hw.${x}` as MessageKey) }))}

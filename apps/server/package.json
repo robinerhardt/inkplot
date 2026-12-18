@@ -1,6 +1,6 @@
 {
   "name": "@inkplot/server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -17,6 +17,6 @@
     "@fastify/static": "11.0.0",
     "fastify": "5.12.10",
     "fflate": "0.8.4",
-    "@inkplot/core": "0.1.0"
+    "@inkplot/core": "0.2.0"
   }
 }

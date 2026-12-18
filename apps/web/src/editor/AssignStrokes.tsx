@@ -246,6 +246,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
         <div className="btn-row">
           <span className="field-label">{t('editor.writingMode')}</span>
           <Seg
+            label={t('editor.writingMode')}
             value={axis}
             onChange={(v) => {
               setAxis(v);

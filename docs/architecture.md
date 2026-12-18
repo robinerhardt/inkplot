@@ -8,8 +8,8 @@
    at the top-left of the page and y pointing down. Machine coordinates appear only
    in the printer layer.
 3. **Private by default.** Parsing (Goodnotes, PDF, SVG) and handwriting synthesis run
-   in the browser. The server only stores files on the user's disk. There is no
-   telemetry and no external calls.
+   in the browser. The server stores files on the user's disk. There is no
+   telemetry. Only explicitly configured printer connections can contact printer hosts.
 4. **Simple to self-host.** One container, one process and one data directory. No
    database server, no Python runtime and no GPU.
 
@@ -249,5 +249,5 @@ loads, and in a dialog when a request answers `auth-required` later.
 
 - `Importer` interface (`detect(bytes, name)`, `import(bytes, options)`).
 - `GcodeDialect` (`marlin`, `klipper`, `grbl`).
-- `StrokeSynthesizer`: the variant engine is the default. A local ML model can
-  implement the same interface later.
+- Handwriting uses stored strokes, deterministic seeded variation and local font data.
+  No model, remote inference or AI service is required.

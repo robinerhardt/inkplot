@@ -239,6 +239,7 @@ export function NewSignatureDialog({ initial, onClose, onSaved }: { initial?: nu
       <div className="field">
         <span>{t('sig.whose')}</span>
         <Seg
+          label={t('sig.whose')}
           value={basis}
           onChange={setBasis}
           options={[

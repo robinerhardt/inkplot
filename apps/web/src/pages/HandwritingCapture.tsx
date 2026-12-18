@@ -352,7 +352,7 @@ export function CaptureView({
           <input
             className="input small"
             style={{ width: 220 }}
-            placeholder={t('hw.custom')}
+            aria-label={t('hw.custom')} placeholder={t('hw.custom')}
             value={custom}
             maxLength={64}
             onChange={(e) => {
@@ -372,7 +372,7 @@ export function CaptureView({
           <div className="btn-row" aria-label={t('hw.captureNext')}>
             <span className="field-label">{t('hw.captureNext')}</span>
             {suggestions.map((s) => (
-              <button key={s.grapheme} className={`chip ${s.reason}`} title={reason(s)} aria-label={`${s.grapheme}: ${reason(s)}`} onClick={() => choose(s.grapheme)}>
+              <button key={s.grapheme} className={`chip ${s.reason}`} title={reason(s)} onClick={() => choose(s.grapheme)}>
                 {s.grapheme}
                 <small>
                   {s.count}/{s.target}

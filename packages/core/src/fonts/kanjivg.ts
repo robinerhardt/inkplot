@@ -57,7 +57,8 @@ const PATH_DATA = /^[MmLlHhVvCcSsQqTtZz0-9eE.,+\- \t\r\n]+$/;
 const KANJI_ELEMENT = /<kanji\s+id="kvg:kanji_([0-9a-fA-F]{4,6})(-[^"]*)?"\s*>([\s\S]*?)<\/kanji>/g;
 const SVG_STROKE_GROUP = /<g\b[^>]*\bid="kvg:StrokePaths_([0-9a-fA-F]{4,6})(-[^"]*)?"/;
 const PATH_TAG = /<path\b[^>]*>/g;
-const ATTRIBUTE = (name: string) => new RegExp(`\\s${name}="([^"]*)"`);
+// eslint-disable-next-line security/detect-non-literal-regexp -- two hard-coded XML attribute names
+const ATTRIBUTE = (name: 'id' | 'd') => new RegExp(`\\s${name}="([^"]*)"`);
 const STROKE_ID = /^kvg:[0-9a-fA-F]{4,6}(?:-[^"]*?)?-s(\d+)$/;
 
 export interface KanjiVgReadResult {

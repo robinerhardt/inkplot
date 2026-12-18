@@ -206,11 +206,14 @@ See [printer-calibration.md](printer-calibration.md). In short:
 ## Container
 
 The image runs as the unprivileged `node` user. The Compose file sets a read-only root
-filesystem, drops all capabilities and enables `no-new-privileges`. Only `/data` is
-writable.
+filesystem, drops all capabilities and enables `no-new-privileges`. Persistent writes go to `/data`. Compose also provides a temporary
+`/tmp` filesystem.
 
 ## Known limitations
 
 - One password for everything: no user accounts, roles or separate data per user.
-- No automated browser tests yet; UI-level protections are tested by hand.
-- Dependency updates are manual; run `npm audit` before releases.
+- [Automated checks](testing.md) cover login, offline sync, backup restores and
+  calibration gating. Review dependency updates and static analysis warnings manually.
+- A backup manifest checks integrity, not the identity of the author. Restore only
+  archives from trusted sources. Protect browser storage, backup files and server
+  directories with device access controls.

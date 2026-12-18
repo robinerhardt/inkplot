@@ -326,7 +326,7 @@ function PrinterEditor({ id }: { id: string }) {
         <div className="cols2">
           <label className="field">
             <span>{t('printers.firmware')}</span>
-            <Seg value={p.firmware} onChange={(v) => upd((x) => ({ ...x, firmware: v }))} options={(['marlin', 'klipper', 'grbl'] as Firmware[]).map((f) => ({ value: f, label: f }))} />
+            <Seg label={t('printers.firmware')} value={p.firmware} onChange={(v) => upd((x) => ({ ...x, firmware: v }))} options={(['marlin', 'klipper', 'grbl'] as Firmware[]).map((f) => ({ value: f, label: f }))} />
           </label>
           <div className="field">
             <span>{t('printers.bed')}</span>

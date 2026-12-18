@@ -107,6 +107,7 @@ export function NewDocumentDialog({ onClose, templates: given, initialTemplate }
         <div className="field">
           <span>{t('home.orientation')}</span>
           <Seg
+            label={t('home.orientation')}
             disabled={fixed}
             value={landscape ? 'l' : 'p'}
             onChange={(v) => setLandscape(v === 'l')}
