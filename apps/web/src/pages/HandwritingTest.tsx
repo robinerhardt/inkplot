@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dices, FilePlus2, PenLine, Play, Square } from 'lucide-react';
 import {
-  createDocument,
+  buildProgram, plotPage, simulate, createDocument,
   fallbacksFor,
   handwritingProvider,
   identityTransform,
@@ -23,7 +23,7 @@ import {
   type Vec2,
 } from '@inkplot/core';
 import { api } from '../api';
-import { textLang, useT, type MessageKey } from '../i18n';
+import { formatDuration, textLang, useT, type MessageKey } from '../i18n';
 import { defaultNamesFor } from '../messages';
 import { navigate, useApp } from '../store';
 import { errorMessage, NumField, Seg, useToast } from '../ui';
@@ -31,11 +31,12 @@ import { polylinesToD } from '../components/render';
 import { PRESETS } from '../editor/Inspector';
 
 const INK = { own: '#1b1f27', composed: '#b7791f', fallback: '#c43d3d' } as const;
-export function TestView({ profile, style, onCapture }: { profile: HandwritingProfile; style: HandwritingStyle; onCapture: (grapheme: string) => void }) {
+export function TestView({ profile, style, onCapture, reviewText }: { reviewText?:string; profile: HandwritingProfile; style: HandwritingStyle; onCapture: (grapheme: string) => void }) {
   const t = useT();
   const app = useApp();
   const toast = useToast();
-  const [text, setText] = useState(t('hw.testDefault'));
+  const [draft, setText] = useState(t('hw.testDefault'));
+  const text=reviewText??draft;
   const [preset, setPreset] = useState<VariationPreset>('natural');
   const [intensity, setIntensity] = useState(1);
   const [seed, setSeed] = useState(1);
@@ -57,15 +58,29 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
   };
   const paths = { own: [] as Vec2[][], composed: [] as Vec2[][], fallback: [] as Vec2[][] };
   layout.strokes.forEach((s, i) => paths[kindOf(i)].push(s));
+  const [inspectPlot,showPlot]=useState(false);
+  const proof=useMemo(()=>{
+    if(!inspectPlot)return;
+    const doc=createDocument('Preview',width+40,h+40);
+    doc.pages[0]!.layers[0]!.objects.push({
+      id:'preview',type:'text',text,font:{kind:'handwriting',profileId:profile.id,styleId:style.id},
+      xHeight,width,align:'left',lineHeight:1,transform:identityTransform(20,20),
+      ...(vertical?{writingMode:'vertical' as const,height:columnLength}:{}),
+      variation:{preset,intensity,seed,connect}
+    });
+    const plot=plotPage(doc,0,{...app.resolver,transient:true,getStyle:()=>style},{optimize:true});
+    const program=buildProgram(plot.paths,plot.pens,null,{preview:true});
+    return {stats:simulate(program).stats,path:polylinesToD(plot.paths.map(p=>p.points))};
+  },[inspectPlot,h,text,profile.id,style,xHeight,vertical,preset,intensity,seed,connect,app.resolver]);
   const exact = preset === 'exact';
 
   return (
     <div className="section">
       <div className="card section">
-        <label className="field">
+        {reviewText===undefined&&<label className="field">
           <span>{t('hw.testText')}</span>
           <textarea className="input" rows={3} value={text} maxLength={4000} onChange={(e) => setText(e.currentTarget.value)} />
-        </label>
+        </label>}
         <div className="btn-row">
           <select className="input small" style={{ width: 190 }} value={preset} onChange={(e) => setPreset(e.currentTarget.value as VariationPreset)} aria-label={t('hw.preset')}>
             {PRESETS.map((p) => (
@@ -100,7 +115,7 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
             ]}
           />
         </div>
-        <IssueList issues={layout.issues} onCapture={onCapture} />
+        {reviewText===undefined&&<IssueList issues={layout.issues} onCapture={onCapture} />}
         <div className="preview-paper" style={{ padding: 8 }}>
           <svg viewBox={`-4 -4 ${width + 8} ${h + 8}`} style={{ width: '100%', display: 'block' }} role="img" aria-label={text}>
             {playing ? (
@@ -112,6 +127,14 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
             )}
           </svg>
         </div>
+        {reviewText!==undefined&&<>
+          <details onToggle={e=>showPlot(e.currentTarget.open)}>
+            <summary>{t('plot.simulation')}</summary>
+            {proof&&<><span>{t('plot.strokes')} {proof.stats.strokes} · {formatDuration(proof.stats.estimatedSeconds)}</span>
+            <svg viewBox={'0 0 '+(width+40)+' '+(h+40)} role="img" aria-label={t('plot.simulation')} style={{width:'100%'}}><path d={proof.path} stroke="currentColor" strokeWidth=".35" fill="none"/></svg></>}
+          </details>
+          <IssueList issues={layout.issues} onCapture={onCapture}/>
+        </>}
         <div className="btn-row" style={{ justifyContent: 'space-between' }}>
           <div className="legend">
             <Swatch color={INK.own} label={t('hw.legendOwn')} />
@@ -125,7 +148,7 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
             <button className="btn small" disabled={layout.strokes.length === 0} onClick={() => setPlaying(playing ? 0 : Date.now())}>
               {playing ? <Square size={14} /> : <Play size={14} />} {playing ? t('hw.stop') : t('hw.play')}
             </button>
-            <button
+            {reviewText===undefined&&<button
               className="btn small"
               onClick={async () => {
                 const doc = createDocument(`${profile.name} — ${style.name}`, undefined, undefined, defaultNamesFor(t));
@@ -153,7 +176,7 @@ export function TestView({ profile, style, onCapture }: { profile: HandwritingPr
               }}
             >
               <FilePlus2 size={14} /> {t('home.newDocument')}
-            </button>
+            </button>}
           </div>
         </div>
       </div>

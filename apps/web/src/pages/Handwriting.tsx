@@ -22,6 +22,7 @@ import { SignatureLibrary } from '../components/Signatures';
 import { ProfileVersion, VersionHistoryDialog } from '../components/VersionHistory';
 import { Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
+import { ProfileGuide,hasGuide } from './ProfileGuide';
 import { TestView } from './HandwritingTest';
 import { NewProfileDialog } from '../components/NewProfile';
 import { CaptureView } from './HandwritingCapture';
@@ -29,9 +30,10 @@ import { CaptureView } from './HandwritingCapture';
 export function HandwritingPage({ id }: { id?: string }) {
   const t = useT();
   const app = useApp();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(id==='manual');
+  const [guided,setGuided]=useState(id==='guide');
   const signatures = id === 'signatures';
-  const profile = app.profiles.find((p) => p.id === id) ?? (id ? undefined : app.profiles[0]);
+  const profile = app.profiles.find((p) => p.id === id) ?? (id && id!=='guide' ? undefined : app.profiles[0]);
 
   return (
     <div className="page-scroll">
@@ -41,17 +43,16 @@ export function HandwritingPage({ id }: { id?: string }) {
             <h1>{t('hw.title')}</h1>
             <p className="muted">{t('hw.subtitle')}</p>
           </div>
-          <button className="btn primary" onClick={() => setCreating(true)} data-testid="new-profile">
-            <Plus size={16} /> {t('hw.newProfile')}
-          </button>
+          <div className="btn-row"><button className="btn primary" data-testid="guided-profile" onClick={()=>setGuided(true)}>{t(hasGuide()?'guide.resume':'guide.start')}</button>
+          <button className="btn" onClick={() => setCreating(true)} data-testid="new-profile">
+            <Plus size={16} /> {t('guide.manual')}
+          </button></div>
         </header>
         {app.profiles.length === 0 ? (
           <>
             <div className="card">
               <Empty icon={<Signature size={40} />} title={t('hw.noProfiles')} hint={t('hw.noProfilesHint')}>
-                <button className="btn primary" onClick={() => setCreating(true)}>
-                  <Plus size={16} /> {t('hw.newProfile')}
-                </button>
+                <p>{t('guide.why')}</p>
                 <a className="btn" href="#/handwriting/signatures">
                   <FileSignature size={16} /> {t('sig.title')}
                 </a>
@@ -80,7 +81,8 @@ export function HandwritingPage({ id }: { id?: string }) {
           </div>
         )}
       </div>
-      {creating && <NewProfileDialog onCreated={p => navigate({ name: 'handwriting', id: p.id })} onClose={() => setCreating(false)} />}
+      {guided&&<ProfileGuide onClose={()=>{setGuided(false);if(id==='guide')navigate({name:'handwriting'});}}/>}
+      {creating && <NewProfileDialog onCreated={p => navigate({ name: 'handwriting', id: p.id })} onClose={() => {setCreating(false);if(id==='manual')navigate({name:'handwriting'});}} />}
     </div>
   );
 }
@@ -95,6 +97,7 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
   const [styleId, setStyleId] = useState(profile.styles[0]?.id ?? '');
   const [tab, setTab] = useState<Tab>('capture');
   const [captureRequest, setCaptureRequest] = useState<{ g: string; n: number } | null>(null);
+  const [refining,setRefining]=useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const style = profile.styles.find((s) => s.id === styleId) ?? profile.styles[0];
 
@@ -121,6 +124,8 @@ function ProfileView({ profile }: { profile: HandwritingProfile }) {
             <span className="badge ok" title={profile.consent.date}>
               <CheckCircle2 size={12} /> {t('hw.consentGiven', { date: profile.consent.date ? profile.consent.date.slice(0, 10) : '' })}
             </span>
+            {refining&&<ProfileGuide base={profile} styleId={style?.id} onClose={()=>setRefining(false)}/>}
+            <button className="btn small" data-testid="refine-style" onClick={()=>setRefining(true)}>{t('guide.refine')}</button>
             <button className="btn small" onClick={() => setHistoryOpen(true)} data-testid="open-history">
               <History size={14} /> {t('history.title')}
             </button>

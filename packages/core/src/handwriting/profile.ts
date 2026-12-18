@@ -67,7 +67,7 @@ export function mergeSamples(target: HandwritingStyle, samples: readonly Handwri
 
 const SAMPLE_KINDS = ['glyph', 'ligature', 'word'] as const;
 const POSITIONS = ['any', 'initial', 'medial', 'final', 'isolated'] as const;
-const SOURCES = ['capture', 'goodnotes', 'pdf-vector', 'scan', 'import'] as const;
+const SOURCES = ['capture', 'goodnotes', 'pdf-vector', 'scan', 'import', 'synthesized'] as const;
 
 function checkStyle(c: Checker, path: string, s: unknown): void {
   if (!c.obj(path, s)) return;
@@ -107,6 +107,7 @@ function checkStyle(c: Checker, path: string, s: unknown): void {
       if (c.obj(`${sp}.source`, smp.source)) {
         c.oneOf(`${sp}.source.type`, smp.source.type, SOURCES);
         c.bool(`${sp}.source.exact`, smp.source.exact);
+        if (smp.source.type === 'synthesized' && smp.source.exact) c.fail(sp,'synthetic samples cannot be exact');
       }
       if (c.arr(`${sp}.strokes`, smp.strokes, 10_000)) {
         if (smp.strokes.length === 0) c.fail(`${sp}.strokes`, 'a sample needs at least one stroke');

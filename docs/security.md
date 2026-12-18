@@ -278,3 +278,17 @@ image and PDF byte limits apply as for direct import.
 - A backup manifest checks integrity, not the identity of the author. Restore only
   archives from trusted sources. Protect browser storage, backup files and server
   directories with device access controls.
+
+## Handwriting assistant handoff
+
+The downloadable toolkit is built locally from bundled resources. File attachments
+may contain personal metadata and are only added by explicit selection. A refinement
+request contains the user's input and flagged units. The optional style attachment
+includes all sample geometry for one style, with replacement identifiers and dates.
+No AI credentials, API calls or automatic uploads are involved. Opening the GitHub
+link leaves the installation. Protect any copy sent outside InkPlot separately.
+
+The guide does not unpack responses. Its strict JSON subset rejects undeclared
+fields and invalid versions, checks sample and point budgets and requires fresh
+confirmation before saving. Origin labels are assertions from the producer.
+Review the paths and use normal plot checks before allowing any execution.

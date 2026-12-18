@@ -179,6 +179,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
         <button className="btn small" disabled={saving} onClick={() => setCreating(true)} data-testid="assign-new">{t('hw.newProfile')}</button>
         <span className="muted">{t('hw.extractHint')}</span>
       </div>
+      <p className="muted">{t('flow.training')}</p>
       {app.profiles.length === 0 && <Notice kind="warn">{t('hw.noProfileForExtract')}</Notice>}
       {seg && (
         <SegmentEditor strokes={sel.map((s) => s.points)} seg={seg} onChange={setSeg} viewBox={vb} lineWidth={lineWidth} height={340}>

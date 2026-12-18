@@ -10,7 +10,7 @@
 | VHS glyph JSON, penclone profiles | Project-specific and undocumented as a stable interchange format. VHS is AGPL. We borrow the "several variants per character" concept |
 
 So InkPlot defines a small, versioned JSON format. It stores the writer's
-**genuine** samples losslessly, as ordered strokes and ordered points with optional
+samples losslessly, as ordered strokes and ordered points with optional
 time and pressure, and adds the metadata the layout engine needs.
 
 ## File structure
@@ -88,9 +88,16 @@ segment; the gap between strokes is a pen lift.
 edge is 0.12 cells below the baseline and its top 0.88 cells above it, like the
 ideographic em box of fonts. Vertical text keeps a character's position in its cell.
 
-**`source.type`** is `capture`, `goodnotes`, `pdf-vector`, `scan` or `import`.
+**`source.type`** is `capture`, `goodnotes`, `pdf-vector`, `scan` `import` or `synthesized`.
 `exact: false` marks *approximate reconstructions* (for example centreline-traced
 scans). The UI shows them differently and the quality report counts them apart.
+
+Synthetic approximations always have `exact: false`. They can fill gaps when no
+non-synthetic variant is available. The [guided exchange](handwriting-guide.md)
+uses a [strict subset](../ai-toolkit/profile.schema.json) with one style, at most
+10,000 samples, 40 per unit, 2,048 points per sample and 200,000 points overall.
+It accepts up to 12 NFC grapheme clusters per unit. General profile exports
+can contain more styles and optional metadata. Use the regular import for those.
 
 ## Lossless guarantees
 

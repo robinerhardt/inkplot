@@ -17,6 +17,7 @@ COPY tsconfig.base.json ./
 COPY packages/core packages/core
 COPY apps/server apps/server
 COPY apps/web apps/web
+COPY ai-toolkit ai-toolkit
 RUN npm run build
 
 # ---------- production dependencies only (server + core) ----------

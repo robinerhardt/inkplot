@@ -40,6 +40,8 @@ export interface GlyphVariant {
   joinOut?: boolean;
   /** Neighbours the sample was written with, preferred when the text has the same ones. */
   context?: { before?: string; after?: string };
+  kind?: HandwritingSample['kind'];
+  synthesized?: boolean;
   position: SamplePosition;
   weight: number;
   exact: boolean;
@@ -241,6 +243,11 @@ interface SelectContext {
 /** Choose a variant: positional fit, captured context, join fit, no recent repeats. */
 function selectVariant(list: readonly GlyphVariant[], ctx: SelectContext): GlyphVariant {
   let candidates = list.filter((v) => v.weight > 0 && (v.position === ctx.position || v.position === 'any'));
+  // A synthetic approximation is a last resort, never another captured variant.
+  if (list.some(v=>!v.synthesized && v.weight>0)) {
+    const real=candidates.filter(v=>!v.synthesized);
+    candidates=real.length?real:list.filter(v=>!v.synthesized && v.weight>0);
+  }
   const positional = candidates.filter((v) => v.position === ctx.position);
   if (positional.length > 0 && ctx.position !== 'any') candidates = positional;
   if (candidates.length === 0) candidates = list.filter((v) => v.weight > 0);
@@ -504,7 +511,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
   };
 
   /** Word (Latin run) boundaries for positional variants. */
-  const isWordChar = (g: string | undefined) => g !== undefined && g !== '\n' && !isBreakSpace(g) && !isCellClass(charClass(g));
+  const isWordChar = (g: string | undefined) => g !== undefined && /[\p{L}\p{N}]/u.test(g) && !isCellClass(charClass(g));
   /** Neighbouring graphemes, skipping furigana notation. */
   const visibleBefore = (j: number) => {
     let q = j - 1;
@@ -560,7 +567,9 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       }
       if (!ok) continue;
       const unit = gs.slice(i, i + len).join('');
-      const list = provider.variants(unit);
+      const raw = provider.variants(unit);
+      const inside = isWordChar(gs[visibleBefore(i)]) || isWordChar(gs[visibleFrom(i+len)]);
+      const list = len>1 ? raw.filter(v=>(v.kind!=='word'||!inside) && (!v.synthesized || gs.slice(i,i+len).some(ch=>!provider.variants(ch).some(one=>!one.synthesized)))) : raw;
       if (list.length) {
         matched = { unit, list, len };
         break;
@@ -580,7 +589,7 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
       position = first && lastInWord ? 'isolated' : first ? 'initial' : lastInWord ? 'final' : 'medial';
     }
     const canJoin =
-      connect && !cell && prevAtom !== null && !pendingSpace && !skipped && prevAtom.variant?.joinOut === true && prevAtom.resolution === 'sample' && !prevAtom.cell && prevAtom.ruby === rubyOf[i];
+      connect && isWordChar(g) && isWordChar(before) && !cell && prevAtom !== null && !pendingSpace && !skipped && prevAtom.variant?.joinOut === true && prevAtom.resolution === 'sample' && !prevAtom.cell && prevAtom.ruby === rubyOf[i];
     const joinFromY = canJoin && prevAtom!.variant!.exit ? prevAtom!.variant!.exit[1] / prevAtom!.provider.metrics.xHeight : undefined;
     const ctx: SelectContext = { position, before, after, joinFromY, xh: provider.metrics.xHeight, deterministic, recent, rng: rngChoice };
 
@@ -998,9 +1007,26 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
           if (si2 === 0 && a.joinPrev && strokes.length) {
             const prev = strokes[strokes.length - 1]!;
             const prevData = strokeData[strokeData.length - 1];
-            prev.push(...pts);
-            strokeData[strokeData.length - 1] = mergeData(prevData ?? null, sd, prev.length - pts.length, pts.length);
-            return;
+            const from = prev[prev.length - 1]!, to = pts[0]!;
+            const gap = Math.hypot(to[0] - from[0], to[1] - from[1]);
+            // Recheck actual transformed endpoints after baseline drift and slant.
+            // A bad anchor must never turn into a long line across the page.
+            if (gap <= Math.min(xh * 0.6, joinTolerance * 1.8)) {
+              const data = mergeData(prevData ?? null, sd, prev.length, pts.length);
+              if (gap > 0.08 && prev.length > 1 && pts.length > 1) {
+                const bridge = joinBridge(prev[prev.length - 2]!, from, to, pts[1]!, gap);
+                for (const channel of [data?.t, data?.p]) {
+                  if (!channel) continue;
+                  const start = channel[prev.length - 1]!, end = channel[prev.length]!;
+                  channel.splice(prev.length, 0, ...bridge.map((_, i) => start + (end - start) * (i + 1) / (bridge.length + 1)));
+                }
+                prev.push(...bridge);
+              }
+              for (const pt of pts) prev.push(pt);
+              strokeData[strokeData.length - 1] = data;
+              return;
+            }
+            placed[glyphIndex]!.joined = false;
           }
           strokes.push(pts);
           strokeGlyph.push(glyphIndex);
@@ -1086,6 +1112,23 @@ export function layoutText(text: string, provider: GlyphProvider, opts: LayoutOp
 }
 
 /** Concatenate the data of two joined strokes; drops a channel unless both sides have it. */
+/** Short cubic using the writer's incoming and outgoing tangents. Clamp
+ * control points to the gap to prevent a backwards hook or extra loop. */
+function joinBridge(before: Vec2, a: Vec2, b: Vec2, after: Vec2, length: number): Vec2[] {
+  const handle = (p: Vec2, neighbour: Vec2, other: Vec2): Vec2 => {
+    const dx = p[0] - neighbour[0], dy = p[1] - neighbour[1];
+    const scale = length / (3 * (Math.hypot(dx, dy) || 1));
+    const clamp = (x: number, y: number, d: number) => x + Math.sign(y - x) * Math.max(0, Math.min(Math.abs(y - x) / 2, Math.sign(y - x) * d * scale));
+    return [clamp(p[0], other[0], dx), clamp(p[1], other[1], dy)];
+  };
+  const c = handle(a, before, b), d = handle(b, after, a);
+  return [0.25, 0.5, 0.75].map(t => {
+    const u = 1 - t;
+    const at = (i: 0 | 1) => u ** 3 * a[i] + 3 * u ** 2 * t * c[i] + 3 * u * t ** 2 * d[i] + t ** 3 * b[i];
+    return [at(0), at(1)];
+  });
+}
+
 function mergeData(a: StrokeData | null, b: StrokeData | null, aLen: number, bLen: number): StrokeData | null {
   if (!a || !b) return null;
   const out: StrokeData = {};
@@ -1188,7 +1231,7 @@ export function handwritingProvider(style: HandwritingStyle): GlyphProvider {
   const toVariant = (s: HandwritingSample): GlyphVariant => {
     const unit = s.grapheme.normalize('NFC');
     const strokes = s.strokes.map((st) => st.points.map((p) => [p[0], p[1]] as Vec2));
-    const v: GlyphVariant = { id: s.id, unit, strokes, advance: s.advance, position: s.position, weight: s.weight, exact: s.source.exact };
+    const v: GlyphVariant = { id: s.id, kind:s.kind, synthesized:s.source.type==='synthesized', unit, strokes, advance: s.advance, position: s.position, weight: s.weight, exact: s.source.exact };
     const hasT = s.strokes.every((st) => st.points.every((p) => p.length >= 3));
     const hasP = s.strokes.every((st) => st.points.every((p) => p.length >= 4));
     if (hasT || hasP)
@@ -1208,6 +1251,7 @@ export function handwritingProvider(style: HandwritingStyle): GlyphProvider {
     return v;
   };
   for (const s of style.samples) {
+    if (!s.weight) continue;
     const v = toVariant(s);
     const list = byUnit.get(v.unit) ?? [];
     list.push(v);

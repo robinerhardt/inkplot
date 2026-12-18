@@ -9,6 +9,8 @@ import { handwritingProvider, layoutText, singleLineProvider, type GlyphProvider
 import { hatchPolygons } from './hatch.js';
 
 export interface ResourceResolver {
+  /** Unsaved style comparisons must not reuse or retain committed layouts. */
+  transient?: boolean;
   getStyle(profileId: string, styleId: string): HandwritingStyle | undefined;
   /**
    * More fallback glyphs, tried after the bundled Latin font and before the bundled Japanese
@@ -120,6 +122,7 @@ export function textLayoutFor(obj: TextObject, resources: ResourceResolver): Tex
     obj.ruling ?? null,
     resources.fallbacks?.map((f) => f.id) ?? [],
   ]);
+  if (resources.transient) return layoutText(obj.text, p.provider, layoutOptionsFor(obj, p.provider, resources));
   const hit = layoutCache.get(key);
   if (hit) return hit;
   const layout = layoutText(obj.text, p.provider, layoutOptionsFor(obj, p.provider, resources));

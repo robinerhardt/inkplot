@@ -17,7 +17,7 @@ export interface SampleStroke {
 
 export type SampleKind = 'glyph' | 'ligature' | 'word';
 export type SamplePosition = 'any' | 'initial' | 'medial' | 'final' | 'isolated';
-export type SampleSourceType = 'capture' | 'goodnotes' | 'pdf-vector' | 'scan' | 'import';
+export type SampleSourceType = 'capture' | 'goodnotes' | 'pdf-vector' | 'scan' | 'import' | 'synthesized';
 
 export interface HandwritingSample {
   id: string;

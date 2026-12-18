@@ -1,0 +1,198 @@
+{
+  "format": "inkplot-profile",
+  "version": 1,
+  "id": "example",
+  "name": "Synthetic latin",
+  "createdAt": "2026-01-01",
+  "updatedAt": "2026-01-01",
+  "consent": {
+    "confirmed": false
+  },
+  "styles": [
+    {
+      "id": "style",
+      "name": "Demo",
+      "metrics": {
+        "xHeight": 3,
+        "capHeight": 4.5,
+        "ascender": 5,
+        "descender": 2,
+        "wordSpacing": 2,
+        "letterSpacing": 0.15,
+        "lineHeight": 9,
+        "cellSize": 6
+      },
+      "samples": [
+        {
+          "id": "v0",
+          "kind": "glyph",
+          "grapheme": "a",
+          "advance": 3,
+          "position": "any",
+          "weight": 1,
+          "createdAt": "2026-01-01",
+          "source": {
+            "type": "synthesized",
+            "exact": false
+          },
+          "strokes": [
+            {
+              "points": [
+                [
+                  2,
+                  -2.5
+                ],
+                [
+                  1,
+                  -3
+                ],
+                [
+                  0,
+                  -2
+                ],
+                [
+                  0.1,
+                  -0.4
+                ],
+                [
+                  0.7,
+                  0
+                ],
+                [
+                  1.9,
+                  -1
+                ],
+                [
+                  2.1,
+                  -3
+                ],
+                [
+                  2,
+                  0
+                ],
+                [
+                  2.6,
+                  -0.4
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "v1",
+          "kind": "glyph",
+          "grapheme": "a",
+          "advance": 3,
+          "position": "any",
+          "weight": 1,
+          "createdAt": "2026-01-01",
+          "source": {
+            "type": "synthesized",
+            "exact": false
+          },
+          "strokes": [
+            {
+              "points": [
+                [
+                  2.2,
+                  -2
+                ],
+                [
+                  1.6,
+                  -2.9
+                ],
+                [
+                  0.3,
+                  -2.4
+                ],
+                [
+                  0,
+                  -1
+                ],
+                [
+                  0.4,
+                  0
+                ],
+                [
+                  1.4,
+                  -0.3
+                ],
+                [
+                  2,
+                  -1.7
+                ]
+              ]
+            },
+            {
+              "points": [
+                [
+                  2.3,
+                  -3
+                ],
+                [
+                  2,
+                  0
+                ],
+                [
+                  2.5,
+                  -0.1
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "id": "v2",
+          "kind": "glyph",
+          "grapheme": "n",
+          "advance": 3,
+          "position": "any",
+          "weight": 1,
+          "createdAt": "2026-01-01",
+          "source": {
+            "type": "synthesized",
+            "exact": false
+          },
+          "strokes": [
+            {
+              "points": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0.4,
+                  -3
+                ],
+                [
+                  0.2,
+                  -0.8
+                ],
+                [
+                  1,
+                  -2.6
+                ],
+                [
+                  1.8,
+                  -2.9
+                ],
+                [
+                  2.4,
+                  -2
+                ],
+                [
+                  2.1,
+                  -0.3
+                ],
+                [
+                  2.7,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
