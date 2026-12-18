@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useMemo, useRef, useState } from 'react';
 import { Scissors } from 'lucide-react';
 import {
   apply,
@@ -22,6 +22,8 @@ import { isEnter } from '../keys';
 import { polylinesToD } from '../components/render';
 import { NewProfileDialog } from '../components/NewProfile';
 import { SegmentEditor } from '../components/SegmentEditor';
+
+export const ImportStyle = createContext<string | null>(null);
 
 interface PageStroke {
   key: string;
@@ -71,7 +73,8 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
   const firstStyle = app.profiles.flatMap((p) => p.styles.map((s) => `${p.id}:${s.id}`))[0] ?? '';
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [target, setTarget] = useState(firstStyle);
+  const initialStyle = useContext(ImportStyle);
+  const [target, setTarget] = useState(initialStyle ?? firstStyle);
   const [error, setError] = useState<string | null>(null);
   const [seg, setSeg] = useState<Segmentation | null>(null);
   const [axis, setAxis] = useState<'x' | 'y'>('x');

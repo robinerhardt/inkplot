@@ -32,6 +32,7 @@ section lists the foundation they build on.
 | Plot preview in the editor (same geometry as the exporter) | Verified in browser | |
 | SVG import with sanitising; outline / hatch / skip fills | Tested | |
 | Native Goodnotes stroke extraction | Tested | Verified against one real notebook (717 visible strokes); synthetic fixtures in tests |
+| Scan to centre lines | Experimental | [Trace dark lines](imports.md#trace-a-scan) in PNG, JPEG or one rendered PDF page. Adjustable threshold, smoothing and sample assignment. Synthetic coverage. Original pen order is unknown. |
 | Images as non-plotted references | Verified in browser | |
 | G-code inspection (read-only) | Tested | |
 | Local file storage, atomic writes, backup / restore with archive limits | Tested | |
@@ -153,14 +154,14 @@ need the writer's own samples.
 | Secure session handling | Tested | Random 256-bit tokens, stored hashed; `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS; 30 days; ended by logout, logout everywhere or a new password; failed logins limited per address and in total; `X-Forwarded-*` believed only from `INKPLOT_TRUST_PROXY` |
 | Automated backups, restore validation | Tested, verified in browser | Daily or weekly backups to the backup folder (`INKPLOT_BACKUP_DIR`), only when something changed, newest N kept; list, download, delete and restore them in Settings. Archives carry a SHA-256 of their contents, and damaged ones are refused. A restore first shows what the backup holds and what it would change, then writes only what differs and keeps replaced versions in the version history |
 | Document revision history and recovery | Tested, verified in browser | Versions of documents, templates, handwriting profiles and printers kept on the server (at most one per 10 minutes, thinned by age), restorable from the editor and the handwriting studio with a preview; keep a version on request; delete a history. Deleted items go to a trash folder (no restore view for it yet) |
-| Playwright end-to-end tests | Tested | [Browser workflows](testing.md), including sample controls, training from horizontal Japanese letters, vertical letters and calibration-page printer selection |
+| Playwright end-to-end tests | Tested | [Browser workflows](testing.md), including delayed profile loading, region selection, sample reuse, training from horizontal Japanese letters, vertical letters and calibration-page printer selection |
 | Desktop and tablet viewport regression tests | Tested | Chromium desktop and phone, WebKit tablet in both orientations, including dialogs |
 | Dependabot or Renovate | Tested | Weekly Dependabot. Hosted update jobs succeeded for npm, GitHub Actions and Docker on the private SHA-256 repository |
 | Import limits and API privacy | Tested | [Regex review](security.md#review-notes-for-020), stored ZIP sizes and no-store API responses |
 | CodeQL or equivalent scanning | Tested | ESLint security rules on application and core code, npm audit in CI. No CodeQL subscription required |
 | Accessibility and keyboard navigation | Partial | axe, contrast, named groups, keyboard layer and object selection, F2 rename, dialog dismissal. Screen reader and physical touch testing outstanding |
 | Complete German, English and Japanese translations | Tested, verified in browser | Every message in all three languages, safety checks included; a test checks completeness and placeholders. Technical details (server validation paths, importer details) stay in English |
-| Installation, configuration, troubleshooting, calibration docs | Implemented | [Docker](../README.md#quick-start) and [TrueNAS SCALE](truenas.md), security and [first physical test](printer-calibration.md#first-physical-test) guides. TrueNAS steps not run on a NAS |
+| Installation, configuration, troubleshooting, calibration docs | Implemented | [Docker](../README.md#quick-start) and [TrueNAS Community Edition](truenas.md), security and [first physical test](printer-calibration.md#first-physical-test) guides. TrueNAS steps not run on a NAS |
 | Branding and synthetic screenshots | Tested | [SVG brand](brand.md), [reproducible browser captures](testing.md#screenshots) in light, dark and Japanese views |
 | Semantic versioning and changelog | Tested | [0.2.0 development version](../CHANGELOG.md). CI checks workspace and lockfile consistency |
 | Scanners and Actions work with SHA-256 objects | Tested | Manual Git SHA-256 checkout, file-based security lint, npm audit and hosted dependency updates passed on 4641344 |

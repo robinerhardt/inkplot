@@ -28,3 +28,18 @@ test('languages, dark mode and checked restore', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Restore from backup' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
+
+test('embedded German PDF text is editable on a narrow screen', async ({ page }) => {
+  await page.setContent('<meta charset="UTF-8"><p>Grüße aus Köln</p><p>Für dich.</p>');
+  const buffer = await page.pdf({ format: 'A4' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Import file' }).click();
+  await (await chooser).setFiles({ name: 'Synthetic.pdf', mimeType: 'application/pdf', buffer });
+  await page.getByRole('button', { name: 'Editable text' }).click();
+  await expect(page.getByTestId('pdf-text')).toHaveValue(/Grüße aus Köln\s+Für dich\./);
+  await inspect(page, 'mobile PDF import');
+  await page.getByTestId('pdf-letter').click();
+  await expect(page.getByTestId('letter-body')).toHaveValue(/Grüße aus Köln/);
+});

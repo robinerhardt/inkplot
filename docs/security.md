@@ -259,6 +259,15 @@ the runtime. Two proposed major updates remain incompatible with this configurat
 uploader only. It remains a separate major-version review. No runtime incompatibility
 was established for that action.
 
+## Local text and scan imports
+
+PDF extraction can include hidden or off-page text. Check the preview and remove
+sensitive material before saving or sharing any document. Letter drafts stay in
+memory until saved. Samples save separately from the source document. The
+[scan limits](imports.md#trace-a-scan) bound processing after browser decoding.
+Native notebook attachments are only rendered on explicit selection. The same
+image and PDF byte limits apply as for direct import.
+
 ## Known limitations
 
 - One password for everything: no user accounts, roles or separate data per user.

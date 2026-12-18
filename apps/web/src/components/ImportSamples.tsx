@@ -16,6 +16,13 @@ export interface SampleInput {
 // direction intact, even if a descender or ascender crosses the selection.
 export function ImportSamples({ input, onClose }: { input: SampleInput; onClose: () => void }) {
   const t = useT();
+  const exceeded = input.lines.length > 20000 || input.lines.reduce((n, l) => n + l.length, 0) > 500000;
+  if (exceeded) return <Dialog title={t('editor.addToProfile')} onClose={onClose}><Notice kind="warn">{t('import.smaller')}</Notice></Dialog>;
+  return <Region input={input} onClose={onClose} />;
+}
+
+function Region({ input, onClose }: { input: SampleInput; onClose: () => void }) {
+  const t = useT();
   const [objects, setObjects] = useState<InkObject[] | null>(null);
   const origin = useRef<Vec2 | null>(null);
   const [box, setBox] = useState<ReturnType<typeof boundsOf> | null>(null);

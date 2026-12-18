@@ -40,6 +40,7 @@ import { navigate, useApp } from '../store';
 import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
 import { openPdf, renderPage, MAX_PDF_BYTES } from '../pdf';
 import { ImportSamples, type SampleInput } from './ImportSamples';
+import { TraceDialog } from './TraceDialog';
 import { PdfImport } from './PdfImport';
 import { ObjectView, polylinesToD } from './render';
 
@@ -134,6 +135,7 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
   const t = useT();
   const toast = useToast();
   const app = useApp();
+  const [trace, setTrace] = useState(false);
   const [parsed, setParsed] = useState<Parsed | null>(null);
   const [error, setError] = useState<string | FileProblem | null>(null);
   const [busy, setBusy] = useState(false);
@@ -346,6 +348,7 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
         break;
       }
       case 'image': {
+        if (trace) return <TraceDialog image={parsed} name={baseName} onBack={() => setTrace(false)} onNewDocument={saveNewDocument} target={target} busy={busy} onClose={onClose} />;
         const make = (maxW: number, maxH: number, x: number, y: number): DocObject => {
           const k = Math.min(maxW / parsed.width, maxH / parsed.height, 25.4 / 96);
           return { id: newId('img'), type: 'image', href: parsed.href, width: parsed.width * k, height: parsed.height * k, transform: identityTransform(x, y), plot: false, name: baseName };
@@ -354,6 +357,7 @@ export function ImportDialog({ file, target, onClose }: { file: File; target?: I
           <>
             <img src={parsed.href} alt="" style={{ maxWidth: '100%', maxHeight: 280, objectFit: 'contain', borderRadius: 6, border: '1px solid var(--border)' }} />
             <Notice>{t('import.image.note')}</Notice>
+            <button className="btn" data-testid="trace" onClick={() => setTrace(true)}>{t('import.trace')}</button>
           </>
         );
         footer = (
@@ -627,7 +631,13 @@ function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { g
         </Notice>
       ))}
       {hl > 0 && <Notice kind="warn">{t('import.gn.highlighter', { n: hl })}</Notice>}
-      <div className="field-label">{t('import.gn.pages')}</div>
+      <div className="btn-row">
+        <span className="field-label">{t('import.gn.pages')}</span>
+        {gn.pages.length > 1 && <button className="btn small" disabled={busy} onClick={() => {
+          chooseAttachment('');
+          setSelected(new Set(selected.size ? [] : gn.pages.map(p => p.index)));
+        }}>{t(selected.size ? 'import.clearPages' : 'editor.selectAll')}</button>}
+      </div>
       <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
         {gn.pages.map((p) => {
           const on = selected.has(p.index);

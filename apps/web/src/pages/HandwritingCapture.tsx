@@ -29,7 +29,9 @@ import {
 import { api } from '../api';
 import { textLang, useT, type MessageKey } from '../i18n';
 import { useApp } from '../store';
-import { Dialog, errorMessage, Notice, useConfirm, useToast } from '../ui';
+import { ImportStyle } from '../editor/AssignStrokes';
+import { ImportDialog } from '../components/ImportDialog';
+import { Dialog, errorMessage, pickFile, Notice, useConfirm, useToast } from '../ui';
 import { SegmentEditor, segmentColor } from '../components/SegmentEditor';
 import { StrokeOrder } from '../components/StrokeOrder';
 import { capturePointer, isPalm, penExtras } from '../pen';
@@ -63,6 +65,7 @@ export function CaptureView({
   const app = useApp();
   const toast = useToast();
   const confirm = useConfirm();
+  const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState(app.settings.language === 'ja' ? 'set:hiragana' : 'set:lowercase');
   const [doc, setDoc] = useState<{ id: string; text: string } | null>(null);
   const docRequest = useRef(0);
@@ -347,6 +350,12 @@ export function CaptureView({
               </optgroup>
             )}
           </select>
+          <button className="btn small" data-testid="import-handwriting" onClick={async () => setFile(await pickFile('.goodnotes,.pdf,.png,.jpg,.jpeg'))}>
+            {t('import.handwriting')}
+          </button>
+          {file && <ImportStyle.Provider value={profile.id + ':' + style.id}>
+            <ImportDialog file={file} onClose={() => setFile(null)} />
+          </ImportStyle.Provider>}
           {selectedCollection && (
             <button className="btn small ghost" onClick={() => setEditing(selectedCollection)}>
               <Pencil size={14} /> {t('hw.editCollection')}

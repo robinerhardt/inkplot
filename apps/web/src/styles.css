@@ -442,3 +442,8 @@ button.issue-char:hover { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 1100px) { .hide-narrow { display: none; } }
 
 .section[hidden] { display: none; }
+
+.dialog-body > .pdf-modes { flex: none; }
+.pdf-modes .seg { flex-wrap: wrap; }
+.pdf-modes .seg button { flex: 1 1 120px; min-height: 36px; }
+.dialog-body > svg.preview-paper { flex: none; }

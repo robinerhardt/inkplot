@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// PDF pages as a reference picture (shown, never plotted), as plottable lines, or both. Each page's
-// PDF content goes on a locked layer of its own at the bottom.
+// A locked reference/drawing layer and an independent editable text layer per PDF page.
 import { collectPlotPaths, createDocument, createLayer, createPage, identityTransform, importSvg, newId, DEFAULT_FONT_ID, type FontRef, type DocObject, type FillStrategy, type InkDocument, type Layer, type Page, type Pen, type PdfVectorReport } from '@inkplot/core';
 import { useEffect, useRef, useState } from 'react';
+import { grayscale, TraceDialog, type TraceImage } from './TraceDialog';
 import { ImportSamples, type SampleInput } from './ImportSamples';
 import { navigate, useApp } from '../store';
 import { FontSelect } from '../editor/Inspector';
 import { extractPdfText, MAX_PDF_TEXT, asTextObjects, type PdfText } from '../pdfText';
 import { useT } from '../i18n';
 import { defaultNamesFor } from '../messages';
-import { openPdf, pageSizeMm, pageVectors, pdfErrorKind, renderPage, renderThumb, type OpenPdf } from '../pdf';
+import { openPdf, pageSizeMm, pageVectors, pdfErrorKind, renderCanvas, renderPage, renderThumb, type OpenPdf } from '../pdf';
 import { Dialog, errorMessage, Notice, Seg } from '../ui';
 import type { ImportTarget } from './ImportDialog';
 
@@ -37,6 +37,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
   const [keepLines, setKeepLines] = useState(false);
   const [extracted, setExtracted] = useState<Record<number, PdfText>>({});
   const [textError, setTextError] = useState('');
+  const [scan, setScan] = useState<TraceImage | null>(null);
   const [samples, setSamples] = useState<SampleInput | null>(null);
   const [pdf, setPdf] = useState<OpenPdf | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
@@ -186,8 +187,8 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
       const c = await contentOf(index, pens);
       pens = c.pens;
       total += c.bytes;
-      if (total > MAX_PICTURE_BYTES) {
-        setError(t('import.pdf.tooLarge', { mb: Math.round(MAX_PICTURE_BYTES / 1024 / 1024) }));
+      if (total > MAX_PICTURE_BYTES || c.bytes > 30_000_000) {
+        setError(t('import.pdf.tooLarge', { mb: Math.round((c.bytes > 30_000_000 ? 30_000_000 : MAX_PICTURE_BYTES) / 1024 / 1024) }));
         return null;
       }
       const stack = c.objects.length ? [pdfLayer(c.objects, index)] : [];
@@ -233,6 +234,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
 
   const assign = () => {
     if (!single || !vectors[single.index]) return;
+    if (vectors[single.index]!.report.segments > 50_000) return setError(t('import.smaller'));
     try {
       const doc = createDocument(name, single.width, single.height);
       const result = importSvg(vectors[single.index]!.svg, { fillStrategy: 'ignore', pens: doc.pens, names: defaultNamesFor(t) });
@@ -240,9 +242,26 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
       doc.pages[0]!.layers[0]!.objects = [{ ...result.group, transform: identityTransform() }];
       const lines = collectPlotPaths(doc, 0, app.resolver, { simplifyTolerance: 0 }).paths.map(p => p.points);
       if (!lines.length) return setError(t('import.noInk'));
+      setError(null);
       setSamples({ source: 'pdf', lines });
     } catch (e) { setError(errorMessage(e)); }
   };
+  const tracePage = async () => {
+    if (!single || !pdf) return;
+    setProgress({ done: 1, total: 1 });
+    try {
+      const page = await pdf.doc.getPage(single.index + 1);
+      const canvas = await renderCanvas(page);
+      try {
+        if (mounted.current) setScan({ href: canvas.toDataURL('image/png'), pixels: grayscale(canvas), paper: single });
+      } finally {
+        canvas.width = canvas.height = 0;
+        page.cleanup();
+      }
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setProgress(null); }
+  };
+  if (scan) return <TraceDialog image={scan} name={name} onBack={() => setScan(null)} onNewDocument={onNewDocument} busy={busy} onClose={onClose} />;
   if (samples) return <ImportSamples input={samples} onClose={() => setSamples(null)} />;
   return (
     <Dialog
@@ -301,7 +320,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
       {!pdf && !failure && <p className="muted">{t('import.pdf.loading')}</p>}
       {pdf && (
         <>
-          <div className="field">
+          <div className="field pdf-modes">
             <span>{t('import.pdf.as')}</span>
             <Seg
               label={t('import.pdf.as')}
@@ -319,6 +338,10 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
           <p className="muted" style={{ marginTop: -4 }}>
             {t(`import.pdf.${mode}Hint`)}
           </p>
+          {mode === 'reference' && <div className="btn-row">
+            <button className="btn" data-testid="trace" disabled={!single || working} onClick={() => void tracePage()}>{t('import.trace')}</button>
+            {!single && <span className="hint">{t('import.onePage')}</span>}
+          </div>}
           {editable && (
             <>
               <div className="btn-row">
@@ -380,7 +403,14 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
               {t('import.pdf.progress', progress)}
             </p>
           )}
-          <div className="field-label">{t('import.gn.pages')}</div>
+          <div className="btn-row">
+            <span className="field-label">{t('import.gn.pages')}</span>
+            {pages.length > 1 && <button className="btn small" disabled={working} onClick={() => {
+              setTextError('');
+              setExtracted({});
+              setSelected(new Set(selected.size ? [] : pages.map(p => p.index)));
+            }}>{t(selected.size ? 'import.clearPages' : 'editor.selectAll')}</button>}
+          </div>
           <div className="tiles" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))' }}>
             {pages.map((p) => {
               const on = selected.has(p.index);

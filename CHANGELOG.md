@@ -7,6 +7,8 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Keep newly saved profiles visible when an earlier profile list finishes loading late.
+- Trace dark lines in a scan locally, compare the result and use it as approximate ink or a profile sample. Start an import from the Capture tab to reuse the current style.
 - Select a word or line from native ink or PDF strokes and correct character boundaries before training a profile. Preserve available Goodnotes pressure arrays and manually place supported reference attachments (synthetic tests).
 - Import selected PDF pages as editable lines or a Letter Studio draft in a chosen handwriting style. Combine text with reference images and vector drawings.
 

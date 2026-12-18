@@ -80,6 +80,17 @@ const MAX_SIDE_PX = 2480;
  * whichever is smaller. `width`/`height` are the page size in mm.
  */
 export async function renderPage(page: PDFPageProxy, dpi = 150): Promise<{ href: string; width: number; height: number; px: [number, number] }> {
+  const canvas = await renderCanvas(page, dpi);
+  const v1 = page.getViewport({ scale: 1 });
+  try {
+    const png = canvas.toDataURL('image/png');
+    const jpeg = canvas.toDataURL('image/jpeg', 0.88);
+    return { href: jpeg.length < png.length ? jpeg : png, width: v1.width * MM_PER_PT, height: v1.height * MM_PER_PT, px: [canvas.width, canvas.height] };
+  } finally { canvas.width = canvas.height = 0; }
+}
+
+/** The caller owns the canvas. Scans are traced before lossy encoding. */
+export async function renderCanvas(page: PDFPageProxy, dpi = 150) {
   const v1 = page.getViewport({ scale: 1 });
   const scale = Math.min(dpi / 72, MAX_SIDE_PX / Math.max(v1.width, v1.height));
   const viewport = page.getViewport({ scale });
@@ -88,11 +99,10 @@ export async function renderPage(page: PDFPageProxy, dpi = 150): Promise<{ href:
   canvas.height = Math.max(1, Math.round(viewport.height));
   try {
     await page.render({ canvas, viewport, background: '#ffffff' }).promise;
-    const png = canvas.toDataURL('image/png');
-    const jpeg = canvas.toDataURL('image/jpeg', 0.88);
-    return { href: jpeg.length < png.length ? jpeg : png, width: v1.width * MM_PER_PT, height: v1.height * MM_PER_PT, px: [canvas.width, canvas.height] };
-  } finally {
-    canvas.width = canvas.height = 0; // let the browser free the pixels now
+    return canvas;
+  } catch (e) {
+    canvas.width = canvas.height = 0;
+    throw e;
   }
 }
 

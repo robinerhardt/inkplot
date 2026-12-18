@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { kanjiVgProvider, type DocumentSummary, type FontRef, type HandwritingProfile, type KanjiVgFont, type ResourceResolver } from '@inkplot/core';
 import { api, ApiError, offline, type PrinterSummary, type Settings } from './api';
 import { detectLang } from './i18n';
@@ -137,11 +137,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
   const refreshPrinters = useCallback(async () => setPrinters(await api.printers.list()), []);
+  // A refresh loads summaries and then fetches each profile. Retain edits made
+  // during either step, including optimistic saves already in progress.
+  const pendingProfiles = useRef(new Set<HandwritingProfile>());
+  const profileRead = useRef<Set<string> | null>(null);
   const refreshProfiles = useCallback(async () => {
+    const changed = new Set([...pendingProfiles.current].map(p => p.id));
+    profileRead.current = changed;
     const list = await api.profiles.list();
     // Offline, only profiles this device has kept can load; the others are left out until the server is back.
     const full = await Promise.allSettled(list.map((p) => api.profiles.get(p.id)));
-    setProfiles(full.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : [])));
+    if (profileRead.current !== changed) return;
+    profileRead.current = null;
+    const loaded = full.flatMap(r => r.status === 'fulfilled' && !changed.has(r.value.id) ? [r.value] : []);
+    setProfiles(current => [...loaded, ...current.filter(p => changed.has(p.id))]);
   }, []);
 
   useEffect(() => {
@@ -176,6 +185,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const saveProfile = useCallback(async (p: HandwritingProfile) => {
     const updated = { ...p, updatedAt: new Date().toISOString() };
+    pendingProfiles.current.add(updated);
+    profileRead.current?.add(p.id);
     setProfiles((list) => {
       const i = list.findIndex((x) => x.id === p.id);
       if (i < 0) return [...list, updated];
@@ -183,11 +194,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       copy[i] = updated;
       return copy;
     });
-    await api.profiles.put(p.id, updated);
+    try {
+      await api.profiles.put(p.id, updated);
+    } finally {
+      pendingProfiles.current.delete(updated);
+    }
   }, []);
 
   const deleteProfile = useCallback(async (id: string) => {
     await api.profiles.remove(id);
+    profileRead.current?.add(id);
     setProfiles((list) => list.filter((p) => p.id !== id));
   }, []);
 

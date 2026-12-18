@@ -45,3 +45,27 @@ and line lengths. Hidden text, font encodings and complex layouts may change
 reading order or cause missing or extra text. Check the extracted text for
 private material before saving. There is no OCR. For [technical limits](architecture.md#pdf-import)
 see the architecture notes.
+
+## Trace a scan
+
+For dark handwriting on plain light paper, import a PNG or JPEG, or select a
+single PDF page in **Reference picture** mode. Choose **Trace dark lines**.
+Compare the original and the preview. Raise the ink threshold for lighter
+marks, lower it to remove background noise and reduce smoothing to keep corners.
+
+Use **Add to handwriting profile** to train from a selected region, or create
+a document containing the traced lines. You can also start in the **Capture**
+tab with **Import handwriting** to preselect that profile and style.
+
+This experimental tool estimates the centre of dark marks. It works best on
+a tightly cropped word or drawing. It cannot infer the original stroke order,
+timing or pressure. Intersections split lines. Small dots can disappear and
+ruled paper, shadows or photos can introduce extra lines. Keep a reference
+picture instead if the result is poor. PDF pages keep their physical dimensions.
+Standalone images use 96 dpi and shrink to fit the page.
+
+The browser reduces the image to at most 1024 pixels per side, thins a binary
+mask in two passes per round, follows connected lines and simplifies them.
+Processing stops at 180,000 dark pixels, 32 rounds, 60,000 edges, 5,000 points
+per line or 3,000 paths. Overly complex inputs produce a warning instead of
+a partial plot. No image or handwriting recognition service is involved.

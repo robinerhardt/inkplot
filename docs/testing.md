@@ -23,7 +23,10 @@ Traces may contain the disposable session or test password. CI retains a failed
 browser report for five days.
 
 Chromium and WebKit cover editing, history, Japanese capture, fallback, vertical
-letters and SVG downloads. Network emulation is Chromium-only. The layout tests
+letters and SVG downloads. The import suite creates synthetic PDF pages,
+notebooks and scans at runtime. It checks Unicode, layer separation, document
+dimensions, region selection, profile reuse and corrected boundaries. Chromium
+also prints a German PDF with an embedded font and tests the narrow import dialog. Network emulation is Chromium-only. The layout tests
 also run on a portrait tablet and phone. They attach screenshots and check viewport
 bounds, non-scrollable clipping, dialog containment and hit targets. axe checks
 include WCAG 2.2 AA target size. Device presets emulate browser viewports and input,
