@@ -33,6 +33,10 @@ export class ApiError extends Error {
     public readonly status: number,
     message: string,
     public readonly details?: unknown,
+    /** The server's error code, such as "link-unreachable", where it sends one. */
+    public readonly code?: string,
+    /** Values for that code's message. */
+    public readonly params?: Record<string, string | number>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -73,10 +77,20 @@ async function send<T>(method: string, url: string, body?: unknown, headers: Rec
     }
   }
   if (!res.ok) {
-    const d = data as { message?: string; issues?: unknown } | null;
-    throw new ApiError(res.status, d?.message ?? `Request failed (${res.status})`, d?.issues);
+    const d = (data && typeof data === 'object' ? data : {}) as { error?: unknown; message?: unknown; issues?: unknown; params?: unknown };
+    throw new ApiError(
+      res.status,
+      typeof d.message === 'string' ? d.message : `Request failed (${res.status})`,
+      d.issues,
+      typeof d.error === 'string' ? d.error : undefined,
+      isParams(d.params) ? d.params : undefined,
+    );
   }
   return { data: data as T, etag, status: res.status };
+}
+
+function isParams(v: unknown): v is Record<string, string | number> {
+  return !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'string' || typeof x === 'number');
 }
 
 async function request<T>(method: string, url: string, body?: unknown, contentType = 'application/json'): Promise<T> {
@@ -182,6 +196,33 @@ async function getKanjiVg(): Promise<KanjiVgFont> {
   }
 }
 
+export type LinkKind = 'octoprint' | 'moonraker';
+export interface LinkSummary {
+  kind: LinkKind;
+  url: string;
+  hasKey: boolean;
+}
+export interface LinkInfo {
+  /** False unless the server's operator allows printer hosts (INKPLOT_PRINTER_HOSTS). */
+  enabled: boolean;
+  hosts: string[];
+  links: Record<string, LinkSummary>;
+}
+export type LinkState = 'idle' | 'printing' | 'paused' | 'busy' | 'done' | 'cancelled' | 'error' | 'offline';
+export interface LinkStatus {
+  state: LinkState;
+  file?: string;
+  /** 0–1 of the file. */
+  progress?: number;
+  /** Bytes the printer has read. */
+  filePosition?: number;
+  /** The printer software's own words. */
+  message?: string;
+  /** The file InkPlot uploaded and may still start, if any. */
+  uploaded: string | null;
+}
+const linkUrl = (printerId: string) => `api/links/${encodeURIComponent(printerId)}`;
+
 export const api = {
   health: () => request<{ ok: boolean; version: string }>('GET', 'api/health'),
   documents: crud<InkDocument, DocumentSummary>('documents'),
@@ -202,6 +243,19 @@ export const api = {
   /** Saved on this device until the server is back, if it cannot be reached. */
   putSettings: (s: Settings) => offline.putSettings(s),
   backupUrl: 'api/backup',
+  /** Optional connections to OctoPrint / Moonraker, kept on the server (API keys never come back). */
+  links: {
+    list: () => request<LinkInfo>('GET', 'api/links'),
+    /** apiKey: a new key, null to remove it, undefined to keep the stored one. */
+    put: (printerId: string, link: { kind: LinkKind; url: string; apiKey?: string | null }) => request<LinkSummary>('PUT', linkUrl(printerId), link),
+    remove: (printerId: string) => request<{ ok: true }>('DELETE', linkUrl(printerId)),
+    test: (printerId: string) => request<{ software: string; ready: boolean; detail?: string }>('POST', `${linkUrl(printerId)}/test`),
+    status: (printerId: string) => request<LinkStatus>('GET', `${linkUrl(printerId)}/status`),
+    /** The server checks the file against the stored printer profile; nothing starts. */
+    upload: (printerId: string, name: string, gcode: string) => request<{ file: string; bytes: number; drawing: boolean }>('POST', `${linkUrl(printerId)}/upload`, { name, gcode }),
+    start: (printerId: string, file: string) => request<{ ok: true; file: string }>('POST', `${linkUrl(printerId)}/start`, { file }),
+    control: (printerId: string, action: 'pause' | 'resume' | 'cancel') => request<{ ok: true }>('POST', `${linkUrl(printerId)}/${action}`),
+  },
   restore: (zip: Blob) => request<{ ok: true; restored: number; skipped: string[] }>('POST', 'api/restore', zip, 'application/zip'),
 };
 

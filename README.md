@@ -89,6 +89,7 @@ npm run check
 - [docs/handwriting-format.md](docs/handwriting-format.md): the handwriting profile format
 - [docs/printer-calibration.md](docs/printer-calibration.md): calibrating a printer for plotting
 - [docs/plotting.md](docs/plotting.md): exports, several pages, pen changes, time estimates, stopping and continuing a plot
+- [docs/printer-connections.md](docs/printer-connections.md): optional OctoPrint and Moonraker connections, off by default
 - [docs/security.md](docs/security.md): threat model, privacy and protections
 - [docs/tablet.md](docs/tablet.md): pens, palm rejection, installing the app and offline use
 - [docs/roadmap.md](docs/roadmap.md): status of every feature

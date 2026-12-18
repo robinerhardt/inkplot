@@ -27,6 +27,7 @@ import { navigate, useApp } from '../store';
 import { calibrationTodo } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { firstHandwritingFont } from '../components/ImportDialog';
+import { LinkSettings } from '../components/PrinterLink';
 
 export function PrintersPage({ id }: { id?: string }) {
   const t = useT();
@@ -411,6 +412,8 @@ function PrinterEditor({ id }: { id: string }) {
           }} />
         </label>
       </div>
+
+      <LinkSettings printerId={p.id} />
     </div>
   );
 }

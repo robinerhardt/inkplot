@@ -118,14 +118,20 @@ export function Dialog({
 }
 
 /** Promise-based confirmation dialog. */
-const ConfirmContext = createContext<(message: string, opts?: { danger?: boolean; confirmLabel?: string }) => Promise<boolean>>(async () => false);
+interface ConfirmOptions {
+  danger?: boolean;
+  confirmLabel?: string;
+  /** Default: "Delete" for danger, else a generic confirmation title. */
+  title?: string;
+}
+const ConfirmContext = createContext<(message: string, opts?: ConfirmOptions) => Promise<boolean>>(async () => false);
 export const useConfirm = () => useContext(ConfirmContext);
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
   const t = useT();
-  const [state, setState] = useState<{ message: string; danger?: boolean; confirmLabel?: string; resolve: (v: boolean) => void } | null>(null);
+  const [state, setState] = useState<(ConfirmOptions & { message: string; resolve: (v: boolean) => void }) | null>(null);
   const confirm = useCallback(
-    (message: string, opts: { danger?: boolean; confirmLabel?: string } = {}) => new Promise<boolean>((resolve) => setState({ message, ...opts, resolve })),
+    (message: string, opts: ConfirmOptions = {}) => new Promise<boolean>((resolve) => setState({ message, ...opts, resolve })),
     [],
   );
   const close = (v: boolean) => {
@@ -137,7 +143,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {state && (
         <Dialog
-          title={state.danger ? t('common.delete') : t('common.confirmTitle')}
+          title={state.title ?? (state.danger ? t('common.delete') : t('common.confirmTitle'))}
           onClose={() => close(false)}
           footer={
             <>

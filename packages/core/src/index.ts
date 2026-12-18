@@ -43,6 +43,8 @@ export * from './printer/profile.js';
 export * from './printer/safety.js';
 
 export * from './gcode/inspect.js';
+export * from './gcode/check.js';
+export * from './gcode/progress.js';
 export * from './gcode/export.js';
 
 export * from './import/xml.js';

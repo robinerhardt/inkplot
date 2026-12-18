@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
+import { parsePrinterHosts } from './links.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -20,11 +21,19 @@ const config = {
   webDir: path.resolve(process.env.INKPLOT_WEB_DIR ?? path.join(here, '../../web/dist')),
   bodyLimit: envInt('INKPLOT_MAX_UPLOAD_MB', 64) * 1024 * 1024,
   sourceUrl: process.env.INKPLOT_SOURCE_URL || undefined,
+  printerHosts: parsePrinterHosts(process.env.INKPLOT_PRINTER_HOSTS),
 };
 
 let app: Awaited<ReturnType<typeof buildApp>>;
 try {
-  app = await buildApp({ dataDir: config.dataDir, webDir: config.webDir, bodyLimit: config.bodyLimit, sourceUrl: config.sourceUrl, logger: process.env.INKPLOT_LOG !== 'off' });
+  app = await buildApp({
+    dataDir: config.dataDir,
+    webDir: config.webDir,
+    bodyLimit: config.bodyLimit,
+    sourceUrl: config.sourceUrl,
+    printerHosts: config.printerHosts,
+    logger: process.env.INKPLOT_LOG !== 'off',
+  });
 } catch (e) {
   const code = (e as NodeJS.ErrnoException).code;
   if (code === 'EACCES' || code === 'EPERM' || code === 'EROFS') {
@@ -50,3 +59,4 @@ process.on('SIGINT', () => void shutdown('SIGINT'));
 
 await app.listen({ host: config.host, port: config.port });
 app.log.info(`InkPlot data directory: ${config.dataDir}`);
+if (config.printerHosts.length) app.log.info(`Printer connections allowed to: ${config.printerHosts.join(', ')}`);

@@ -19,9 +19,15 @@ do not open a public issue.
 ## Data and privacy
 
 - All data stays in the server's data directory (`INKPLOT_DATA_DIR`, `/data` in
-  Docker). There is no telemetry, no analytics, no update check, no external fonts,
-  and no other outbound network request. The Content-Security-Policy limits the
-  browser to the InkPlot server itself (`connect-src 'self'`).
+  Docker). There is no telemetry, no analytics, no update check and no external fonts.
+  The only outbound requests are to printer software the operator allows (see below);
+  without `INKPLOT_PRINTER_HOSTS` there are none. The Content-Security-Policy limits
+  the browser to the InkPlot server itself (`connect-src 'self'`).
+- **Printer connections** ([printer-connections.md](printer-connections.md)) are off
+  unless `INKPLOT_PRINTER_HOSTS` lists hosts. Addresses must use one of those hosts, with
+  no credentials, query or fragment. Redirects are not followed, requests time out, and
+  answers over 1 MB are refused. API keys stay in `printer-links.json` (mode 0600) in the
+  data directory: they are never returned to browsers and never included in backups.
 - Handwriting profiles record the subject's consent (date and optional note). A
   profile cannot be created without confirming consent.
 - **Copies in the browser:** for offline use, the web app keeps what it loads
@@ -60,6 +66,7 @@ do not open a public issue.
 | PDF | Read in the browser only, by pdf.js in a Web Worker (at most 128 MB, 50 pages per import, pictures up to 50 megapixels). pdf.js 6 evaluates no code from the PDF: no JavaScript, no XFA forms, no `eval` (the CVE-2024-4367 class of bug is gone). WebAssembly is not used, so the CSP needs no `wasm-unsafe-eval`. Character maps and image decoders come from InkPlot's own server; a PDF cannot make the browser load anything else. Only drawing operations are converted, through the same SVG importer and its limits. |
 | Images | Kept as data URLs (≤ 12 MB), never decoded on the server |
 | G-code import | Read-only inspection with a line limit; never sent anywhere |
+| G-code sent to a printer | Built by the browser, then checked again on the server against the stored printer profile (`checkGcodeForPrinter`): no dangerous commands, every move inside the machine limits, speeds within the maximum, no arcs, `G92` on axes, inches or relative moves from an unknown position, calibration complete. At most 64 MB |
 | Static files | Served from the web build directory only; path traversal returns 403 |
 
 HTTP responses carry `Content-Security-Policy`, `X-Content-Type-Options: nosniff`,
@@ -85,8 +92,11 @@ See [printer-calibration.md](printer-calibration.md). In short:
 - Executable G-code can't be exported until calibration is complete. Every move is
   checked against the machine limits, the paper, the Z range and the feed limits.
 - A dry-run export keeps the pen raised for checking the path.
-- InkPlot never sends commands to a printer by itself. Future OctoPrint, Moonraker or
-  serial support will always require an explicit user action.
+- InkPlot never sends commands to a printer by itself. With a printer connection,
+  uploading, starting, pausing, resuming and stopping are each a click; starting needs a
+  ticked checklist, resuming and stopping a confirmation. Only the file uploaded last
+  is started, once, and only while the printer profile is unchanged. Status requests
+  only read.
 
 ## Container
 

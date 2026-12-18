@@ -70,7 +70,9 @@ the page. Before your first long plot, find out what yours does:
 - Marlin: `EVENT_GCODE_SD_ABORT` (older versions: `EVENT_GCODE_SD_STOP`).
 - Klipper: your `CANCEL_PRINT` macro.
 
-InkPlot cannot pause or stop a printer it is not connected to.
+With a [printer connection](printer-connections.md) to OctoPrint or Moonraker you can
+pause, resume and stop from Plot Studio. Without one, InkPlot cannot pause or stop the
+printer.
 
 ## Continuing an interrupted plot
 
@@ -84,7 +86,9 @@ from any stroke:
 3. In Plot Studio, tick **Continue an interrupted plot**.
 4. Move the timeline until the preview matches the paper, then press **Continue from
    stroke …**. If you already know the number, type it in. Strokes already on paper show
-   pale in the preview.
+   pale in the preview. With a [printer connection](printer-connections.md), **Continue
+   from stroke …** in *Send to printer* sets the page and the stroke the printer was
+   reading; the pen may be a few strokes behind it.
 5. Export the G-code. A dry run first is a good idea. The file lifts the pen before its
    first move and starts with the chosen stroke. With **All pages**, the pages before
    this one are left out.

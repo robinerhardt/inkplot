@@ -140,9 +140,9 @@ need the writer's own samples.
 | Plot duration estimates | Tested | Acceleration, junction-deviation cornering and look-ahead, from the printer profile (`plot/motion.ts`); pen changes and USB transfer limits are not counted. Not compared with a stopwatch on a real printer yet |
 | Manual pen changes for multi-colour documents | Tested | Pause with a message; in multi-page files the pen carries over from sheet to sheet |
 | Multi-page plotting queues | Verified in browser | One G-code file for several pages: the head parks and the printer waits for each new sheet (profile's **New sheet** G-code), or one file per page as a ZIP ([plotting.md](plotting.md)). Not yet run on a printer; whether the X1's stock display resumes from `M0` is unverified |
-| Safe interruption and recovery | Partial | Recovery is verified in browser: continue an interrupted plot from any stroke, picked on the preview; every stroke is numbered in the G-code. The interruption itself happens on the printer, and [plotting.md](plotting.md) explains what stopping can do. Pausing or stopping from InkPlot needs the printer integrations |
-| OctoPrint and Moonraker integrations (off by default) | Missing | |
-| Strict G-code validation, calibration requirement, bounds checks | Tested | |
+| Safe interruption and recovery | Verified in browser | Continue an interrupted plot from any stroke, picked on the preview; every stroke is numbered in the G-code. With a printer connection: pause, resume and stop from Plot Studio, and continue from the stroke the printer was reading. Checked against a simulated OctoPrint only; [plotting.md](plotting.md) explains what stopping can do on a real printer |
+| OctoPrint and Moonraker integrations (off by default) | Tested | Off unless `INKPLOT_PRINTER_HOSTS` lists hosts. Upload, start after a checklist, pause, resume, stop and status with the stroke being read ([printer-connections.md](printer-connections.md)). Server tests against simulated OctoPrint and Moonraker servers; checked by hand in the browser against a simulated OctoPrint that pauses at `M0` like OctoPrint's defaults. Not yet used with a real OctoPrint or Moonraker, or with a printer |
+| Strict G-code validation, calibration requirement, bounds checks | Tested | Files sent to a printer are checked again on the server (`gcode/check.ts`) |
 
 ## Phase 6 — Production readiness
 

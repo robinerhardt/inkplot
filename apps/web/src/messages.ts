@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import type { DefaultNames, GcodeFindingCode, SafetyIssue } from '@inkplot/core';
+import type { DefaultNames, GcodeCheckIssue, GcodeFindingCode, SafetyIssue } from '@inkplot/core';
 import { formatNumber, type Lang, type MessageKey, type TFunc } from './i18n';
 
 /** Human-readable labels for what calibration still needs: steps plus missing values, without duplicates. */
@@ -39,6 +39,13 @@ export function safetyMessage(t: TFunc, lang: Lang, issue: SafetyIssue): string 
   if (issue.missing) vars.missing = calibrationTodo({ missingSteps: issue.missing.steps, missingValues: issue.missing.values }, t).join(' · ');
   // A message this version of the interface does not know stays in English rather than showing its key.
   return translated(t, `safety.${issue.key}`, issue.message, vars);
+}
+
+/** Why the server refused to send a G-code file to a printer, in the interface language. */
+export function gcodeCheckMessage(t: TFunc, issue: GcodeCheckIssue): string {
+  const detail = issue.code === 'dangerous' && issue.detail ? gcodeFindingName(t, issue.detail) : (issue.detail ?? '');
+  const text = translated(t, `link.issue.${issue.code}`, issue.code, { detail });
+  return issue.line ? t('link.issueLine', { line: issue.line, text }) : text;
 }
 
 function translated(t: TFunc, key: string, fallback: string, vars?: Record<string, string | number>): string {

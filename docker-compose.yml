@@ -14,6 +14,9 @@ services:
       INKPLOT_MAX_UPLOAD_MB: "64"
       # Where users of a modified, network-accessible copy can get its source (AGPL §13).
       # INKPLOT_SOURCE_URL: "https://example.com/your-fork"
+      # Optional OctoPrint / Moonraker connections (off unless set): hosts InkPlot may contact.
+      # See docs/printer-connections.md.
+      # INKPLOT_PRINTER_HOSTS: "octopi.local"
     volumes:
       - ./inkplot-data:/data
     # The container runs as uid 1000; on Linux hosts create ./inkplot-data owned by that uid,

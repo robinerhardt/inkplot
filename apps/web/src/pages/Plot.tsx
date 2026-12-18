@@ -20,6 +20,7 @@ import {
   simulate,
   type GeometryWarning,
   type InkDocument,
+  type JobSheet,
   type PagePlot,
   type PlotPath,
   type PlotProgram,
@@ -32,6 +33,7 @@ import { formatDuration, formatNumber, useLang, useT } from '../i18n';
 import { navigate, useApp } from '../store';
 import { calibrationTodo, safetyMessage } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useToast } from '../ui';
+import { PrinterSend, type PreparedFile } from '../components/PrinterLink';
 
 interface Computed {
   program: PlotProgram | null;
@@ -152,6 +154,8 @@ export function PlotPage({ id }: { id?: string }) {
   const stats = computed.sim?.stats;
   const pageLabel = page.name ?? t('editor.page', { n: pageIndex + 1 });
   const base = safeFilename(`${doc.name}-${pageIndex + 1}`);
+  /** Exports and sending cover every page. */
+  const all = scope === 'all' && doc.pages.length > 1;
 
   const failure = (e: unknown) =>
     e instanceof CalibrationRequiredError
@@ -169,6 +173,45 @@ export function PlotPage({ id }: { id?: string }) {
     const pg = doc.pages[index]!;
     const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun, startAt: startFor(index), holder: penInHolder(doc) });
     return exportGcode(program, printer!, { page: pg }, { documentName: doc.name, pageLabel: pg.name ?? t('editor.page', { n: index + 1 }) });
+  };
+
+  /**
+   * The selection as one G-code file: this page, or every page as a job that parks and waits before
+   * each new sheet. Throws like the exports; a failing page is named.
+   */
+  const gcodeFile = (dry: boolean): PreparedFile & { empty: string[] } => {
+    if (!all) return { file: `${base}${dry ? '-dryrun' : ''}.gcode`, text: gcodeFor(computed, pageIndex, dry), sheets: 1, pages: [pageIndex], empty: [] };
+    const plots = doc.pages.map((_, i) => plotPage(doc, i, app.resolver, { optimize }));
+    // Continuing an interrupted plot: the pages before this one are done, and so is the start of this one.
+    const wanted = resume ? plots.filter((p) => p.index >= pageIndex) : plots;
+    const used = wanted.filter((p) => p.paths.length > startFor(p.index));
+    if (!used.length) throw new Error(t('plot.nothingToExport'));
+    let sheets: JobSheet[] = [];
+    try {
+      const programs = buildJob(
+        used.map((p) => ({ paths: p.paths, pens: p.pens, pageIndex: p.index, startAt: startFor(p.index) })),
+        printer!,
+        { dryRun: dry, holder: penInHolder(doc) },
+      );
+      sheets = programs.map((program, k) => ({ program, ctx: { page: doc.pages[used[k]!.index]! }, label: labelOf(used[k]!.index) }));
+      return {
+        file: `${safeFilename(doc.name)}${dry ? '-dryrun' : ''}.gcode`,
+        text: exportGcodeJob(sheets, printer!, { documentName: doc.name }),
+        sheets: sheets.length,
+        pages: used.map((p) => p.index),
+        empty: wanted.filter((p) => !used.includes(p)).map((p) => labelOf(p.index)),
+      };
+    } catch (e) {
+      const page = e instanceof SafetyError ? sheets[e.sheet]?.label : undefined;
+      throw page ? new Error(t('plot.pageFailed', { page, message: failure(e) })) : e;
+    }
+  };
+
+  /** After an interrupted plot: continue from a stroke of a page (the printer reported where it was). */
+  const continueFrom = (index: number, stroke: number) => {
+    setPageIndex(index);
+    setResume(true);
+    setStartAt(stroke);
   };
 
   const exportPage = (kind: ExportKind) => {
@@ -209,6 +252,18 @@ export function PlotPage({ id }: { id?: string }) {
     }
     const gcode = kind === 'gcode' || kind === 'dryrun';
     if (gcode && !printer) return;
+    const dry = kind === 'dryrun';
+    if (gcode && sheetFile === 'one') {
+      try {
+        const f = gcodeFile(dry);
+        downloadBlob(f.text, f.file, 'text/x-gcode');
+        toast(t('plot.exportedSheets', { file: f.file, n: f.sheets }));
+        if (f.empty.length) toast(t('plot.emptyLeftOut', { pages: f.empty.join(', ') }));
+      } catch (e) {
+        toast(failure(e), 'err');
+      }
+      return;
+    }
     // Continuing an interrupted plot: the pages before this one are done, and so is the start of this one.
     const wanted = gcode && resume ? plots.filter((p) => p.index >= pageIndex) : plots;
     const used = wanted.filter((p) => p.paths.length > (gcode ? startFor(p.index) : 0));
@@ -217,48 +272,27 @@ export function PlotPage({ id }: { id?: string }) {
       toast(t('plot.nothingToExport'), 'err');
       return;
     }
-    const dry = kind === 'dryrun';
-    if (gcode && sheetFile === 'one') {
-      let sheets: { program: PlotProgram; ctx: { page: InkDocument['pages'][number] }; label: string }[] = [];
+    const files: { name: string; data: string }[] = [];
+    for (const plot of used) {
+      const label = labelOf(plot.index);
       try {
-        const programs = buildJob(
-          used.map((p) => ({ paths: p.paths, pens: p.pens, pageIndex: p.index, startAt: startFor(p.index) })),
-          printer!,
-          { dryRun: dry, holder: penInHolder(doc) },
+        files.push(
+          kind === 'svg'
+            ? { name: pageFileName(name, plot.index, doc.pages.length, 'svg'), data: exportPlotSvg(plot.paths, plot.pens, doc.pages[plot.index]!, `${doc.name} – ${label}`) }
+            : { name: pageFileName(`${name}${dry ? '-dryrun' : ''}`, plot.index, doc.pages.length, 'gcode'), data: gcodeFor(plot, plot.index, dry) },
         );
-        sheets = programs.map((program, k) => ({ program, ctx: { page: doc.pages[used[k]!.index]! }, label: labelOf(used[k]!.index) }));
-        const file = `${name}${dry ? '-dryrun' : ''}.gcode`;
-        downloadBlob(exportGcodeJob(sheets, printer!, { documentName: doc.name }), file, 'text/x-gcode');
-        toast(t('plot.exportedSheets', { file, n: sheets.length }));
       } catch (e) {
-        const page = e instanceof SafetyError ? sheets[e.sheet]?.label : undefined;
-        toast(page ? t('plot.pageFailed', { page, message: failure(e) }) : failure(e), 'err');
+        toast(t('plot.pageFailed', { page: label, message: failure(e) }), 'err');
         return;
       }
-    } else {
-      const files: { name: string; data: string }[] = [];
-      for (const plot of used) {
-        const label = labelOf(plot.index);
-        try {
-          files.push(
-            kind === 'svg'
-              ? { name: pageFileName(name, plot.index, doc.pages.length, 'svg'), data: exportPlotSvg(plot.paths, plot.pens, doc.pages[plot.index]!, `${doc.name} – ${label}`) }
-              : { name: pageFileName(`${name}${dry ? '-dryrun' : ''}`, plot.index, doc.pages.length, 'gcode'), data: gcodeFor(plot, plot.index, dry) },
-          );
-        } catch (e) {
-          toast(t('plot.pageFailed', { page: label, message: failure(e) }), 'err');
-          return;
-        }
-      }
-      const file = `${name}${dry ? '-dryrun' : ''}-${kind === 'svg' ? 'svg' : 'gcode'}.zip`;
-      downloadBlob(zipFiles(files), file, 'application/zip');
-      toast(t('plot.exportedPages', { file, n: files.length }));
     }
+    const file = `${name}${dry ? '-dryrun' : ''}-${kind === 'svg' ? 'svg' : 'gcode'}.zip`;
+    downloadBlob(zipFiles(files), file, 'application/zip');
+    toast(t('plot.exportedPages', { file, n: files.length }));
     if (empty.length) toast(t('plot.emptyLeftOut', { pages: empty.join(', ') }));
   };
 
-  const run = (kind: ExportKind) => (scope === 'all' && doc.pages.length > 1 ? exportAll(kind) : exportPage(kind));
-  const all = scope === 'all' && doc.pages.length > 1;
+  const run = (kind: ExportKind) => (all ? exportAll(kind) : exportPage(kind));
 
   const errors = computed.safety?.issues.filter((i) => i.severity === 'error') ?? [];
   const canPlot = !!printer && !!calib?.ready && errors.length === 0 && !computed.buildError;
@@ -443,6 +477,16 @@ export function PlotPage({ id }: { id?: string }) {
                 {t('plot.pdfHint')} {t('plot.dryRunHint')}
               </p>
             </div>
+            {printer && (
+              <PrinterSend
+                printer={printer}
+                prepare={gcodeFile}
+                canPlot={!!calib?.ready && (all || (canPlot && remaining > 0))}
+                canDryRun={!!calib?.dryRunReady && (all || (canDryRun && remaining > 0))}
+                describeError={failure}
+                onContinue={continueFrom}
+              />
+            )}
           </div>
           <Simulator sim={computed.sim} page={page} showTravel={showTravel} pens={doc.pens} done={computed.done} onContinue={resume ? setStartAt : undefined} />
         </div>

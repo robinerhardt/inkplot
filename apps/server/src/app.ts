@@ -25,6 +25,7 @@ import {
   type SignatureRecord,
   type SignatureSummary,
 } from '@inkplot/core';
+import { LinkError, registerLinkRoutes } from './links.js';
 import { BadRequestError, ConflictError, etagOf, JsonCollection, NotFoundError, writeFileAtomic } from './store.js';
 
 export interface AppConfig {
@@ -39,6 +40,8 @@ export interface AppConfig {
   sourceUrl?: string;
   /** Limits for restoring backups (defaults below); mainly for tests. */
   backupLimits?: Partial<BackupLimits>;
+  /** Hosts of OctoPrint / Moonraker servers InkPlot may contact (INKPLOT_PRINTER_HOSTS); empty or absent: printer connections are off. */
+  printerHosts?: readonly string[];
 }
 
 export interface Settings {
@@ -161,6 +164,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((err, req, reply) => {
+    if (err instanceof LinkError) return reply.code(err.status).send({ error: err.code, params: err.params, message: err.message, ...(err.issues ? { issues: err.issues } : {}) });
     if (err instanceof NotFoundError) return reply.code(404).send({ error: 'not_found', message: err.message });
     if (err instanceof ConflictError) return reply.code(412).header('ETag', err.etag).send({ error: 'conflict', message: err.message, etag: err.etag });
     if (err instanceof BadRequestError) return reply.code(400).send({ error: 'bad_request', message: err.message });
@@ -307,6 +311,8 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     if (kanjiVg) await writeFileAtomic(kanjiVgFile, JSON.stringify(kanjiVg));
     return { ok: true, restored: plan.length, skipped };
   });
+
+  await registerLinkRoutes(app, { dataDir: config.dataDir, hosts: config.printerHosts ?? [], getPrinter: (id) => printers.get(id) });
 
   if (config.webDir && existsSync(config.webDir)) {
     await app.register(fastifyStatic, { root: config.webDir, prefix: '/', index: ['index.html'] });

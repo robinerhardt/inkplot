@@ -196,8 +196,23 @@ Fastify serves the built SPA and a small JSON API (`/api/documents`, `/api/templ
 `/api/profiles`, `/api/signatures`, `/api/printers`, `/api/settings`, `/api/kanjivg`,
 `/api/backup`, `/api/restore`, `/api/health`). Items carry ETags (see Persistence). Body size limits,
 id validation (`^[a-zA-Z0-9_-]{1,64}$`) and JSON schema checks protect the store.
-The server has no printer access. Direct printer control (OctoPrint, Moonraker,
-Web Serial) is a later, opt-in feature.
+
+Printer connections (`apps/server/src/links.ts`, [printer-connections.md](printer-connections.md))
+are off unless `INKPLOT_PRINTER_HOSTS` lists hosts. The server, not the browser, talks to
+OctoPrint or Moonraker: `/api/links/:printerId` stores the address and API key
+(`printer-links.json`, outside the collections and backups), and `…/test`, `…/status`,
+`…/upload`, `…/start`, `…/pause`, `…/resume` and `…/cancel` call the printer software. An
+upload is checked with `checkGcodeForPrinter` (`packages/core/src/gcode/check.ts`) against
+the stored profile, and `start` accepts only the last upload, once, for an unchanged
+profile. The browser keeps the uploaded text to map the reported file position to a
+stroke (`gcode/progress.ts`). Errors carry a code and parameters for translation; printer
+failures use HTTP 424, because the app reads 502–504 as "InkPlot server down".
+
+An `onRequest` hook refuses changing requests (anything but GET, HEAD, OPTIONS, on any
+path) that browsers mark as cross-site: `Sec-Fetch-Site` must be `same-origin` or
+`none`; without it, an `Origin` header must name the server's own host. Requests with
+neither header (scripts, curl) are let through. Direct USB/serial control (Web Serial)
+is not implemented.
 
 ## Extension points
 
