@@ -72,6 +72,16 @@ export interface BackupLimits {
  */
 export const DEFAULT_BACKUP_LIMITS: BackupLimits = { maxEntries: 20_000, maxEntryBytes: 128 * 1024 * 1024, maxTotalBytes: 1024 * 1024 * 1024 };
 
+/** Whether an Origin header names this server, default ports ignored ("null" and garbage never do). */
+function sameOrigin(origin: string, host: string): boolean {
+  try {
+    const o = new URL(origin);
+    return !!o.host && o.host === new URL(`${o.protocol}//${host}`).host;
+  } catch {
+    return false;
+  }
+}
+
 export const DEFAULT_SOURCE_URL = 'https://github.com/robinerhardt/inkplot';
 
 export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
@@ -132,6 +142,22 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
       "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'self'",
     );
     return payload;
+  });
+
+  // Cross-site request forgery: browsers say where a request comes from. Changes must come from
+  // InkPlot's own pages; another site open in the same browser must not be able to start a plot.
+  // Clients that send neither header (scripts, curl) are not browsers acting for another site.
+  // Every path: the router decodes "/%61pi/…" to "/api/…", so a prefix test could be sidestepped.
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+    const site = req.headers['sec-fetch-site'];
+    if (site !== undefined) {
+      if (site === 'same-origin' || site === 'none') return;
+      return reply.code(403).send({ error: 'cross-site', message: 'Changes are only accepted from InkPlot itself' });
+    }
+    const origin = req.headers.origin;
+    if (origin === undefined) return;
+    if (!sameOrigin(origin, req.host)) return reply.code(403).send({ error: 'cross-site', message: 'Changes are only accepted from InkPlot itself' });
   });
 
   app.setErrorHandler((err, req, reply) => {

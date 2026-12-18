@@ -227,3 +227,22 @@ describe('backup and restore', () => {
     expect((await app.inject('/api/documents')).json()).toEqual([]);
   });
 });
+
+describe('requests from other sites', () => {
+  it('refuses changes that a browser marks as coming from another site', async () => {
+    const put = (headers: Record<string, string>) => app.inject({ method: 'PUT', url: '/api/settings', headers, payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
+    expect((await put({ 'sec-fetch-site': 'cross-site' })).statusCode).toBe(403);
+    expect((await put({ 'sec-fetch-site': 'same-site' })).statusCode).toBe(403);
+    expect((await put({ 'sec-fetch-site': 'same-origin' })).statusCode).toBe(200);
+    expect((await put({ origin: 'http://evil.example' })).statusCode).toBe(403);
+    expect((await put({ origin: 'null' })).statusCode).toBe(403);
+    expect((await put({ origin: 'http://localhost:80', host: 'localhost:80' })).statusCode).toBe(200);
+    expect((await put({})).statusCode).toBe(200);
+    // Reading is not affected.
+    expect((await app.inject({ url: '/api/settings', headers: { 'sec-fetch-site': 'cross-site' } })).statusCode).toBe(200);
+    // The router decodes "%61" to "a": the check must not depend on how the path is written.
+    const encoded = await app.inject({ method: 'PUT', url: '/%61pi/settings', headers: { 'sec-fetch-site': 'cross-site' }, payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
+    expect(encoded.statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/restore', headers: { 'sec-fetch-site': 'cross-site', 'content-type': 'application/zip' }, payload: Buffer.from('PK') })).statusCode).toBe(403);
+  });
+});

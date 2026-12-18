@@ -65,6 +65,16 @@ do not open a public issue.
 HTTP responses carry `Content-Security-Policy`, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer` and `frame-ancestors 'self'`.
 
+**Requests from other websites:** a page you visit could otherwise make your browser
+send requests to InkPlot (cross-site request forgery). The server refuses every
+changing request (anything but GET, HEAD and OPTIONS) that the browser marks as coming
+from another site. `Sec-Fetch-Site` must be `same-origin` or `none`. Browsers
+too old to send it (for example Safari before 16.4) are checked by their `Origin`
+header instead, which must name the host the server sees; behind a reverse proxy, pass
+the original `Host` (or `X-Forwarded-Host`) through. Requests with neither header come
+from scripts and tools, not from a browser acting for another site, and are let
+through.
+
 ## Machine safety
 
 See [printer-calibration.md](printer-calibration.md). In short:
