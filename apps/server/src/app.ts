@@ -288,14 +288,19 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     });
   }
 
-  const readSettings = async (): Promise<Settings> => {
+  const readSettings = async (language: Settings['language'] = 'en'): Promise<Settings> => {
     try {
       return validateSettings(JSON.parse(await fs.readFile(settingsFile, 'utf8')));
     } catch {
-      return DEFAULT_SETTINGS;
+      return { ...DEFAULT_SETTINGS, language };
     }
   };
-  app.get('/api/settings', readSettings);
+  app.get('/api/settings', async (req, reply) => {
+    // Match navigator.language on first use. Never persist a preference on a GET.
+    reply.header('Vary', 'Accept-Language');
+    const primary = req.headers['accept-language']?.split(/[-_,;]/, 1)[0]?.trim().toLowerCase();
+    return readSettings(primary === 'ja' || primary === 'de' ? primary : 'en');
+  });
   app.put('/api/settings', async (req) => {
     const s = validateSettings(req.body);
     // A client that does not know a list (an older version, or a change it saved offline before) keeps it.

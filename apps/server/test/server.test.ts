@@ -136,9 +136,12 @@ describe('storage API', () => {
   });
 
   it('persists settings', async () => {
+    const browser = (lang: string) => app.inject({ url: '/api/settings', headers: { 'accept-language': lang } });
+    expect((await browser('ja-JP,ja;q=0.9')).json().language).toBe('ja');
+    expect((await browser('de-DE')).json().language).toBe('de');
     expect((await app.inject('/api/settings')).json()).toEqual({ theme: 'system', language: 'en', defaultPrinterId: null, pens: [], papers: [], backups: { every: 'day', keep: 7 } });
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'de', defaultPrinterId: null } });
-    expect((await app.inject('/api/settings')).json().language).toBe('de');
+    expect((await browser('ja-JP')).json().language).toBe('de');
     await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'ja', defaultPrinterId: null } });
     expect((await app.inject('/api/settings')).json().language).toBe('ja');
     expect((await app.inject({ method: 'PUT', url: '/api/settings', payload: { theme: 'dark', language: 'fr', defaultPrinterId: null } })).statusCode).toBe(422);
