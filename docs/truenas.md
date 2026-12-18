@@ -1,6 +1,6 @@
-# InkPlot on TrueNAS SCALE
+# InkPlot on TrueNAS Community Edition
 
-Use a SCALE version with Docker Compose custom apps. The example uses a private
+Use a TrueNAS version with Docker Compose custom apps. The example uses a private
 local image and an SSH tunnel to one computer. It needs no registry, USB access,
 privileged container or open LAN port. The installation still needs testing on a NAS.
 
@@ -40,10 +40,10 @@ exit
 ```
 
 Record the commit with the image. Keep the archive privately off the NAS in case
-local images are pruned. On x86-64 SCALE the result should be `amd64`. For an ARM64
+local images are pruned. On x86-64 TrueNAS the result should be `amd64`. For an ARM64
 Docker host use `linux/arm64` instead. Cross-building needs emulation or a matching
 builder. CI exercises both architectures, with ARM64 emulated. This does not imply
-that SCALE itself runs on ARM.
+that TrueNAS itself runs on ARM.
 
 ## 3. Install and connect
 

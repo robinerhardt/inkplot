@@ -7,8 +7,8 @@
   <h1>Plot documents in your own handwriting.</h1>
   <p>Write a few samples, paste a letter and preview the strokes before you plot.<br>
   InkPlot runs on your computer or home server without AI, telemetry or a cloud account.</p>
-  <p><a href="https://github.com/robinerhardt/inkplot/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/robinerhardt/inkplot/actions/workflows/ci.yml/badge.svg?branch=main"></a> &nbsp; <code>AGPL-3.0-only</code> &nbsp; <code>EN · DE · 日本語</code></p>
-  <p><a href="#quick-start">Quick start</a> · <a href="#compatibility">Compatibility</a> · <a href="docs/ja/README.md">日本語ガイド</a> · <a href="docs/roadmap.md">Roadmap</a> · <a href="CHANGELOG.md">Changelog</a></p>
+  <p>English · Deutsch · 日本語</p>
+  <p><a href="#features">Features</a> · <a href="#file-formats">File formats</a> · <a href="#quick-start">Quick start</a> · <a href="#hardware">Hardware</a> · <a href="docs/ja/README.md">日本語ガイド</a></p>
 </div>
 
 <picture>
@@ -19,11 +19,12 @@
 
 *“We saw Fuji at sunrise.” またいっしょにこようね。 — “Let’s come back together.”*
 
-## From a sample to a page
+## Features
 
-1. **Write a few samples.** In Handwriting Studio, choose a character and write it several times. Choose a saved document under **Character set** to practise just the letters you need.
-2. **Lay out the page.** Paste text, choose [stationery](docs/letters.md) and check for missing characters. Japanese layouts support vertical writing and furigana. You can also add drawings or import SVG, PDF and [Goodnotes strokes](docs/goodnotes-format.md).
-3. **Check the pen path.** Watch the simulation and export an SVG or a life-size PDF. G-code export requires [calibration](docs/printer-calibration.md) and safety checks.
+- **Personal handwriting.** Write with a [tablet pen](docs/tablet.md) or [import existing handwriting](docs/imports.md). Label a word, correct the suggested character splits and save the strokes to a profile. Several samples per letter let InkPlot vary the shape, spacing and slant.
+- **Letters and layouts.** Paste text into [Letter Studio](docs/letters.md), choose stationery or arrange text and drawings in the editor. Japanese layouts support vertical writing, manuscript paper and furigana.
+- **Plot preview.** Simulate the pen path and travel moves. Use different colours with manual pen changes, save a plot file or connect to OctoPrint or Moonraker.
+- **Local storage.** Edit offline and sync when your server is available again. Schedule local backups and review changes before restoring.
 
 <p align="center">
   <picture>
@@ -39,47 +40,61 @@ The top line uses a built-in single-line font. The blue line uses a handwriting 
 | --- | --- | --- |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/handwriting-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/handwriting-light.png"><img src="docs/assets/handwriting-light.png" alt="Captured variants and generated script"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/letter-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/letter-light.png"><img src="docs/assets/letter-light.png" alt="A letter laid out on A4"></picture> | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/plot-dark.png"><source media="(prefers-color-scheme: light)" srcset="docs/assets/plot-light.png"><img src="docs/assets/plot-light.png" alt="Completed postcard simulation with distance and time estimates"></picture> |
 
+## File formats
+
+**Start with PDF** for Word, Pages, LibreOffice, Typst, LaTeX or Notability. Export with selectable text and embedded fonts. For original Goodnotes pen strokes, try the native notebook first.
+
+| Format | Import | Export |
+| --- | --- | --- |
+| PDF | Editable lines or a letter draft in your chosen handwriting. Combine text with plottable vectors and reference images. | True-size vector pages |
+| Goodnotes | [Native strokes and supported shapes](docs/goodnotes-format.md) from compatible notebooks | — |
+| SVG | Plottable geometry with outline and hatch options | Pen paths |
+| PNG, JPEG | Reference image or [experimental line tracing](docs/imports.md#trace-a-scan) | — |
+| Plain text | Editable text | — |
+| InkPlot JSON | Projects, handwriting profiles and styles | Projects, profiles and styles |
+| G-code | Read-only inspection | Dry runs and calibrated plots |
+
+Select pages and review the [import preview](docs/imports.md). PDF reading order, columns and vertical text can shift. Scans have no editable text without a text layer. Tracing estimates lines and cannot recover the original pen order. Reference images never plot.
+
 ## Quick start
 
-Install Docker with Compose. With access to this private repository, open a terminal and run the following commands. The first build downloads dependencies and creates a local image.
+InkPlot runs in a browser. Install Docker with Compose on the computer that will store your files. On Windows or macOS, start Docker Desktop first.
 
-```sh
-git clone https://github.com/robinerhardt/inkplot.git
-cd inkplot
-mkdir -p inkplot-data
-docker compose up -d --build
-docker compose ps
-```
+1. Download the repository using **Code → Download ZIP** and extract it, or clone it with Git.
+2. Open a terminal in the folder containing [docker-compose.yml](docker-compose.yml) and run the following commands. The first build downloads dependencies.
 
-Open [localhost:8787](http://localhost:8787) and choose **Write a letter**. You can start with a built-in font. To stop the app, run `docker compose down`. Your files stay in `./inkplot-data`.
+   ```sh
+   mkdir inkplot-data
+   docker compose up -d --build
+   docker compose ps
+   ```
 
-- **Permission denied on Linux?** Give the container user (UID 1000) write access to the data folder or set `user:` in [Compose](docker-compose.yml) to the folder owner's numeric UID and GID.
-- **Page won't open?** Check `docker compose logs --tail=50 inkplot`. If port 8787 is busy, change the mapping to `127.0.0.1:8788:8787`, run `docker compose up -d` and open port 8788.
-- **TrueNAS SCALE** — Follow the [installation guide](docs/truenas.md) for private image transfer, dataset permissions, login and backups.
+3. Once the service is healthy, open [localhost:8787](http://localhost:8787). Choose **Write a letter** to try a built-in font or **Import file** to start with a document.
 
-**The default installation has no login.** Keep the loopback binding. For LAN access, configure HTTPS and a password or authenticated reverse proxy first. See [configuration](.env.example) and [printer connections](docs/printer-connections.md).
+Run `docker compose down` to stop InkPlot. Documents and profiles stay in `inkplot-data`. Keep that folder when updating and back it up separately.
 
-## Compatibility
+**The default installation has no login.** Keep the local port binding. Before connecting from another device, configure HTTPS and a password or authenticated proxy using the [security guide](docs/security.md).
 
-**No physical hardware has been verified.** Start with the [Sidewinder X1 test checklist](docs/printer-calibration.md#first-physical-test).
+<details>
+<summary>Troubleshooting</summary>
 
-| Target | Tested in software | Still unverified |
-| --- | --- | --- |
-| Artillery Sidewinder X1 · Marlin | Pen-holder profile, calibration gate and export | Physical clearance, Z lift and sheet changes |
-| Other Marlin, Klipper and GRBL machines | Generic profiles and G-code output | Machine-specific limits and firmware behaviour |
-| OctoPrint and Moonraker | Simulated servers, upload and job controls | Live connections and physical jobs |
-| Desktop, iPad and phone | Chromium and WebKit browser tests | Physical iPad, Pencil and native IME input |
+- If the page stays unavailable, check `docker compose logs --tail=50 inkplot`. If port 8787 is in use, change the mapping to `127.0.0.1:8788:8787`, run `docker compose up -d` and open port 8788.
+- On Linux, grant UID 1000 write access to the data folder or set `user:` in Compose to its owner's numeric UID and GID.
 
-## FAQ
+</details>
 
-**Where does my handwriting go?** Samples stay on your server and in enabled [offline copies](docs/tablet.md) and backups. Only capture handwriting with consent. InkPlot needs no model or external handwriting service.
+## Hardware
 
-**What if a character is missing?** The studio marks fallback strokes and reports gaps. For more kanji you can [import KanjiVG locally](docs/ja/README.md) or capture the characters you need.
+InkPlot includes a passive pen-holder profile for the Artillery Sidewinder X1 and generic profiles for Marlin, Klipper and GRBL. Optional [OctoPrint and Moonraker connections](docs/printer-connections.md) are disabled by default. Upload and start are separate actions.
 
-**Will previewing start my printer?** No. Printer connections are off by default. Upload and start are separate actions. See the [plotting guide](docs/plotting.md) before running a job.
+**Physical plotting has not yet been validated.** [Calibrate your machine](docs/printer-calibration.md), check the simulated path and start with a supervised [pen-up dry run](docs/printer-calibration.md#first-physical-test).
+
+## Guides
+
+[Import and train](docs/imports.md) · [Japanese writing](docs/ja/README.md) · [Plotting](docs/plotting.md) · [Configuration](.env.example) · [TrueNAS Community Edition](docs/truenas.md) · [Roadmap and test status](docs/roadmap.md) · [Changelog](CHANGELOG.md)
 
 ## Development and license
 
-Use Node.js 24. Run `npm ci`, then `npm run dev:server` and `npm run dev` in separate terminals. See [testing](docs/testing.md), [architecture](docs/architecture.md), [branding](docs/brand.md), [contributing](CONTRIBUTING.md) and [repository rules](AGENTS.md).
+For development, use Node.js 24. Run `npm ci`, then `npm run dev:server` and `npm run dev` in separate terminals. See [testing](docs/testing.md), [CI](https://github.com/robinerhardt/inkplot/actions/workflows/ci.yml), [architecture](docs/architecture.md), [branding](docs/brand.md), [contributing](CONTRIBUTING.md) and [repository rules](AGENTS.md).
 
 Copyright © 2026 Robin Erhardt and InkPlot contributors. [GNU AGPL v3 only](LICENSE), without warranty. For modified versions offered over a network, provide corresponding source to users via `INKPLOT_SOURCE_URL`. Your documents, handwriting and plot files remain yours. See [third-party notices](THIRD_PARTY_NOTICES.md).
