@@ -108,6 +108,7 @@ interface Sent<T> {
 /** One request; 304 Not Modified comes back as a result (with no data), other non-2xx throw. */
 async function send<T>(method: string, url: string, body?: unknown, headers: Record<string, string> = {}, contentType = 'application/json'): Promise<Sent<T>> {
   const init: RequestInit = { method, headers: { ...headers }, cache: 'no-store' };
+  if (method === 'GET' && url.endsWith('/live')) init.signal = AbortSignal.timeout(4500);
   if (body !== undefined) {
     (init.headers as Record<string, string>)['content-type'] = contentType;
     init.body = contentType === 'application/json' ? JSON.stringify(body) : (body as BodyInit);
@@ -296,6 +297,33 @@ export interface LinkInfo {
   links: Record<string, LinkSummary>;
 }
 export type LinkState = 'idle' | 'printing' | 'paused' | 'busy' | 'done' | 'cancelled' | 'error' | 'offline';
+export interface MoonView {
+  state: LinkState;
+  identity: string;
+  cameras: { name: string; available: boolean; stream: boolean }[];
+  owned: boolean;
+  live: null | {
+    klipper: string;
+    warning: string;
+    job: string;
+    file: string;
+    filePosition: number | null;
+    progress: number | null;
+    elapsed: number | null;
+    remaining: number | null;
+    min: number[];
+    max: number[];
+    position: number[];
+    homed: string;
+    heaters: { name: string; temperature: number | null; target: number | null }[];
+    controls: boolean;
+    idle: boolean;
+    canHome: boolean;
+    individual: boolean;
+    canJog: boolean;
+    reason: 'configuration' | 'heat' | 'limits' | 'axes' | 'position' | null;
+  };
+}
 export interface LinkStatus {
   state: LinkState;
   file?: string;
@@ -360,11 +388,15 @@ export const api = {
     put: (printerId: string, link: { kind: LinkKind; url: string; apiKey?: string | null }) => request<LinkSummary>('PUT', linkUrl(printerId), link),
     remove: (printerId: string) => request<{ ok: true }>('DELETE', linkUrl(printerId)),
     test: (printerId: string) => request<{ software: string; ready: boolean; detail?: string }>('POST', `${linkUrl(printerId)}/test`),
+    live: (id: string) => request<MoonView>('GET', linkUrl(id) + '/live'),
+    camera: (id: string, n: number) => linkUrl(id) + '/camera/' + n,
+    motion: (id: string, action: 'home' | 'jog', axis: string, step: number, speed: number) =>
+      request('POST', linkUrl(id) + '/motion', { action, axis, step, speed, confirm: true, holderRemoved: action === 'home' }),
     status: (printerId: string) => request<LinkStatus>('GET', `${linkUrl(printerId)}/status`),
     /** The server checks the file against the stored printer profile; nothing starts. */
     upload: (printerId: string, name: string, gcode: string) => request<{ file: string; bytes: number; drawing: boolean }>('POST', `${linkUrl(printerId)}/upload`, { name, gcode }),
-    start: (printerId: string, file: string) => request<{ ok: true; file: string }>('POST', `${linkUrl(printerId)}/start`, { file }),
-    control: (printerId: string, action: 'pause' | 'resume' | 'cancel') => request<{ ok: true }>('POST', `${linkUrl(printerId)}/${action}`),
+    start: (printerId: string, file: string) => request<{ ok: true; file: string }>('POST', `${linkUrl(printerId)}/start`, { file, confirmed: true }),
+    control: (printerId: string, action: 'pause' | 'resume' | 'cancel') => request<{ ok: true }>('POST', `${linkUrl(printerId)}/${action}`, { confirmed: true }),
   },
   /** Restore an uploaded backup; with `check`, only say what it would do. */
   restore: (zip: Blob, check: boolean) => request<RestoreResult>('POST', `api/restore${check ? '?check=1' : ''}`, zip, 'application/zip'),

@@ -287,6 +287,21 @@ function PrinterEditor({ id }: { id: string }) {
             </button>
           </div>
         </div>
+        <label className="field">
+          <span>{t('printers.firmware')}</span>
+          <Seg
+            label={t('printers.firmware')}
+            value={p.firmware}
+            onChange={(v) =>
+              upd((x) =>
+                x.firmware === v
+                  ? x
+                  : { ...x, firmware: v, allowHoming: false, calibration: { ...x.calibration, 'home-without-pen': { done: false }, 'plot-area': { done: false } } },
+              )
+            }
+            options={(['marlin', 'klipper', 'grbl'] as Firmware[]).map((f) => ({ value: f, label: f }))}
+          />
+        </label>
         <Notice kind="info">{t('printers.safetyNote')}</Notice>
         {issues.length > 0 && (
           <Notice kind="err">
@@ -297,6 +312,18 @@ function PrinterEditor({ id }: { id: string }) {
         )}
       </div>
 
+      <LinkSettings
+        key={p.id}
+        printer={p}
+        dirtyProfile={dirty}
+        measure={(field, z) => {
+          const next = { ...p, pen: { ...p.pen, [field]: z }, calibration: { ...p.calibration, 'pen-contact': { done: false }, 'pen-clearance': { done: false } } };
+          latest.current = next;
+          setP(next);
+          setDirty(true);
+          void save(next);
+        }}
+      />
       <div className="card section">
         <h2>{t('printers.calibration')}</h2>
         <div className="steps">
@@ -328,10 +355,6 @@ function PrinterEditor({ id }: { id: string }) {
 
       <div className="card section">
         <div className="cols2">
-          <label className="field">
-            <span>{t('printers.firmware')}</span>
-            <Seg label={t('printers.firmware')} value={p.firmware} onChange={(v) => upd((x) => ({ ...x, firmware: v }))} options={(['marlin', 'klipper', 'grbl'] as Firmware[]).map((f) => ({ value: f, label: f }))} />
-          </label>
           <div className="field">
             <span>{t('printers.bed')}</span>
             <div className="grid2">
@@ -404,11 +427,19 @@ function PrinterEditor({ id }: { id: string }) {
 
       <div className="card section">
         <h2>{t('printers.gcode')}</h2>
-        {gcodeBlock('start', t('printers.start'))}
-        {gcodeBlock('end', t('printers.end'))}
-        {gcodeBlock('penChange', t('printers.penChange'))}
-        {gcodeBlock('sheetChange', t('printers.sheetChange'))}
-        <p className="muted" style={{ fontSize: 13, marginTop: -6 }}>{t('printers.sheetChangeHint')}</p>
+        {p.firmware === 'klipper' ? (
+          <Notice>{t('moon.dialect')}</Notice>
+        ) : (
+          <>
+            {gcodeBlock('start', t('printers.start'))}
+            {gcodeBlock('end', t('printers.end'))}
+            {gcodeBlock('penChange', t('printers.penChange'))}
+            {gcodeBlock('sheetChange', t('printers.sheetChange'))}
+            <p className="muted" style={{ fontSize: 13, marginTop: -6 }}>
+              {t('printers.sheetChangeHint')}
+            </p>
+          </>
+        )}
         <div className="field" style={{ maxWidth: 320 }}>
           <span>{t('printers.park')}</span>
           <div className="grid2">
@@ -417,23 +448,30 @@ function PrinterEditor({ id }: { id: string }) {
           </div>
         </div>
         <label className="check">
-          <input type="checkbox" checked={p.allowHoming} onChange={(e) => {
-            const v = e.currentTarget.checked;
-            upd((x) => ({ ...x, allowHoming: v }));
-          }} />
-          {t('printers.allowHoming')}
+          <input
+            type="checkbox"
+            checked={p.allowHoming}
+            onChange={(e) => {
+              const v = e.currentTarget.checked;
+              upd((x) => ({ ...x, allowHoming: v }));
+            }}
+          />
+          {t(p.firmware === 'klipper' ? 'moon.enableHome' : 'printers.allowHoming')}
         </label>
         {p.allowHoming && <Notice kind="warn">{t('printers.allowHomingWarn')}</Notice>}
         <label className="field">
           <span>{t('printers.notes')}</span>
-          <textarea className="input" rows={3} value={p.notes ?? ''} onChange={(e) => {
-            const v = e.currentTarget.value;
-            upd((x) => ({ ...x, notes: v }));
-          }} />
+          <textarea
+            className="input"
+            rows={3}
+            value={p.notes ?? ''}
+            onChange={(e) => {
+              const v = e.currentTarget.value;
+              upd((x) => ({ ...x, notes: v }));
+            }}
+          />
         </label>
       </div>
-
-      <LinkSettings printerId={p.id} />
     </div>
   );
 }

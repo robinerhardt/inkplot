@@ -7,8 +7,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pause, Play, PlugZap, RotateCcw, Save, Square, Trash2, Upload } from 'lucide-react';
-import { sheetAhead, strokeAt, strokeMarks, type GcodeCheckIssue, type PrinterProfile, type StrokeMark } from '@inkplot/core';
-import { api, ApiError, type LinkInfo, type LinkKind, type LinkState, type LinkStatus } from '../api';
+import { penStops, sheetAhead, strokeAt, strokeMarks, type GcodeCheckIssue, type PrinterProfile, type StrokeMark } from '@inkplot/core';
+import { api, ApiError, type MoonView, type LinkInfo, type LinkKind, type LinkState, type LinkStatus } from '../api';
 import { formatNumber, useLang, useT, type MessageKey, type TFunc } from '../i18n';
 import { gcodeCheckMessage } from '../messages';
 import { Dialog, errorMessage, Notice, Seg, useConfirm, useToast } from '../ui';
@@ -30,13 +30,208 @@ export function linkErrorMessage(t: TFunc, e: unknown): string {
 
 /* ---------------- Printer page: the connection ---------------- */
 
-export function LinkSettings({ printerId }: { printerId: string }) {
+type Setup = { printer: PrinterProfile; dirtyProfile: boolean; measure: (field: 'zUp' | 'zDown', z: number) => void };
+function useMoon(id?: string) {
+  const [data, setData] = useState<{ id: string; view: MoonView } | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let expiry: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const view = await api.links.live(id);
+        if (stop) return;
+        setData({ id, view });
+        clearTimeout(expiry);
+        expiry = setTimeout(() => setData(null), 5000);
+      } catch {
+        if (!stop) setData(null);
+      }
+      if (!stop) timer = setTimeout(tick, 1200);
+    };
+    void tick();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      clearTimeout(expiry);
+    };
+  }, [id]);
+  return data && data.id === id ? data.view : null;
+}
+
+function Camera({ src, name, stream }: { src: string; name: string; stream: boolean }) {
+  const t = useT();
+  const [frame, setFrame] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (stream) timer.current = setInterval(() => setFrame((n) => n + 1), 20000);
+    return () => clearTimeout(timer.current);
+  }, [stream]);
+  return failed ? (
+    <Notice kind="warn">{t('moon.cameraError')}</Notice>
+  ) : (
+    <img
+      alt={name}
+      style={{ width: '100%', maxHeight: 360, objectFit: 'contain' }}
+      src={src + '?frame=' + frame}
+      onLoad={() => {
+        if (!stream) timer.current = setTimeout(() => setFrame((n) => n + 1), 1000);
+      }}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; setup?: Setup }) {
+  const t = useT();
+  const confirm = useConfirm();
+  const [step, setStep] = useState(0.1);
+  const [speed, setSpeed] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [camera, setCamera] = useState(-1);
+  const s = view?.live;
+  if (!s) return <Notice kind="warn">{t('moon.stale')}</Notice>;
+  const move = async (axis: string, direction: number) => {
+    const home = direction === 0;
+    const label = home ? t('moon.home', { axis }) : axis + ' ' + direction * step + ' mm · ' + speed + ' mm/s';
+    if (!(await confirm(home ? t('moon.remove') : t('moon.clear'), { title: label, confirmLabel: label, danger: true }))) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.links.motion(id, home ? 'home' : 'jog', axis, direction * step, speed);
+    } catch (e) {
+      setError(linkErrorMessage(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const time = (n: number | null) =>
+    n === null ? '—' : Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0') + ':' + String(Math.floor(n % 60)).padStart(2, '0');
+  const position = s.position[2];
+  return (
+    <div className="section" style={{ gap: 10, overflowWrap: 'anywhere' }} data-testid="moon-dashboard">
+      <div className="btn-row">
+        <span className={'badge ' + (s.klipper === 'ready' ? 'ok' : 'warn')}>Klipper · {s.klipper}</span>
+        <span className="muted">{view.identity}</span>
+      </div>
+      <div className="grid3">
+        {['X', 'Y', 'Z'].map((a, i) => (
+          <div key={a}>
+            <strong>
+              {a} {s.position[i]?.toFixed(2) ?? '—'} mm
+            </strong>
+            <div className="muted">
+              {s.min[i] ?? '—'} … {s.max[i] ?? '—'}
+            </div>
+          </div>
+        ))}
+      </div>
+      <small>
+        {t('moon.homed')} {s.homed.toUpperCase() || '—'} · {t('moon.machine')}
+      </small>
+      <div className="btn-row">
+        {s.heaters.map((h) => (
+          <span key={h.name}>
+            {t(h.name === 'extruder' ? 'moon.nozzle' : 'moon.bed')} {h.temperature?.toFixed(1) ?? '—'} / {h.target ?? '—'} °C
+          </span>
+        ))}
+      </div>
+      {setup && (
+        <div>
+          {t(`link.state.${view.state}` as MessageKey)} · {s.file} {s.progress !== null && t('link.progress', { percent: String(Math.round(s.progress * 100)) })}
+        </div>
+      )}
+      {s.file && <small>{t('moon.time', { elapsed: time(s.elapsed), remaining: time(s.remaining) })}</small>}
+      {s.warning && <Notice kind="err">{s.warning}</Notice>}
+      {s.reason && <Notice kind="warn">{t(`link.error.moon-${s.reason}` as MessageKey)}</Notice>}
+      {!s.controls && <Notice kind="warn">{t('link.error.moon-macros')}</Notice>}
+      {view.cameras.map((c, i) => (
+        <button type="button" className="btn" aria-pressed={camera === i} key={i} disabled={!c.available} onClick={() => setCamera(camera === i ? -1 : i)}>
+          {c.name} · {t(c.available ? 'moon.camera' : 'moon.cameraError')}
+        </button>
+      ))}
+      {view.cameras[camera]?.available && <Camera stream={view.cameras[camera]!.stream} key={camera} name={view.cameras[camera]!.name} src={api.links.camera(id, camera)} />}
+      {setup && (
+        <details>
+          <summary>{t('moon.manual')}</summary>
+          <div className="section">
+            <small>{t('moon.help')}</small>
+            {setup.dirtyProfile && <Notice>{t('printers.saveFirst')}</Notice>}
+            <div className="btn-row">
+              {['XYZ', 'X', 'Y', 'Z'].map((a) => (
+                <button
+                  key={a}
+                  className="btn"
+                  onClick={() => move(a, 0)}
+                  disabled={busy || setup.dirtyProfile || !s.canHome || !setup.printer.allowHoming || (a !== 'XYZ' && !s.individual) || (a === 'Z' && !s.homed.includes('xy'))}
+                >
+                  {t('moon.home', { axis: a })}
+                </button>
+              ))}
+            </div>
+            <div className="cols2">
+              {[
+                [0.01, 0.1, 1, 5, 10],
+                [0.2, 0.5, 1, 2, 5, 10, 20],
+              ].map((list, i) => (
+                <label className="field" key={i}>
+                  <span>{t(i ? 'moon.speed' : 'moon.step')}</span>
+                  <select className="input" value={i ? speed : step} onChange={(e) => (i ? setSpeed : setStep)(Number(e.target.value))}>
+                    {list.map((v) => (
+                      <option key={v} value={v}>
+                        {v} {i ? 'mm/s' : 'mm'}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            {['X', 'Y', 'Z'].map((a) => (
+              <div key={a} className="grid2">
+                {[-1, 1].map((d) => (
+                  <button
+                    key={d}
+                    className="btn"
+                    disabled={busy || setup.dirtyProfile || !s.canJog || (a === 'Z' ? step > 1 || speed > 2 : position! < (setup.printer.pen.zUp ?? Infinity))}
+                    onClick={() => move(a, d)}
+                  >
+                    {a} {d === 1 ? '+' : '−'}
+                    {step} mm
+                  </button>
+                ))}
+              </div>
+            ))}
+            <div className="btn-row">
+              {(['zDown', 'zUp'] as const).map((field) => (
+                <button
+                  className="btn"
+                  key={field}
+                  disabled={busy || setup.dirtyProfile || !s.idle || !!s.reason || position === undefined}
+                  onClick={() => setup.measure(field, Number(position!.toFixed(3)))}
+                >
+                  {t(field === 'zDown' ? 'moon.contact' : 'moon.lift')} · {position?.toFixed(3)} mm
+                </button>
+              ))}
+            </div>
+            {error && <Notice kind="err">{error}</Notice>}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+export function LinkSettings(setup: Setup) {
+  const { id: printerId, firmware } = setup.printer;
   const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
   const [info, setInfo] = useState<LinkInfo | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
-  const [kind, setKind] = useState<LinkKind>('octoprint');
+  const [kind, setKind] = useState<LinkKind>(firmware === 'klipper' ? 'moonraker' : 'octoprint');
   const [url, setUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -47,11 +242,11 @@ export function LinkSettings({ printerId }: { printerId: string }) {
       setInfo(i);
       setLoadError(null);
       const l = i.links[printerId];
-      setKind(l?.kind ?? 'octoprint');
+      setKind(l?.kind ?? (firmware === 'klipper' ? 'moonraker' : 'octoprint'));
       setUrl(l?.url ?? '');
       setApiKey('');
     },
-    [printerId],
+    [printerId, firmware],
   );
   useEffect(() => {
     let stop = false;
@@ -67,6 +262,8 @@ export function LinkSettings({ printerId }: { printerId: string }) {
 
   const saved = info?.links[printerId];
   const dirty = !saved || saved.kind !== kind || saved.url !== url.trim() || apiKey !== '';
+  const monitor = saved?.kind === 'moonraker' && !dirty;
+  const view = useMoon(monitor ? printerId : undefined);
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
     setResult(null);
@@ -87,7 +284,11 @@ export function LinkSettings({ printerId }: { printerId: string }) {
   const test = () =>
     act(async () => {
       const r = await api.links.test(printerId);
-      setResult(r.ready ? { kind: 'ok', text: t('link.testOk', { software: r.software }) } : { kind: 'warn', text: t('link.testNotReady', { software: r.software, detail: r.detail ?? '' }) });
+      setResult(
+        r.ready
+          ? { kind: 'ok', text: t('link.testOk', { software: r.software }) }
+          : { kind: 'warn', text: t('link.testNotReady', { software: r.software, detail: r.detail ?? '' }) },
+      );
     });
   const removeKey = () =>
     act(async () => {
@@ -125,12 +326,30 @@ export function LinkSettings({ printerId }: { printerId: string }) {
           <div className="cols2">
             <label className="field">
               <span>{t('link.url')}</span>
-              <input className="input" type="url" inputMode="url" spellCheck={false} value={url} placeholder={`http://${info.hosts[0] ?? 'octopi.local'}/`} onChange={(e) => setUrl(e.currentTarget.value)} data-testid="link-url" />
+              <input
+                className="input"
+                type="url"
+                inputMode="url"
+                spellCheck={false}
+                value={url}
+                placeholder={`http://${info.hosts[0] ?? 'octopi.local'}/`}
+                onChange={(e) => setUrl(e.currentTarget.value)}
+                data-testid="link-url"
+              />
               <small className="faint">{t('link.allowed', { hosts: info.hosts.join(', ') })}</small>
             </label>
             <label className="field">
               <span>{t('link.apiKey')}</span>
-              <input className="input mono" type="password" autoComplete="off" spellCheck={false} value={apiKey} placeholder={saved?.hasKey ? t('link.apiKeySaved') : t('link.apiKeyOptional')} onChange={(e) => setApiKey(e.currentTarget.value)} data-testid="link-key" />
+              <input
+                className="input mono"
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                value={apiKey}
+                placeholder={saved?.hasKey && kind === saved.kind && url.trim() === saved.url ? t('link.apiKeySaved') : t('link.apiKeyOptional')}
+                onChange={(e) => setApiKey(e.currentTarget.value)}
+                data-testid="link-key"
+              />
               <small className="faint">{t('link.apiKeyHint')}</small>
             </label>
           </div>
@@ -152,6 +371,7 @@ export function LinkSettings({ printerId }: { printerId: string }) {
               </button>
             )}
           </div>
+          {monitor && <Dashboard id={printerId} view={view} setup={setup} />}
           {result && <Notice kind={result.kind}>{result.text}</Notice>}
         </>
       )}
@@ -179,6 +399,7 @@ interface Sent {
   sheets: number;
   pages: number[];
   marks: StrokeMark[];
+  pens: ReturnType<typeof penStops>;
   paper?: string;
 }
 
@@ -217,7 +438,7 @@ export function PrinterSend({
   const toast = useToast();
   const confirm = useConfirm();
   const [info, setInfo] = useState<LinkInfo | null>(null);
-  const [status, setStatus] = useState<LinkStatus | null>(null);
+  const [octoStatus, setStatus] = useState<LinkStatus | null>(null);
   const [statusError, setStatusError] = useState<unknown>(null);
   const [sent, setSent] = useState<Sent | null>(null);
   /** The job started from here: its stroke positions give "near stroke n". */
@@ -246,7 +467,7 @@ export function PrinterSend({
   const link = info?.enabled ? info.links[printer.id] : undefined;
 
   useEffect(() => {
-    if (!link) return;
+    if (!link || link.kind === 'moonraker') return;
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
@@ -274,6 +495,14 @@ export function PrinterSend({
       clearTimeout(timer);
     };
   }, [link, printer.id, poll]);
+  const moon = link?.kind === 'moonraker';
+  const view = useMoon(moon ? printer.id : undefined);
+  const live = view?.live;
+  const blocked = moon && (!live || !live.idle);
+  const lock = moon && (!view?.owned || !live?.controls);
+  const status: Partial<LinkStatus> | null = moon
+    ? { state: view?.state ?? 'offline', file: live?.file, filePosition: live?.filePosition ?? undefined, progress: live?.progress ?? undefined, message: '' }
+    : octoStatus;
   const refresh = () => setPoll((n) => n + 1);
 
   if (!info) return null;
@@ -300,7 +529,7 @@ export function PrinterSend({
     }
     void run(dry ? 'dry' : 'plot', async () => {
       const r = await api.links.upload(printer.id, f.file, f.text);
-      setSent({ file: r.file, drawing: r.drawing, bytes: r.bytes, sheets: f.sheets, pages: f.pages, marks: strokeMarks(f.text), ...(f.paper ? { paper: f.paper } : {}) });
+      setSent({ file: r.file, drawing: r.drawing, bytes: r.bytes, sheets: f.sheets, pages: f.pages, marks: strokeMarks(f.text), pens: moon ? penStops(f.text) : [], ...(f.paper ? { paper: f.paper } : {}) });
       toast(t('link.uploadedToast', { file: r.file }));
     });
   };
@@ -338,29 +567,48 @@ export function PrinterSend({
   const position = active && status?.file === active.file ? status.filePosition : undefined;
   const mark = active && position !== undefined ? strokeAt(active.marks, position) : null;
   /** Paused where the file waits for a new sheet. */
-  const nextSheet = state === 'paused' && active && position !== undefined ? sheetAhead(active.marks, position) : null;
-  const interrupted = (state === 'paused' && nextSheet === null) || state === 'cancelled' || state === 'error' || stopped;
+  const pen = state === 'paused' && active && position !== undefined ? active.pens.find((p) => p.start <= position && p.end >= position)?.pen : undefined;
+  const nextSheet = !pen && state === 'paused' && active && position !== undefined ? sheetAhead(active.marks, position) : null;
+  const interrupted = (state === 'paused' && !pen && nextSheet === null) || state === 'cancelled' || state === 'error' || stopped;
   const resumeMark = interrupted ? (mark ?? lastMark) : null;
   const resumePage = resumeMark && active ? active.pages[resumeMark.sheet - 1] : undefined;
 
   return (
     <div className="card section" data-testid="printer-send">
       <h3>{t('link.send')}</h3>
-      {!info.enabled && <p className="faint" style={{ fontSize: 12, margin: 0 }}>{t('link.offShort')}</p>}
+      {!info.enabled && (
+        <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+          {t('link.offShort')}
+        </p>
+      )}
       {info.enabled && !link && (
         <p className="muted" style={{ fontSize: 13, margin: 0 }}>
-          {t('link.none')}{' '}
-          <a href={`#/printers/${encodeURIComponent(printer.id)}`}>{t('link.setUp')}</a>
+          {t('link.none')} <a href={`#/printers/${encodeURIComponent(printer.id)}`}>{t('link.setUp')}</a>
         </p>
       )}
       {link && (
         <>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            {state && <span className={`badge ${STATE_BADGE[state]}`} data-testid="link-state">{t(`link.state.${state}` as MessageKey)}</span>}
-            {status?.file && <span className="mono faint" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{status.file}</span>}
+            {state && (
+              <span className={`badge ${STATE_BADGE[state]}`} data-testid="link-state">
+                {t(`link.state.${state}` as MessageKey)}
+              </span>
+            )}
+            {status?.file && (
+              <span className="mono faint" style={{ fontSize: 12, overflowWrap: 'anywhere' }}>
+                {status.file}
+              </span>
+            )}
           </div>
+          {moon && <Dashboard id={printer.id} view={view} />}
+          {moon && isRunning && !view?.owned && <Notice>{t('link.error.moon-job')}</Notice>}
+          {moon && pen && view?.owned && <Notice><strong>{pen}</strong> · {t('moon.change')}</Notice>}
           {statusError !== null && <Notice kind="err">{linkErrorMessage(t, statusError)}</Notice>}
-          {status?.message && state !== 'idle' && state !== 'printing' && <p className="faint" style={{ fontSize: 12, margin: 0 }}>{status.message}</p>}
+          {status?.message && state !== 'idle' && state !== 'printing' && (
+            <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+              {status.message}
+            </p>
+          )}
           {isRunning && status?.progress !== undefined && (
             <div className="field">
               <progress className="progress" value={status.progress} max={1} aria-label={t('link.progressLabel')} />
@@ -379,17 +627,17 @@ export function PrinterSend({
           )}
           <div className="btn-row">
             {state === 'printing' && (
-              <button className="btn" disabled={!!busy} onClick={() => control('pause')} data-testid="link-pause">
+              <button className="btn" disabled={!!busy || lock} onClick={() => control('pause')} data-testid="link-pause">
                 <Pause size={15} /> {t('link.pause')}
               </button>
             )}
             {state === 'paused' && (
-              <button className="btn" disabled={!!busy} onClick={() => control('resume', nextSheet)} data-testid="link-resume">
+              <button className="btn" disabled={!!busy || lock} onClick={() => control('resume', nextSheet)} data-testid="link-resume">
                 <Play size={15} /> {t('link.resume')}
               </button>
             )}
             {isRunning && (
-              <button className="btn" disabled={!!busy} onClick={() => control('cancel')} data-testid="link-cancel">
+              <button className="btn" disabled={!!busy || lock} onClick={() => control('cancel')} data-testid="link-cancel">
                 <Square size={15} /> {t('link.cancel')}
               </button>
             )}
@@ -399,13 +647,17 @@ export function PrinterSend({
               </button>
             )}
           </div>
-          {resumeMark && resumePage !== undefined && <p className="faint" style={{ fontSize: 12, margin: 0 }}>{t('link.continueHint')}</p>}
+          {resumeMark && resumePage !== undefined && (
+            <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+              {t('link.continueHint')}
+            </p>
+          )}
 
           <div className="btn-row">
-            <button className="btn" disabled={!!busy || !canDryRun || isRunning} onClick={() => upload(true)} data-testid="link-upload-dry">
+            <button className="btn" disabled={!!busy || blocked || !canDryRun || isRunning} onClick={() => upload(true)} data-testid="link-upload-dry">
               <Upload size={15} /> {t('link.sendDryRun')}
             </button>
-            <button className="btn" disabled={!!busy || !canPlot || isRunning} onClick={() => upload(false)} data-testid="link-upload">
+            <button className="btn" disabled={!!busy || blocked || !canPlot || isRunning} onClick={() => upload(false)} data-testid="link-upload">
               <Upload size={15} /> {t('link.sendPlot')}
             </button>
           </div>
@@ -416,13 +668,20 @@ export function PrinterSend({
                 {sent.paper && <> · {t('link.paper', { paper: sent.paper })}</>}
               </Notice>
               <div className="btn-row">
-                <button className="btn primary" disabled={!!busy || isRunning || state === 'offline' || state === 'error'} onClick={openStart} data-testid="link-start">
+                <button
+                  className="btn primary"
+                  disabled={!!busy || blocked || !!live?.reason || isRunning || state === 'offline' || state === 'error'}
+                  onClick={openStart}
+                  data-testid="link-start"
+                >
                   <Play size={15} /> {t('link.start')}
                 </button>
               </div>
             </div>
           )}
-          <p className="faint" style={{ fontSize: 12, margin: 0 }}>{t('link.sendHint')}</p>
+          <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+            {t('link.sendHint')}
+          </p>
         </>
       )}
 
@@ -435,7 +694,7 @@ export function PrinterSend({
               <button className="btn" onClick={() => setStartOpen(false)}>
                 {t('common.cancel')}
               </button>
-              <button className="btn primary" disabled={!checks.every(Boolean)} onClick={start} data-testid="link-start-confirm">
+              <button className="btn primary" disabled={blocked || !!live?.reason || !checks.every(Boolean)} onClick={start} data-testid="link-start-confirm">
                 <Play size={15} /> {t('link.startNow')}
               </button>
             </>
@@ -448,10 +707,14 @@ export function PrinterSend({
           <div className="section" style={{ gap: 8 }}>
             {CHECKS.map((key, i) => (
               <label className="check" key={key} style={{ alignItems: 'flex-start' }}>
-                <input type="checkbox" checked={checks[i]} onChange={(e) => {
-                  const v = e.currentTarget.checked;
-                  setChecks((c) => c.map((x, k) => (k === i ? v : x)));
-                }} />
+                <input
+                  type="checkbox"
+                  checked={checks[i]}
+                  onChange={(e) => {
+                    const v = e.currentTarget.checked;
+                    setChecks((c) => c.map((x, k) => (k === i ? v : x)));
+                  }}
+                />
                 <span>{t(key)}</span>
               </label>
             ))}

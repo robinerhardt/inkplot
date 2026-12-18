@@ -141,3 +141,68 @@ test('calibration page retains its printer and respects the export lock', async 
   await expect(page.getByText(/Calibration incomplete/)).toHaveCount(0);
   await expect(page.getByTestId('export-dryrun')).toBeDisabled();
 });
+
+test.describe('Simulated printer', () => {
+  // Route all mock responses through Playwright, including after WebKit activates the service worker.
+  test.use({ serviceWorkers: 'block' });
+  test('Klipper dashboard shows simulated limits, blocks stale controls and confirms movement', async ({ page }) => {
+    const id = 'printer_e2e';
+    const p = await (await page.request.get('/api/printers/' + id)).json();
+    await page.route('**/api/printers/' + id, (route) => route.fulfill({ json: { ...p, firmware: 'klipper', allowHoming: true } }));
+    await page.route('**/api/links', (route) =>
+      route.fulfill({ json: { enabled: true, hosts: ['sim.invalid'], links: { [id]: { kind: 'moonraker', url: 'https://sim.invalid/', hasKey: true } } } }),
+    );
+    let stale = false;
+    await page.route('**/api/links/*/live', (route) =>
+      route.fulfill({
+        json: {
+          state: 'idle',
+          identity: 'Simulated Klipper',
+          owned: false,
+          cameras: [],
+          live: stale
+            ? null
+            : {
+                klipper: 'ready',
+                job: 'standby',
+                file: '',
+                progress: 0,
+                position: [16, 12, 8],
+                min: [0, 0, 0],
+                max: [250, 260, 90],
+                homed: 'xyz',
+                idle: true,
+                heaters: [{ name: 'extruder', temperature: 22, target: 0 }],
+                controls: false,
+                canHome: true,
+                individual: true,
+                canJog: true,
+                reason: null,
+              },
+        },
+      }),
+    );
+    const requests: unknown[] = [];
+    await page.route('**/api/links/*/motion', (route) => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.goto('/#/printers/' + id);
+    const dashboard = page.getByTestId('moon-dashboard');
+    await expect(dashboard).toContainText('Simulated Klipper');
+    await expect(dashboard).toContainText('0 … 260');
+    await expect(dashboard).toContainText('Custom or missing');
+    await dashboard.locator('summary').click();
+    await dashboard.getByRole('button', { name: 'Home XYZ' }).click();
+    expect(requests).toEqual([]);
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    expect(requests).toEqual([]);
+    await dashboard.getByRole('button', { name: 'Home X', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Home X', exact: true }).click();
+    await expect.poll(() => requests.length).toBe(1);
+    expect(requests[0]).toMatchObject({ action: 'home', axis: 'X', holderRemoved: true });
+    stale = true;
+    await expect(dashboard).toHaveCount(0);
+    await expect(page.getByText(/No live data/)).toBeVisible();
+  });
+});
