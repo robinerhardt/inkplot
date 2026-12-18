@@ -99,7 +99,7 @@ export async function renderPage(page: PDFPageProxy, dpi = 150): Promise<{ href:
 /** A small preview for the page list. */
 export async function renderThumb(page: PDFPageProxy, widthPx = 160): Promise<string> {
   const v1 = page.getViewport({ scale: 1 });
-  const viewport = page.getViewport({ scale: widthPx / v1.width });
+  const viewport = page.getViewport({ scale: Math.min(widthPx / v1.width, 320 / v1.height) });
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(viewport.width));
   canvas.height = Math.max(1, Math.round(viewport.height));

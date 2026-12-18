@@ -427,12 +427,12 @@ function EditorView({ initial }: { initial: InkDocument }) {
       const first = stateRef.current.doc.pages.length;
       ed.change((d) => ({ ...d, pens: [...d.pens, ...pens], pages: [...d.pages, ...pages] }), { pageIndex: first, selection: [] });
     },
-    addLayerBelow: (layer: Layer, pens: Pen[]) => {
+    addLayersBelow: (layers: Layer[], pens: Pen[]) => {
       ed.change(
         (d, st) =>
           updatePage({ ...d, pens: [...d.pens, ...pens.filter((p) => !d.pens.some((x) => x.id === p.id))] }, st.pageIndex, (p) => ({
             ...p,
-            layers: [layer, ...p.layers],
+            layers: [...layers, ...p.layers],
           })),
         { selection: [] },
       );

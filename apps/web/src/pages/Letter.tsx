@@ -66,8 +66,15 @@ export function LetterPage({ id }: { id?: string }) {
   const toast = useToast();
   const confirm = useConfirm();
   const firstStyle = app.profiles.flatMap((p) => p.styles.map((s) => ({ kind: 'handwriting' as const, profileId: p.id, styleId: s.id })))[0];
-  const [spec, setSpec] = useState<LetterSpec>(() => defaultSpec(findTemplate(START_TEMPLATE[lang] ?? 'letter-a4')!, firstStyle ?? { kind: 'single-line', fontId: DEFAULT_FONT_ID }));
-  const [name, setName] = useState(t('letter.defaultName'));
+  const draft = id ? null : app.letterDraft;
+  const [spec, setSpec] = useState<LetterSpec>(() => {
+    if (!draft) return defaultSpec(findTemplate(START_TEMPLATE[lang] ?? 'letter-a4')!, firstStyle ?? { kind: 'single-line', fontId: DEFAULT_FONT_ID });
+    const spec = defaultSpec(findTemplate(draft.vertical ? 'binsen-vertical' : 'letter-a4')!, draft.font);
+    return { ...spec, fields: { body: draft.body } };
+  });
+  const [name, setName] = useState(draft?.name ?? t('letter.defaultName'));
+  const { setLetterDraft } = app;
+  useEffect(() => { if (draft) setLetterDraft(null); }, [draft, setLetterDraft]);
   const [existing, setExisting] = useState<InkDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

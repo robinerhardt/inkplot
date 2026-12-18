@@ -122,8 +122,16 @@ that slightly older iPad Safari versions lack.
   it does not convert (text, pictures, gradients, white shapes) and notes clips smaller
   than the page, so the dialog can say so. The result is ordinary document objects: the
   plot pipeline does not know they came from a PDF.
-- Each page's PDF content goes on its own locked layer at the bottom: under the current
-  page, on new pages at the PDF's page size, or in a new document.
+- **Editable text:** stream pdf.js text runs, group nearby baselines and order
+  horizontal lines top to bottom or vertical columns right to left. Keep line
+  breaks and infer paragraphs from spacing. Limit extraction to 100,000 UTF-16
+  units per selection, 25,000 items and 3,000 lines per page. A scan needs a
+  separate text layer. Missing Unicode maps, rotated or overlapping text, columns
+  and hidden text can give incorrect or unexpected results. Review before saving.
+- Drawings and pictures go on a locked bottom layer. Text goes on a separate
+  editable layer with approximate positions and sizes in the selected font.
+  Letter Studio receives an in-memory draft of the text only and reflows it on
+  stationery. Original PDF bytes and embedded fonts are not saved.
 - pdf.js needs data files for CJK text (character maps) and for JPEG 2000 and JBIG2
   pictures (decoders). A small Vite plugin serves them in development and copies them
   to `pdfjs/` in the web build. The WebAssembly decoders are left out; pdf.js uses its

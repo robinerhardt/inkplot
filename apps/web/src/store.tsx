@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { kanjiVgProvider, type DocumentSummary, type HandwritingProfile, type KanjiVgFont, type ResourceResolver } from '@inkplot/core';
+import { kanjiVgProvider, type DocumentSummary, type FontRef, type HandwritingProfile, type KanjiVgFont, type ResourceResolver } from '@inkplot/core';
 import { api, ApiError, offline, type PrinterSummary, type Settings } from './api';
 import { detectLang } from './i18n';
 import { isUnreachable, type OfflineStatus } from './offline';
@@ -58,7 +58,11 @@ export function useRoute(): Route {
 
 /* ---------------- Shared data ---------------- */
 
+interface LetterDraft { name: string; body: string; font: FontRef; vertical: boolean }
+
 interface AppData {
+  letterDraft: LetterDraft | null;
+  setLetterDraft: (draft: LetterDraft | null) => void;
   /** Whether the server answered the last request; null before the first. */
   online: boolean | null;
   /** Offline copies and changes waiting for the server. */
@@ -113,6 +117,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [printers, setPrinters] = useState<PrinterSummary[]>([]);
   const [profiles, setProfiles] = useState<HandwritingProfile[]>([]);
+  const [letterDraft, setLetterDraft] = useState<LetterDraft | null>(null);
   const [lastDocumentId, setLastDoc] = useState<string | null>(() => localStorage.getItem(LAST_DOC_KEY));
   const [kanjiVg, setKanjiVg] = useState<KanjiVgFont | null>(null);
 
@@ -216,10 +221,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       refreshProfiles,
       saveProfile,
       deleteProfile,
+      letterDraft, setLetterDraft,
       lastDocumentId,
       setLastDocumentId,
     }),
-    [online, sync, settings, updateSettings, documents, printers, profiles, resolver, kanjiVg, refreshKanjiVg, refreshSettings, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
+    [letterDraft, online, sync, settings, updateSettings, documents, printers, profiles, resolver, kanjiVg, refreshKanjiVg, refreshSettings, refreshDocuments, refreshPrinters, refreshProfiles, saveProfile, deleteProfile, lastDocumentId, setLastDocumentId],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

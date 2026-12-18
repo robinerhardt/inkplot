@@ -53,7 +53,7 @@ export interface ImportTarget {
   /** Append pages (and pens) to the document. */
   addPages: (pages: Page[], pens: Pen[]) => void;
   /** Put a layer (and any new pens) under the current page's layers. */
-  addLayerBelow: (layer: Layer, pens: Pen[]) => void;
+  addLayersBelow: (layers: Layer[], pens: Pen[]) => void;
   defaultFont: FontRef;
 }
 

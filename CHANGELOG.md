@@ -7,6 +7,8 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Import selected PDF pages as editable lines or a Letter Studio draft in a chosen handwriting style. Combine text with reference images and vector drawings.
+
 - Hardened XML, SVG, ZIP and G-code parsing, prevented HTTP caching of private API
   data and extended the Docker smoke test to ARM64. Updated Playwright to 1.66.1.
 - Improved first-use hints and sample management in all three languages. Capture now ignores stale document responses. Calibration pages retain the saved printer and Plot Studio clears stale export permissions on selection changes.

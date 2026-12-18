@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // PDF pages as a reference picture (shown, never plotted), as plottable lines, or both. Each page's
 // PDF content goes on a locked layer of its own at the bottom.
-import { createDocument, createLayer, createPage, identityTransform, importSvg, newId, type DocObject, type FillStrategy, type InkDocument, type Layer, type Page, type Pen, type PdfVectorReport } from '@inkplot/core';
+import { createDocument, createLayer, createPage, identityTransform, importSvg, newId, DEFAULT_FONT_ID, type FontRef, type DocObject, type FillStrategy, type InkDocument, type Layer, type Page, type Pen, type PdfVectorReport } from '@inkplot/core';
 import { useEffect, useRef, useState } from 'react';
+import { navigate, useApp } from '../store';
+import { FontSelect } from '../editor/Inspector';
+import { extractPdfText, MAX_PDF_TEXT, asTextObjects, type PdfText } from '../pdfText';
 import { useT } from '../i18n';
 import { defaultNamesFor } from '../messages';
 import { openPdf, pageSizeMm, pageVectors, pdfErrorKind, renderPage, renderThumb, type OpenPdf } from '../pdf';
@@ -14,7 +17,7 @@ export const MAX_PDF_PAGES = 50;
 /** Picture data one import may add (the server accepts 64 MB per document by default). */
 const MAX_PICTURE_BYTES = 40 * 1024 * 1024;
 
-type Mode = 'reference' | 'lines' | 'both';
+type Mode = 'reference' | 'lines' | 'both' | 'editable';
 type Vectors = { svg: string; report: PdfVectorReport };
 interface PageInfo {
   index: number;
@@ -27,6 +30,12 @@ const sum = (vs: Vectors[], k: keyof Omit<PdfVectorReport, 'clipped' | 'truncate
 
 export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }: { bytes: Uint8Array; name: string; target?: ImportTarget; onClose: () => void; onNewDocument: (d: InkDocument) => void; busy: boolean }) {
   const t = useT();
+  const app = useApp();
+  const [font, setFont] = useState<FontRef>(target?.defaultFont ?? { kind: 'single-line', fontId: DEFAULT_FONT_ID });
+  const [keepImage, setKeepImage] = useState(false);
+  const [keepLines, setKeepLines] = useState(false);
+  const [extracted, setExtracted] = useState<Record<number, PdfText>>({});
+  const [textError, setTextError] = useState('');
   const [pdf, setPdf] = useState<OpenPdf | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +92,27 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
   const failureText = failure ? (failureKind === 'password' ? t('import.pdf.password') : failureKind === 'invalid' ? t('import.pdf.invalid') : errorMessage(failure)) : null;
 
   // The drawing of the selected pages, for the summary (and reused on import).
-  const wantLines = mode !== 'reference';
+  const editable = mode === 'editable';
+  const wantLines = editable ? keepLines : mode !== 'reference';
+  const wantImage = editable ? keepImage : mode !== 'lines';
+  useEffect(() => {
+    if (!pdf || !editable) return;
+    let cancelled = false;
+    void (async () => {
+      let remaining = MAX_PDF_TEXT;
+      for (const index of [...selected].sort((a, b) => a - b)) {
+        const page = await pdf.doc.getPage(index + 1);
+        if (cancelled) return;
+        const data = await extractPdfText(page, remaining);
+        page.cleanup();
+        if (cancelled) return;
+        if (!data) return setTextError(t('import.pdf.limit'));
+        remaining -= data.body.length;
+        setExtracted(prev => ({ ...prev, [index]: data }));
+      }
+    })().catch(() => { if (!cancelled) setTextError(t('import.pdf.failedText')); });
+    return () => { cancelled = true; };
+  }, [pdf, editable, selected, t]);
   useEffect(() => {
     if (!pdf || !wantLines) return;
     let cancelled = false;
@@ -110,7 +139,10 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
 
   const chosen = [...selected].sort((a, b) => a - b);
   const analysed = chosen.map((i) => vectors[i]).filter((v): v is Vectors => !!v);
-  const analysing = wantLines && analysed.length < chosen.length;
+  const reading = editable && chosen.some(i => !extracted[i]);
+  const analysing = (wantLines && analysed.length < chosen.length) || reading;
+  const body = chosen.map(i => extracted[i]?.body ?? '').join('\n\n');
+  const anyText = !!body.trim();
   const current = target?.doc.pages[target.pageIndex];
   const single = chosen.length === 1 ? pages.find((p) => p.index === chosen[0]) : undefined;
   const sizeDiffers = !!(current && single && (Math.abs(current.width - single.width) > 1 || Math.abs(current.height - single.height) > 1));
@@ -121,12 +153,12 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
     try {
       const objects: DocObject[] = [];
       let size = 0;
-      if (mode !== 'lines') {
+      if (wantImage) {
         const img = await renderPage(page);
         size = img.href.length;
         objects.push({ id: newId('img'), type: 'image', name: `${name} ${index + 1}`, href: img.href, width: img.width, height: img.height, transform: identityTransform(0, 0), plot: false });
       }
-      if (mode !== 'reference') {
+      if (wantLines) {
         const v = vectors[index] ?? (await pageVectors(pdf!.lib, pdf!.doc, page));
         if (v.report.paths > 0) {
           const r = importSvg(v.svg, { fillStrategy: fill, pens, name: `${name} ${index + 1}`, names: defaultNamesFor(t) });
@@ -143,10 +175,10 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
   const pdfLayer = (objects: DocObject[], index: number): Layer => ({ ...createLayer(t('import.pdf.layer', { name: chosen.length > 1 ? `${name} ${index + 1}` : name })), locked: true, objects });
 
   /** Convert the chosen pages; null (with a message) when the pictures would be too large. */
-  const convert = async (basePens: Pen[]): Promise<{ layers: Layer[]; pens: Pen[] } | null> => {
+  const convert = async (basePens: Pen[]): Promise<{ layers: Layer[][]; pens: Pen[] } | null> => {
     let pens = basePens;
     let total = 0;
-    const layers: Layer[] = [];
+    const layers: Layer[][] = [];
     for (const [n, index] of chosen.entries()) {
       setProgress({ done: n + 1, total: chosen.length });
       const c = await contentOf(index, pens);
@@ -156,20 +188,26 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
         setError(t('import.pdf.tooLarge', { mb: Math.round(MAX_PICTURE_BYTES / 1024 / 1024) }));
         return null;
       }
-      layers.push(pdfLayer(c.objects, index));
+      const stack = c.objects.length ? [pdfLayer(c.objects, index)] : [];
+      if (editable) {
+        const layer = createLayer(t('import.pdf.editable'));
+        layer.objects = asTextObjects(extracted[index]!, font);
+        stack.push(layer);
+      }
+      layers.push(stack);
     }
     return { layers, pens };
   };
 
-  const pagesFrom = (layers: Layer[]): Page[] =>
+  const pagesFrom = (layers: Layer[][]): Page[] =>
     layers.map((layer, n) => {
       const info = pages.find((p) => p.index === chosen[n])!;
       const page = createPage(round2(info.width), round2(info.height));
-      page.layers = [layer, createLayer(t('editor.layerName', { n: 2 }))];
+      page.layers = editable ? layer : [...layer, createLayer(t('editor.layerName', { n: 2 }))];
       return page;
     });
 
-  const run = async (action: (r: { layers: Layer[]; pens: Pen[] }) => void, basePens: Pen[]) => {
+  const run = async (action: (r: { layers: Layer[][]; pens: Pen[] }) => void, basePens: Pen[]) => {
     setError(null);
     try {
       const r = await convert(basePens);
@@ -182,7 +220,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
   };
 
   const working = busy || !!progress;
-  const nothing = !chosen.length || (mode === 'lines' && !analysing && analysed.every((v) => v.report.paths === 0));
+  const nothing = !chosen.length || (!wantImage && !(editable && anyText) && (!wantLines || analysed.every(v => !v.report.paths)));
   const newPens = (pens: Pen[]) => pens.filter((p) => !target!.doc.pens.some((x) => x.id === p.id));
   const report = analysed.length && !analysing ? analysed : [];
   const shapes = sum(report, 'paths');
@@ -207,7 +245,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
               disabled={!single || nothing || analysing || working}
               title={single ? undefined : t('import.pdf.oneForCurrent')}
               data-testid="pdf-into-page"
-              onClick={() => void run((r) => (target.addLayerBelow(r.layers[0]!, newPens(r.pens)), onClose()), target.doc.pens)}
+              onClick={() => void run((r) => (target.addLayersBelow(r.layers[0]!, newPens(r.pens)), onClose()), target.doc.pens)}
             >
               {t('import.pdf.underCurrent')}
             </button>
@@ -216,6 +254,13 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
             <button className="btn" disabled={nothing || analysing || working} data-testid="pdf-add-pages" onClick={() => void run((r) => (target.addPages(pagesFrom(r.layers), newPens(r.pens)), onClose()), target.doc.pens)}>
               {t('import.pdf.addPages', { n: chosen.length })}
             </button>
+          )}
+          {pdf && editable && (
+            <button className="btn" data-testid="pdf-letter" disabled={reading || !anyText || working} onClick={() => {
+              app.setLetterDraft({ name, body, font, vertical: chosen.some(i => extracted[i]?.lines.length) && chosen.every(i => extracted[i]!.lines.every(line => line.vertical)) });
+              onClose();
+              navigate({ name: 'letter' });
+            }}>{t('import.pdf.toLetter')}</button>
           )}
           {pdf && (
             <button
@@ -246,8 +291,10 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
             <Seg
               label={t('import.pdf.as')}
               value={mode}
-              onChange={setMode}
+              disabled={working}
+              onChange={m => { setError(null); setTextError(''); setExtracted({}); setMode(m); }}
               options={[
+                { value: 'editable', label: t('import.pdf.editable') },
                 { value: 'reference', label: t('import.pdf.reference') },
                 { value: 'lines', label: t('import.pdf.lines') },
                 { value: 'both', label: t('import.pdf.both') },
@@ -257,6 +304,27 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
           <p className="muted" style={{ marginTop: -4 }}>
             {t(`import.pdf.${mode}Hint`)}
           </p>
+          {editable && (
+            <>
+              <div className="btn-row">
+                <label className="field">{t('editor.font')}<FontSelect value={font} profiles={app.profiles} disabled={working} onChange={setFont} /></label>
+                <label><input type="checkbox" disabled={working} checked={keepImage} onChange={e => setKeepImage(e.target.checked)} /> {t('import.pdf.reference')}</label>
+                <label><input type="checkbox" disabled={working} checked={keepLines} onChange={e => setKeepLines(e.target.checked)} /> {t('import.pdf.lines')}</label>
+              </div>
+              {textError ? <Notice kind="err">{textError}</Notice> : reading && <p role="status">{t('import.pdf.loading')}</p>}
+              {chosen.map(i => {
+                const data = extracted[i];
+                if (!data) return null;
+                const label = t('common.page') + ' ' + (i + 1);
+                return <div key={i}>
+                  {data.uncertain && <Notice kind="warn">{label} · {t('import.pdf.uncertain')}</Notice>}
+                  {data.body ? <label className="field">{label}
+                    <textarea data-testid="pdf-text" className="input" readOnly rows={3} value={data.body} />
+                  </label> : <Notice kind="warn">{label} · {t('import.pdf.noText')}</Notice>}
+                </div>;
+              })}
+            </>
+          )}
           {wantLines && (
             <div className="field">
               <span>{t('import.svg.fill')}</span>
@@ -272,12 +340,12 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
               />
             </div>
           )}
-          {wantLines && analysing && <p className="muted">{t('import.pdf.analysing', { done: analysed.length, total: chosen.length })}</p>}
+          {wantLines && analysed.length < chosen.length && <p className="muted">{t('import.pdf.analysing', { done: analysed.length, total: chosen.length })}</p>}
           {wantLines && report.length > 0 && (
             <div data-testid="pdf-report">
               {shapes > 0 ? <Notice kind="ok">{t('import.pdf.shapes', { n: shapes })}</Notice> : <Notice kind="warn">{t('import.pdf.noLines')}</Notice>}
-              {text > 0 && <Notice kind="warn">{t(mode === 'both' ? 'import.pdf.textInPicture' : 'import.pdf.text', { n: text })}</Notice>}
-              {images > 0 && <Notice>{t(mode === 'both' ? 'import.pdf.imagesInPicture' : 'import.pdf.images', { n: images })}</Notice>}
+              {!editable && text > 0 && <Notice kind="warn">{t(mode === 'both' ? 'import.pdf.textInPicture' : 'import.pdf.text', { n: text })}</Notice>}
+              {images > 0 && <Notice>{t(wantImage ? 'import.pdf.imagesInPicture' : 'import.pdf.images', { n: images })}</Notice>}
               {other > 0 && <Notice>{t('import.pdf.other', { n: other })}</Notice>}
               {white > 0 && <Notice>{t('import.pdf.white', { n: white })}</Notice>}
               {report.some((v) => v.report.clipped) && <Notice kind="warn">{t('import.pdf.clipped')}</Notice>}
@@ -302,21 +370,24 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
                   key={p.index}
                   className="tile"
                   aria-pressed={on}
+                  disabled={working}
                   data-testid="pdf-page"
                   style={on ? { borderColor: 'var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent)' } : { opacity: 0.6 }}
-                  onClick={() =>
+                  onClick={() => {
+                    setExtracted({});
+                    setTextError('');
                     setSelected((s) => {
                       const n = new Set(s);
                       if (n.has(p.index)) n.delete(p.index);
                       else n.add(p.index);
                       return n;
-                    })
-                  }
+                    });
+                  }}
                 >
                   <div className="tile-thumb">{thumbs[p.index] ? <img src={thumbs[p.index]} alt="" style={{ maxHeight: '88%', maxWidth: '88%', boxShadow: '0 1px 3px rgb(0 0 0 / 0.25)' }} /> : <span className="faint">…</span>}</div>
                   <div className="tile-body" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
                     <span className="tile-title">
-                      <input type="checkbox" readOnly checked={on} tabIndex={-1} style={{ marginRight: 6 }} />
+                      <span aria-hidden="true">{on ? '☑ ' : '☐ '}</span>
                       {p.index + 1}
                     </span>
                     <span className="faint" style={{ fontSize: 11.5 }}>
