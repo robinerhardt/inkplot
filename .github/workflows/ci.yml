@@ -102,18 +102,22 @@ jobs:
             SOURCE_URL=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      # Smoke-test the amd64 image: it must start as non-root and pass its health check.
-      - name: Smoke test
+      - name: Smoke-test AMD64 and ARM64
         run: |
-          docker buildx build --load --platform linux/amd64 -t inkplot:ci .
-          docker run -d --name inkplot -p 127.0.0.1:8787:8787 --read-only --tmpfs /tmp inkplot:ci
-          for i in $(seq 1 30); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' inkplot)
-            [ "$status" = healthy ] && break
-            sleep 2
+          for arch in amd64 arm64; do
+            docker buildx build --load --platform "linux/$arch" -t "inkplot:ci-$arch" .
+            test "$(docker image inspect -f '{{.Architecture}}' "inkplot:ci-$arch")" = "$arch"
+            docker run -d --platform "linux/$arch" --name inkplot -p 127.0.0.1:8787:8787 \
+              --cap-drop ALL --security-opt no-new-privileges --read-only --tmpfs /tmp "inkplot:ci-$arch"
+            for i in $(seq 1 45); do
+              status=$(docker inspect -f '{{.State.Health.Status}}' inkplot)
+              [ "$status" = healthy ] && break
+              sleep 2
+            done
+            docker inspect -f '{{.State.Health.Status}} user={{.Config.User}} image={{.Config.Image}}' inkplot
+            if [ "$status" != healthy ]; then docker logs inkplot; exit 1; fi
+            test "$(docker inspect -f '{{.Config.User}}' inkplot)" = node
+            curl -fsS http://127.0.0.1:8787/api/health
+            curl -fsS http://127.0.0.1:8787/ | grep -q '<div id="root">'
+            docker rm -fv inkplot
           done
-          docker inspect -f '{{.State.Health.Status}} user={{.Config.User}}' inkplot
-          test "$(docker inspect -f '{{.State.Health.Status}}' inkplot)" = healthy
-          test "$(docker inspect -f '{{.Config.User}}' inkplot)" = node
-          curl -fsS http://127.0.0.1:8787/api/health
-          curl -fsS http://127.0.0.1:8787/ | grep -q '<div id="root">'

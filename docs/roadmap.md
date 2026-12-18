@@ -155,6 +155,7 @@ need the writer's own samples.
 | Playwright end-to-end tests | Tested | [Browser workflows](testing.md), including Japanese capture, fallback and vertical letters |
 | Desktop and tablet viewport regression tests | Tested | Chromium desktop and phone, WebKit tablet in both orientations, including dialogs |
 | Dependabot or Renovate | Tested | Weekly Dependabot. Hosted update jobs succeeded for npm, GitHub Actions and Docker on the private SHA-256 repository |
+| Import limits and API privacy | Tested | [Regex review](security.md#review-notes-for-020), stored ZIP sizes and no-store API responses |
 | CodeQL or equivalent scanning | Tested | ESLint security rules on application and core code, npm audit in CI. No CodeQL subscription required |
 | Accessibility and keyboard navigation | Partial | axe, contrast, named groups, keyboard layer and object selection, F2 rename, dialog dismissal. Screen reader and physical touch testing outstanding |
 | Complete German, English and Japanese translations | Tested, verified in browser | Every message in all three languages, safety checks included; a test checks completeness and placeholders. Technical details (server validation paths, importer details) stay in English |

@@ -211,18 +211,49 @@ filesystem, drops all capabilities and enables `no-new-privileges`. Persistent w
 
 ## Review notes for 0.2.0
 
-- The static scanner flags 12 regex literals for manual review. Its nesting heuristic
-  includes fixed-width backup dates, Unicode script ranges, operator-configured host
-  and proxy patterns, clipboard detection and decimal token parsing. The SVG length
-  parser now separates integer and fractional forms to avoid overlapping digit runs.
-  Two dynamic regex constructors use fixed collection or attribute names.
-- Treat malformed, large inputs as a residual risk, especially XML with missing closing
-  tags. File limits bound input size, not parsing time. The scanner is not a proof of
-  worst-case performance. Review changes to the KanjiVG, SVG and G-code parsers with
-  their input limits and synthetic tests.
-- Printer credentials stay outside backup collections. Browser tests use isolated
-  data directories, disable printer hosts and check for off-origin HTTP requests.
-  The server tests use simulated printer endpoints. No plotter was connected.
+The ESLint nesting heuristic still warns on the following twelve patterns. Keep it
+enabled. Revisit these conclusions when changing delimiters, anchors or input limits.
+
+| Pattern | Input and review |
+| --- | --- |
+| auth.ts · proxy entry | Operator configuration. The optional slash separates a bounded CIDR suffix. The two address alternatives each scan at most one token. |
+| backups.ts · NAME | Fixed-width timestamp and optional 1–3 digit counter. No unbounded repetition. |
+| links.ts · HOST_ENTRY | Operator allowlist. Label characters exclude the separating dot and colon. Only one possible end of a label can match a delimiter. URL parsing and host matching still apply. |
+| Editor.tsx · clipboard SVG | Anchored prefix. The optional XML declaration ends at the first closing angle bracket. Whitespace runs are separated by literal markup. |
+| i18n.ts · JAPANESE_SCRIPT | Two Unicode character classes match single code points. No repeated groups. |
+| kanjivg.ts · KANJI_TAG | Fixed. Repeated unclosed elements previously rescanned the remainder. Scan opening and closing tags once, retaining only the latest opening tag. Variant names cannot cross markup. |
+| kanjivg.ts · GROUP_ID | Fixed. The previous SVG group search could cross malformed openers. Isolate each tag before checking one anchored ID. The path tag scanner has the same boundary. |
+| kanjivg.ts · STROKE_ID | Anchored code point with optional variant. The suffix starts with a literal hyphen and ends with digits. Digit runs at distinct candidate suffixes cannot overlap. |
+| check.ts · G command | Anchored integer with a dot-delimited optional fraction. No required trailing match that can force a search for another split. |
+| inspect.ts · G/M/T command | Same numeric structure after one command letter. Both readers now strip parenthesis comments in one forward pass, including unfinished comments. |
+| svgpath.ts · numRe | Sticky match at the cursor. Fraction digits now require the decimal point. Exponents have a separate marker. Trailing decimal points remain valid. |
+| svg.ts · lengthMm | Fixed. Trim first so whitespace after a number cannot be split between two runs around an empty unit. Integer and decimal forms are separate. |
+
+The tests use synthetic malformed tags, incomplete comments and inconsistent ZIP
+headers. All ZIP readers check stored entries against their actual stored size before
+copying them. KanjiVG ZIPs also have an entry limit. Keep file size limits in place.
+These checks do not establish a worst-case time bound for every parser.
+
+API responses, including names, settings and backup downloads, use `no-store`.
+IndexedDB remains a separate, optional local copy. The app shell cache excludes API
+responses. Printer credentials stay outside backup collections. Browser tests use
+isolated data directories, disable printer hosts and check for off-origin HTTP requests.
+The server tests use simulated printer endpoints.
+
+## Dependency decisions
+
+Use the current patched Node 24 LTS line. [24.24.0](https://nodejs.org/en/blog/release/v24.24.0/)
+includes security fixes. Playwright 1.66.1 updates the test browsers without changing
+the runtime. Two proposed major updates remain incompatible with this configuration.
+
+- [PR 3](https://github.com/robinerhardt/inkplot/pull/3) changes Node types from
+  24 to 26. The two printer upload adapters in `links.ts` fail TS2322 because their
+  Uint8Array may use ArrayBufferLike where BlobPart expects ArrayBuffer-backed bytes.
+  Keep runtime and types aligned. Test both multipart uploads when migrating.
+- [PR 4](https://github.com/robinerhardt/inkplot/pull/4) proposes TypeScript 7.0.2.
+  npm ci stops with ERESOLVE because typescript-eslint 8.76.0 requires TypeScript
+  >=4.8.4 and <6.1.0. Upgrade the toolchain together once supported, without forcing
+  peer dependencies.
 
 ## Known limitations
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { inspectGcode } from './inspect.js';
+import { inspectGcode, stripComments } from './inspect.js';
 import { calibrationStatus } from '../printer/profile.js';
 import type { PrinterProfile } from '../printer/types.js';
 
@@ -86,7 +86,7 @@ export function checkGcodeForPrinter(text: string, profile: PrinterProfile): Gco
   let lowestZ = Infinity;
   text.split(/\r?\n/).forEach((raw, idx) => {
     const lineNo = idx + 1;
-    let line = raw.replace(/\(.*?\)/g, '');
+    let line = stripComments(raw);
     const semi = line.indexOf(';');
     if (semi >= 0) line = line.slice(0, semi);
     line = line.trim().toUpperCase().replace(/^N\d+\s*/, '').replace(/\*\d+$/, '');

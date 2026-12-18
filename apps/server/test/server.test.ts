@@ -26,6 +26,22 @@ afterEach(async () => {
 });
 
 describe('storage API', () => {
+  it('keeps API lists, settings and backup downloads out of browser caches', async () => {
+    for (const url of ['/api/documents', '/api/profiles', '/api/settings', '/api/backup', '/api/auth']) {
+      const r = await app.inject(url);
+      expect(r.statusCode).toBe(200);
+      expect(r.headers['cache-control']).toBe('no-store');
+    }
+  });
+
+  it('rejects inconsistent sizes in stored ZIP entries', async () => {
+    const zip = Buffer.from(zipSync({ 'inkplot-backup.json': MANIFEST }, { level: 0 }));
+    const directory = zip.indexOf(Buffer.from([80, 75, 1, 2]));
+    expect(directory).toBeGreaterThan(0);
+    zip.writeUInt32LE(1, directory + 24);
+    expect((await app.inject(zipRequest(zip))).statusCode).toBe(400);
+  });
+
   it('reports health with security headers', async () => {
     const r = await app.inject('/api/health');
     expect(r.json()).toMatchObject({ ok: true, license: 'AGPL-3.0-only' });

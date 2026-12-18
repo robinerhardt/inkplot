@@ -101,6 +101,14 @@ describe('KanjiVG import (local copy)', () => {
     expect([e?.code, e?.limit]).toEqual(['too-large', 2]);
   });
 
+  it('keeps truncated XML tags separate from subsequent valid entries', () => {
+    const incomplete = '<kanji id="kvg:kanji_0304c">';
+    expect(readKanjiVg(incomplete.repeat(2000)).glyphs.size).toBe(0);
+    expect(readKanjiVg(incomplete + COMBINED).glyphs.has('が')).toBe(false);
+    expect(readKanjiVg(incomplete + COMBINED).glyphs.has('一')).toBe(true);
+    expect(readKanjiVg('<g <g id="kvg:StrokePaths_04e00"><path id="kvg:04e00-s1" d="M1 1L2 2"/>').glyphs.has('一')).toBe(true);
+  });
+
   it('validates stored data', () => {
     const font = kanjiVgFont(readKanjiVg(COMBINED), 'kanjivg-test.xml', '2026-12-17T00:00:00.000Z');
     expect(validateKanjiVgFont(JSON.parse(JSON.stringify(font)))).toEqual(font);

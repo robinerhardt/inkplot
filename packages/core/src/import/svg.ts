@@ -57,7 +57,7 @@ const UNIT_MM: Record<string, number> = { mm: 1, cm: 10, in: MM_PER_INCH, pt: MM
 
 function lengthMm(v: string | undefined, pxPerInch: number): number | null {
   if (!v) return null;
-  const m = /^\s*([+-]?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)\s*$/i.exec(v);
+  const m = /^([+-]?(?:\d+|\d*\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)$/i.exec(v.trim());
   if (!m) return null;
   const num = parseFloat(m[1]!);
   const unit = m[2]!.toLowerCase();

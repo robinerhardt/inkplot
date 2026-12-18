@@ -7,6 +7,9 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Hardened XML, SVG, ZIP and G-code parsing, prevented HTTP caching of private API
+  data and extended the Docker smoke test to ARM64. Updated Playwright to 1.66.1.
+
 - Added Chromium and WebKit workflows, viewport checks, axe audits, static security
   checks, dependency updates and version consistency checks.
 - Improved keyboard access to layer and object selection, control names, headings and

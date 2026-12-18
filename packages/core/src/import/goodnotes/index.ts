@@ -272,6 +272,7 @@ export function parseGoodnotes(bytes: Uint8Array, limits: GoodnotesLimits = DEFA
     files = unzipSync(bytes, {
       filter: (f) => {
         count++;
+        if (f.compression === 0 && f.size !== f.originalSize) throw new GoodnotesFormatError('Invalid stored entry size');
         if (count > limits.maxEntries) throw new GoodnotesFormatError('Archive has too many entries');
         if (f.originalSize > limits.maxEntryBytes) throw new GoodnotesFormatError(`Archive entry too large: ${f.name}`);
         total += f.originalSize;

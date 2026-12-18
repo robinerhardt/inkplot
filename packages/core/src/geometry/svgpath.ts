@@ -45,7 +45,7 @@ export function parsePathData(d: string): PathSeg[] {
       else break;
     }
   };
-  const numRe = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/y;
+  const numRe = /[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/y;
   const readNum = (): number => {
     skipWs();
     numRe.lastIndex = i;

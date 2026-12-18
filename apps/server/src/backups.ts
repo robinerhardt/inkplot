@@ -73,7 +73,7 @@ export function makeArchive(files: Readonly<Record<string, Uint8Array>>, created
 /** The manifest of a backup archive, or null if it has none (only that entry is unpacked). */
 export function readManifest(zip: Uint8Array): BackupManifest | null {
   try {
-    const entries = unzipSync(zip, { filter: (f) => f.name === MANIFEST && f.originalSize < 64 * 1024 });
+    const entries = unzipSync(zip, { filter: (f) => f.name === MANIFEST && (f.compression !== 0 || f.size === f.originalSize) && f.originalSize < 64 * 1024 });
     const m = entries[MANIFEST];
     if (!m) return null;
     const parsed = JSON.parse(strFromU8(m)) as BackupManifest;

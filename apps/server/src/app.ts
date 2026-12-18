@@ -205,7 +205,9 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   /** The user's own copy of KanjiVG (CC BY-SA 3.0), imported in Settings; never shipped with InkPlot. */
   const kanjiVgFile = path.join(config.dataDir, 'kanjivg.json');
 
-  app.addHook('onSend', async (_req, reply, payload) => {
+  app.addHook('onSend', async (req, reply, payload) => {
+    // Includes lists, backup downloads and error responses. Offline copies are explicit.
+    if (req.routeOptions.url?.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Cross-Origin-Opener-Policy', 'same-origin');
@@ -318,12 +320,12 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     const f = validateKanjiVgFont(JSON.parse(await fs.readFile(kanjiVgFile, 'utf8')));
     return { source: f.source, importedAt: f.importedAt, characters: Object.keys(f.glyphs).length, attribution: f.attribution };
   });
-  /** Several megabytes: browsers revalidate it with If-None-Match instead of loading it on every start. */
+  /** Support explicit conditional requests without leaving imported data in the HTTP cache. */
   app.get('/api/kanjivg', async (req, reply) => {
     if (!existsSync(kanjiVgFile)) throw new NotFoundError('No KanjiVG import');
     const st = await fs.stat(kanjiVgFile);
     const etag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
-    reply.header('ETag', etag).header('Cache-Control', 'no-cache');
+    reply.header('ETag', etag);
     if (req.headers['if-none-match'] === etag) return reply.code(304).send();
     reply.type('application/json');
     return fs.readFile(kanjiVgFile);
@@ -382,6 +384,7 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     try {
       entries = unzipSync(new Uint8Array(body.buffer, body.byteOffset, body.byteLength), {
         filter: (f) => {
+          if (f.compression === 0 && f.size !== f.originalSize) throw new BadRequestError('Invalid stored size', 'backup-damaged');
           if (++count > BACKUP_LIMITS.maxEntries) throw new BadRequestError('Backup has too many entries', 'backup-too-large');
           if (f.originalSize > BACKUP_LIMITS.maxEntryBytes) throw new BadRequestError(`Backup entry too large: ${f.name}`, 'backup-too-large');
           total += f.originalSize;

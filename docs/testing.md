@@ -42,8 +42,8 @@ updater is separate from the workflow. A green check alone cannot verify updater
 support for SHA-256. See the [roadmap](roadmap.md) for verification status.
 
 The image job waits for both checks. It builds linux/amd64 and linux/arm64 without
-publishing, then starts an amd64 image with a read-only root and checks its user,
-health endpoint and web UI.
+publishing, then starts each architecture with a read-only root and checks its user,
+health endpoint and web UI. ARM64 runs under QEMU on the AMD64 runner.
 
 ## Screenshots
 

@@ -1,6 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { emptyBounds, extendBounds, isEmptyBounds, type Bounds } from '../geometry/index.js';
 
+// Strip non-nested parenthesis comments in a single pass. Preserve unmatched text
+// and line boundaries exactly as the previous lazy dot expression did.
+export function stripComments(line: string): string {
+  if (!line.includes('(')) return line;
+  let start = 0;
+  let open = -1;
+  const kept: string[] = [];
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (ch === '(' && open < 0) open = i;
+    else if (ch === ')' && open >= 0) {
+      kept.push(line.slice(start, open));
+      start = i + 1;
+      open = -1;
+    } else if (ch === '\r' || ch === '\n' || ch === '\u2028' || ch === '\u2029') open = -1;
+  }
+  return kept.join('') + line.slice(start);
+}
+
 export type GcodeFindingCode =
   | 'heating'
   | 'extrusion'
@@ -73,7 +92,7 @@ export function inspectGcode(text: string, opts: InspectOptions = {}): GcodeInsp
   const segments: GcodeInspection['segments'] = [];
   raw.forEach((rawLine, idx) => {
     const lineNo = idx + 1;
-    let line = rawLine.replace(/\(.*?\)/g, '');
+    let line = stripComments(rawLine);
     const semi = line.indexOf(';');
     if (semi >= 0) line = line.slice(0, semi);
     line = line.trim().toUpperCase();

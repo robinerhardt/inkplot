@@ -54,9 +54,11 @@ const MB = 1024 * 1024;
 
 /** Path data as KanjiVG writes it: commands, numbers and separators, nothing else. */
 const PATH_DATA = /^[MmLlHhVvCcSsQqTtZz0-9eE.,+\- \t\r\n]+$/;
-const KANJI_ELEMENT = /<kanji\s+id="kvg:kanji_([0-9a-fA-F]{4,6})(-[^"]*)?"\s*>([\s\S]*?)<\/kanji>/g;
-const SVG_STROKE_GROUP = /<g\b[^>]*\bid="kvg:StrokePaths_([0-9a-fA-F]{4,6})(-[^"]*)?"/;
-const PATH_TAG = /<path\b[^>]*>/g;
+// No tag may scan across the next opening bracket, even on truncated input.
+const KANJI_TAG = /<kanji\s+id="kvg:kanji_([0-9a-fA-F]{4,6})(-[^"<>]*)?"\s*>|<\/kanji>/g;
+const GROUP_TAG = /<g\b[^<>]*>/g;
+const GROUP_ID = /^kvg:StrokePaths_([0-9a-fA-F]{4,6})(-[^"]*)?$/;
+const PATH_TAG = /<path\b[^<>]*>/g;
 // eslint-disable-next-line security/detect-non-literal-regexp -- two hard-coded XML attribute names
 const ATTRIBUTE = (name: 'id' | 'd') => new RegExp(`\\s${name}="([^"]*)"`);
 const STROKE_ID = /^kvg:[0-9a-fA-F]{4,6}(?:-[^"]*?)?-s(\d+)$/;
@@ -105,14 +107,25 @@ function add(out: KanjiVgReadResult, hex: string, variant: string | undefined, b
  */
 export function readKanjiVg(text: string, into?: KanjiVgReadResult): KanjiVgReadResult {
   const out = into ?? { glyphs: new Map(), variants: 0, rejected: [] };
+  let open: RegExpMatchArray | undefined;
   let found = false;
-  for (const m of text.matchAll(KANJI_ELEMENT)) {
-    found = true;
-    add(out, m[1]!, m[2], m[3]!);
+  for (const tag of text.matchAll(KANJI_TAG)) {
+    if (tag[1]) {
+      open = tag;
+      found = true;
+    } else if (open) {
+      add(out, open[1]!, open[2], text.slice(open.index! + open[0].length, tag.index));
+      open = undefined;
+    }
   }
   if (!found) {
-    const g = SVG_STROKE_GROUP.exec(text);
-    if (g) add(out, g[1]!, g[2], text);
+    for (const [tag] of text.matchAll(GROUP_TAG)) {
+      const group = GROUP_ID.exec(ATTRIBUTE('id').exec(tag)?.[1] ?? '');
+      if (group) {
+        add(out, group[1]!, group[2], text);
+        break;
+      }
+    }
   }
   return out;
 }
@@ -147,17 +160,18 @@ export function readKanjiVgFile(bytes: Uint8Array, limits: Pick<typeof KANJIVG_L
   if (bytes[0] === 0x1f && bytes[1] === 0x8b) return readKanjiVg(strFromU8(gunzipLimited(bytes, limits.maxUnpackedBytes)), out);
   if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
     let total = 0;
-    let tooLarge = false;
+    let count = 0;
     const files = unzipSync(bytes, {
       filter: (f) => {
+        if (++count > 100_000) throw new ValidationError(['Too many archive entries']);
+        if (f.compression === 0 && f.size !== f.originalSize) throw new ValidationError(['Invalid stored entry size']);
         const base = f.name.split('/').pop() ?? '';
         if (!/\.(svg|xml)$/i.test(base) || f.name.includes('..')) return false;
         total += f.originalSize;
-        if (total > limits.maxUnpackedBytes) tooLarge = true;
-        return !tooLarge;
+        if (total > limits.maxUnpackedBytes) throw new KanjiVgLimitError('too-large', Math.round(limits.maxUnpackedBytes / MB));
+        return true;
       },
     });
-    if (tooLarge) throw new KanjiVgLimitError('too-large', Math.round(limits.maxUnpackedBytes / MB));
     for (const [, data] of Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1))) readKanjiVg(strFromU8(data), out);
     return out;
   }

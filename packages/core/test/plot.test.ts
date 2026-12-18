@@ -288,6 +288,10 @@ describe('printer profiles', () => {
 });
 
 describe('G-code inspection', () => {
+  it('keeps safety findings across multiple comments and unfinished lines', () => {
+    const r = inspectGcode('(note) M104 (heater) S210' + '('.repeat(5000));
+    expect(r.findings.some(f => f.code === 'heating' && f.severity === 'danger')).toBe(true);
+  });
   it('flags dangerous commands and tracks bounds in absolute and relative mode', () => {
     const r = inspectGcode('G28\nM104 S210 ; heat\nG1 X10 Y10 E5\nG91\nG1 X5\nT1\nM600\nG90\nG1 Z2 F600');
     const codes = r.findings.map((f) => f.code);
