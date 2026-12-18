@@ -2,22 +2,26 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Pause, Play, RotateCcw, Waypoints } from 'lucide-react';
 import {
+  buildJob,
   buildProgram,
   calibrationStatus,
   CalibrationRequiredError,
   checkProgramSafety,
   documentSignatures,
   exportGcode,
+  exportGcodeJob,
   exportPlotPdf,
   exportPlotSvg,
   pageFileName,
   plotPage,
   SafetyError,
+  segmentAt,
   zipFiles,
   simulate,
   type GeometryWarning,
   type InkDocument,
   type PagePlot,
+  type PlotPath,
   type PlotProgram,
   type PrinterProfile,
   type SafetyReport,
@@ -27,7 +31,7 @@ import { api, downloadBlob, safeFilename } from '../api';
 import { formatDuration, formatNumber, useLang, useT } from '../i18n';
 import { navigate, useApp } from '../store';
 import { calibrationTodo, safetyMessage } from '../messages';
-import { Empty, errorMessage, Notice, Seg, useToast } from '../ui';
+import { Empty, errorMessage, Notice, NumField, Seg, useToast } from '../ui';
 
 interface Computed {
   program: PlotProgram | null;
@@ -39,6 +43,9 @@ interface Computed {
   pathCount: number;
   paths: PagePlot['paths'];
   pens: PagePlot['pens'];
+  /** Continuing an interrupted plot: the first stroke plotted, and the strokes already on paper. */
+  startAt: number;
+  done: PlotPath[];
 }
 
 type ExportKind = 'svg' | 'pdf' | 'dryrun' | 'gcode';
@@ -56,12 +63,16 @@ export function PlotPage({ id }: { id?: string }) {
   const [optimize, setOptimize] = useState(true);
   const [showTravel, setShowTravel] = useState(true);
   const [scope, setScope] = useState<'page' | 'all'>('page');
+  const [sheetFile, setSheetFile] = useState<'one' | 'zip'>('one');
+  const [resume, setResume] = useState(false);
+  const [startAt, setStartAt] = useState(0);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!docId) return;
     setDoc(null);
     setPageIndex(0);
+    setStartAt(0);
     api.documents
       .get(docId)
       .then(setDoc)
@@ -86,6 +97,7 @@ export function PlotPage({ id }: { id?: string }) {
     const plot = plotPage(doc, pageIndex, app.resolver, { optimize });
     const paths = plot.paths;
     const page = doc.pages[pageIndex]!;
+    const from = resume ? Math.min(startAt, paths.length) : 0;
     let program: PlotProgram | null = null;
     let buildError: string | null = null;
     let safety: SafetyReport | null = null;
@@ -93,7 +105,12 @@ export function PlotPage({ id }: { id?: string }) {
       // With a printer that has placement data the program is in machine coordinates (exactly what is exported);
       // otherwise a page-coordinate preview program is used for the simulation only.
       const usable = printer && calib && !calib.missingValues.includes('paper.origin') && !calib.missingValues.includes('pen.offset') && !calib.missingValues.includes('pen.zUp');
-      program = buildProgram(paths, plot.pens, usable ? printer : null, { preview: !usable, dryRun: !!usable && calib.missingValues.includes('pen.zDown') });
+      program = buildProgram(paths, plot.pens, usable ? printer : null, {
+        preview: !usable,
+        dryRun: !!usable && calib.missingValues.includes('pen.zDown'),
+        startAt: from,
+        holder: penInHolder(doc),
+      });
       if (usable && printer) safety = checkProgramSafety(program, printer, { page });
     } catch (e) {
       buildError = errorMessage(e);
@@ -108,8 +125,10 @@ export function PlotPage({ id }: { id?: string }) {
       pathCount: paths.length,
       paths,
       pens: plot.pens,
+      startAt: from,
+      done: paths.slice(0, from),
     };
-  }, [doc, pageIndex, optimize, printer, calib, app.resolver]);
+  }, [doc, pageIndex, optimize, printer, calib, app.resolver, resume, startAt]);
 
   const signatures = useMemo(() => (doc ? documentSignatures(doc) : []), [doc]);
 
@@ -141,10 +160,14 @@ export function PlotPage({ id }: { id?: string }) {
         ? t('plot.exportBlocked', { issues: e.report.issues.filter((i) => i.severity === 'error').map((i) => safetyMessage(t, lang, i)).join('; ') })
         : errorMessage(e);
 
+  /** Where a page's G-code starts: the chosen stroke on the page being continued, else the first. */
+  const startFor = (index: number) => (resume && index === pageIndex ? startAt : 0);
+  const labelOf = (index: number) => doc.pages[index]!.name ?? t('editor.page', { n: index + 1 });
+
   /** G-code for one page; throws SafetyError / CalibrationRequiredError like the single export. */
   const gcodeFor = (plot: Pick<PagePlot, 'paths' | 'pens'>, index: number, dryRun: boolean) => {
     const pg = doc.pages[index]!;
-    const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun });
+    const program = buildProgram(plot.paths, plot.pens, printer!, { dryRun, startAt: startFor(index), holder: penInHolder(doc) });
     return exportGcode(program, printer!, { page: pg }, { documentName: doc.name, pageLabel: pg.name ?? t('editor.page', { n: index + 1 }) });
   };
 
@@ -184,26 +207,53 @@ export function PlotPage({ id }: { id?: string }) {
       toast(t('plot.exportedPages', { file, n: plots.length }));
       return;
     }
-    if (kind !== 'svg' && !printer) return;
-    const used = plots.filter((p) => p.paths.length);
-    const files: { name: string; data: string }[] = [];
-    for (const plot of used) {
-      const label = doc.pages[plot.index]!.name ?? t('editor.page', { n: plot.index + 1 });
+    const gcode = kind === 'gcode' || kind === 'dryrun';
+    if (gcode && !printer) return;
+    // Continuing an interrupted plot: the pages before this one are done, and so is the start of this one.
+    const wanted = gcode && resume ? plots.filter((p) => p.index >= pageIndex) : plots;
+    const used = wanted.filter((p) => p.paths.length > (gcode ? startFor(p.index) : 0));
+    const empty = wanted.filter((p) => !used.includes(p)).map((p) => labelOf(p.index));
+    if (!used.length) {
+      toast(t('plot.nothingToExport'), 'err');
+      return;
+    }
+    const dry = kind === 'dryrun';
+    if (gcode && sheetFile === 'one') {
+      let sheets: { program: PlotProgram; ctx: { page: InkDocument['pages'][number] }; label: string }[] = [];
       try {
-        files.push(
-          kind === 'svg'
-            ? { name: pageFileName(name, plot.index, doc.pages.length, 'svg'), data: exportPlotSvg(plot.paths, plot.pens, doc.pages[plot.index]!, `${doc.name} – ${label}`) }
-            : { name: pageFileName(`${name}${kind === 'dryrun' ? '-dryrun' : ''}`, plot.index, doc.pages.length, 'gcode'), data: gcodeFor(plot, plot.index, kind === 'dryrun') },
+        const programs = buildJob(
+          used.map((p) => ({ paths: p.paths, pens: p.pens, pageIndex: p.index, startAt: startFor(p.index) })),
+          printer!,
+          { dryRun: dry, holder: penInHolder(doc) },
         );
+        sheets = programs.map((program, k) => ({ program, ctx: { page: doc.pages[used[k]!.index]! }, label: labelOf(used[k]!.index) }));
+        const file = `${name}${dry ? '-dryrun' : ''}.gcode`;
+        downloadBlob(exportGcodeJob(sheets, printer!, { documentName: doc.name }), file, 'text/x-gcode');
+        toast(t('plot.exportedSheets', { file, n: sheets.length }));
       } catch (e) {
-        toast(t('plot.pageFailed', { page: label, message: failure(e) }), 'err');
+        const page = e instanceof SafetyError ? sheets[e.sheet]?.label : undefined;
+        toast(page ? t('plot.pageFailed', { page, message: failure(e) }) : failure(e), 'err');
         return;
       }
+    } else {
+      const files: { name: string; data: string }[] = [];
+      for (const plot of used) {
+        const label = labelOf(plot.index);
+        try {
+          files.push(
+            kind === 'svg'
+              ? { name: pageFileName(name, plot.index, doc.pages.length, 'svg'), data: exportPlotSvg(plot.paths, plot.pens, doc.pages[plot.index]!, `${doc.name} – ${label}`) }
+              : { name: pageFileName(`${name}${dry ? '-dryrun' : ''}`, plot.index, doc.pages.length, 'gcode'), data: gcodeFor(plot, plot.index, dry) },
+          );
+        } catch (e) {
+          toast(t('plot.pageFailed', { page: label, message: failure(e) }), 'err');
+          return;
+        }
+      }
+      const file = `${name}${dry ? '-dryrun' : ''}-${kind === 'svg' ? 'svg' : 'gcode'}.zip`;
+      downloadBlob(zipFiles(files), file, 'application/zip');
+      toast(t('plot.exportedPages', { file, n: files.length }));
     }
-    const file = `${name}${kind === 'dryrun' ? '-dryrun' : ''}-${kind === 'svg' ? 'svg' : 'gcode'}.zip`;
-    downloadBlob(zipFiles(files), file, 'application/zip');
-    toast(t('plot.exportedPages', { file, n: files.length }));
-    const empty = plots.filter((p) => !p.paths.length).map((p) => doc.pages[p.index]!.name ?? t('editor.page', { n: p.index + 1 }));
     if (empty.length) toast(t('plot.emptyLeftOut', { pages: empty.join(', ') }));
   };
 
@@ -213,6 +263,8 @@ export function PlotPage({ id }: { id?: string }) {
   const errors = computed.safety?.issues.filter((i) => i.severity === 'error') ?? [];
   const canPlot = !!printer && !!calib?.ready && errors.length === 0 && !computed.buildError;
   const canDryRun = !!printer && !!calib?.dryRunReady && !computed.buildError && errors.every((e) => e.code !== 'machine-bounds' && e.code !== 'paper-bounds' && e.code !== 'park-bounds');
+  /** Strokes the G-code of this page would draw (fewer when continuing an interrupted plot). */
+  const remaining = computed.pathCount - computed.startAt;
   const warningSummary = summarizeWarnings(computed.warnings, t);
 
   return (
@@ -244,7 +296,14 @@ export function PlotPage({ id }: { id?: string }) {
               </label>
               <label className="field">
                 <span>{t('plot.page')}</span>
-                <select className="input" value={pageIndex} onChange={(e) => setPageIndex(Number(e.currentTarget.value))}>
+                <select
+                  className="input"
+                  value={pageIndex}
+                  onChange={(e) => {
+                    setPageIndex(Number(e.currentTarget.value));
+                    setStartAt(0);
+                  }}
+                >
                   {doc.pages.map((p, i) => (
                     <option key={p.id} value={i}>
                       {p.name ?? t('editor.page', { n: i + 1 })}
@@ -277,6 +336,30 @@ export function PlotPage({ id }: { id?: string }) {
                 <input type="checkbox" checked={showTravel} onChange={(e) => setShowTravel(e.currentTarget.checked)} />
                 {t('plot.showTravel')}
               </label>
+              <label className="check">
+                <input type="checkbox" checked={resume} onChange={(e) => setResume(e.currentTarget.checked)} data-testid="resume" />
+                {t('plot.resume')}
+              </label>
+              {resume && computed.pathCount > 0 && (
+                <>
+                  <div className="field">
+                    <span>
+                      {t('plot.resumeFrom')} (1–{computed.pathCount})
+                    </span>
+                    <NumField
+                      value={Math.min(startAt, computed.pathCount - 1) + 1}
+                      min={1}
+                      max={computed.pathCount}
+                      step={1}
+                      digits={0}
+                      onChange={(v) => v !== null && setStartAt(Math.max(0, Math.min(Math.round(v) - 1, computed.pathCount - 1)))}
+                    />
+                  </div>
+                  <p className="faint" style={{ fontSize: 12, margin: 0 }}>
+                    {t('plot.resumeHint')} {t('plot.resumeOnlyGcode')}
+                  </p>
+                </>
+              )}
             </div>
 
             {stats && (
@@ -336,20 +419,32 @@ export function PlotPage({ id }: { id?: string }) {
                 <button className="btn" onClick={() => run('pdf')} disabled={!all && !computed.pathCount} data-testid="export-pdf">
                   <Download size={15} /> {t('plot.exportPdf')}
                 </button>
-                <button className="btn" disabled={!printer || !calib?.dryRunReady || (!all && (!canDryRun || !computed.pathCount))} onClick={() => run('dryrun')} title={t('plot.dryRunHint')} data-testid="export-dryrun">
+                <button className="btn" disabled={!printer || !calib?.dryRunReady || (!all && (!canDryRun || !remaining))} onClick={() => run('dryrun')} title={t('plot.dryRunHint')} data-testid="export-dryrun">
                   <Download size={15} /> {t('plot.exportDryRun')}
                 </button>
-                <button className="btn primary" disabled={!printer || !calib?.ready || (!all && (!canPlot || !computed.pathCount))} onClick={() => run('gcode')} data-testid="export-gcode">
+                <button className="btn primary" disabled={!printer || !calib?.ready || (!all && (!canPlot || !remaining))} onClick={() => run('gcode')} data-testid="export-gcode">
                   <Download size={15} /> {t('plot.exportGcode')}
                 </button>
               </div>
+              {all && (
+                <Seg
+                  label={t('plot.sheets')}
+                  value={sheetFile}
+                  onChange={setSheetFile}
+                  options={[
+                    { value: 'one', label: t('plot.sheetsOne') },
+                    { value: 'zip', label: t('plot.sheetsZip') },
+                  ]}
+                />
+              )}
               <p className="faint" style={{ fontSize: 12 }}>
-                {all ? `${t('plot.batchHint')} ` : ''}
+                {all ? `${t('plot.batchHint')} ${t(sheetFile === 'one' ? 'plot.sheetsOneHint' : 'plot.sheetsZipHint')} ` : ''}
+                {all && resume ? `${t('plot.resumePages')} ` : ''}
                 {t('plot.pdfHint')} {t('plot.dryRunHint')}
               </p>
             </div>
           </div>
-          <Simulator sim={computed.sim} page={page} showTravel={showTravel} pens={doc.pens} />
+          <Simulator sim={computed.sim} page={page} showTravel={showTravel} pens={doc.pens} done={computed.done} onContinue={resume ? setStartAt : undefined} />
         </div>
       </div>
     </div>
@@ -386,7 +481,23 @@ function Stat({ k, v }: { k: string; v: string }) {
 
 const SPEEDS = [1, 4, 16, 64];
 
-function Simulator({ sim, page, showTravel, pens }: { sim: Simulation | null; page: { width: number; height: number }; showTravel: boolean; pens: InkDocument['pens'] }) {
+function Simulator({
+  sim,
+  page,
+  showTravel,
+  pens,
+  done = [],
+  onContinue,
+}: {
+  sim: Simulation | null;
+  page: { width: number; height: number };
+  showTravel: boolean;
+  pens: InkDocument['pens'];
+  /** Strokes already on paper (continuing an interrupted plot), drawn pale. */
+  done?: readonly PlotPath[];
+  /** Offers to continue from the first stroke the playhead has not finished. */
+  onContinue?: (path: number) => void;
+}) {
   const t = useT();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -459,6 +570,17 @@ function Simulator({ sim, page, showTravel, pens }: { sim: Simulation | null; pa
     const penWidth = new Map(pens.map((p) => [p.id, p.width]));
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    ctx.globalAlpha = 0.25;
+    for (const path of done) {
+      if (path.points.length === 0) continue;
+      ctx.strokeStyle = penColor.get(path.penId) ?? '#1f2937';
+      ctx.lineWidth = Math.max(0.6, (penWidth.get(path.penId) ?? 0.4) * k);
+      ctx.beginPath();
+      path.points.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x * k, oy + y * k) : ctx.moveTo(ox + x * k, oy + y * k)));
+      if (path.points.length === 1) ctx.lineTo(ox + path.points[0]![0] * k + 0.01, oy + path.points[0]![1] * k);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
     let cur: [number, number] | null = null;
     for (const s of sim.timeline) {
       if (s.t0 > shown) break;
@@ -490,7 +612,17 @@ function Simulator({ sim, page, showTravel, pens }: { sim: Simulation | null; pa
       ctx.arc(ox + cur[0] * k, oy + cur[1] * k, 4, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [sim, shown, size, page, showTravel, pens, time, total]);
+  }, [sim, shown, size, page, showTravel, pens, time, total, done]);
+
+  /** The first stroke not finished at the playhead: where a plot stopped there would continue. */
+  const unfinished = useMemo(() => {
+    if (!sim || !onContinue || !Number.isFinite(time) || shown >= total) return null;
+    for (let i = Math.max(0, segmentAt(sim.timeline, shown)); i < sim.timeline.length; i++) {
+      const s = sim.timeline[i]!;
+      if (s.kind === 'draw' && s.t1 > shown) return s.path;
+    }
+    return null;
+  }, [sim, onContinue, time, shown, total]);
 
   return (
     <div className="card section" style={{ padding: 12 }}>
@@ -536,6 +668,18 @@ function Simulator({ sim, page, showTravel, pens }: { sim: Simulation | null; pa
           ))}
         </select>
       </div>
+      {onContinue && (
+        <div className="btn-row" style={{ marginTop: 8 }}>
+          <button className="btn" disabled={unfinished === null} onClick={() => unfinished !== null && onContinue(unfinished)} data-testid="continue-here">
+            {t('plot.resumeHere', { n: unfinished === null ? '…' : unfinished + 1 })}
+          </button>
+        </div>
+      )}
     </div>
   );
+}
+
+/** A document with several pens asks for the first pen at the start of every file; with one pen, it is assumed to be in the holder. */
+function penInHolder(doc: InkDocument): null | undefined {
+  return doc.pens.length > 1 ? null : undefined;
 }

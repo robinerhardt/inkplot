@@ -81,6 +81,11 @@ export interface PrinterProfile {
     end: string;
     /** Inserted before a manual pen change; {pen} and {color} are substituted. */
     penChange: string;
+    /**
+     * Inserted in multi-sheet jobs, with the pen lifted and the head parked, before each new sheet;
+     * {sheet} (its number in the job) and {page} (its name) are substituted. Firmware default if absent.
+     */
+    sheetChange?: string;
     /** Machine XY where the head parks for pen changes and at the end (nozzle coordinates). */
     parkX: number;
     parkY: number;

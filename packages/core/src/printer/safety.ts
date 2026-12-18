@@ -2,7 +2,7 @@
 import { emptyBounds, extendBounds, type Bounds } from '../geometry/index.js';
 import { inspectGcode } from '../gcode/inspect.js';
 import type { PlotProgram } from '../plot/program.js';
-import { calibrationStatus } from './profile.js';
+import { calibrationStatus, sheetChangeGcode } from './profile.js';
 import type { PrinterProfile } from './types.js';
 
 export type SafetyCode =
@@ -47,8 +47,8 @@ export const SAFETY_MESSAGES = {
 export type SafetyMessageKey = keyof typeof SAFETY_MESSAGES;
 
 /** The custom G-code blocks of a printer profile that are checked. */
-export type GcodeBlock = 'start' | 'end' | 'penChange';
-const BLOCK_NAMES: Record<GcodeBlock, string> = { start: 'start', end: 'end', penChange: 'pen change' };
+export type GcodeBlock = 'start' | 'end' | 'penChange' | 'sheetChange';
+const BLOCK_NAMES: Record<GcodeBlock, string> = { start: 'start', end: 'end', penChange: 'pen change', sheetChange: 'new sheet' };
 
 export interface SafetyIssue {
   severity: 'error' | 'warning';
@@ -143,6 +143,7 @@ export function checkProgramSafety(program: PlotProgram, profile: PrinterProfile
     ['start', profile.gcode.start],
     ['end', profile.gcode.end],
     ['penChange', profile.gcode.penChange],
+    ['sheetChange', sheetChangeGcode(profile)],
   ] as const) {
     const insp = inspectGcode(text);
     for (const finding of insp.findings) {

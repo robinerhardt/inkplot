@@ -31,6 +31,18 @@ M107 ; fan off`;
 const DEFAULT_END_MARLIN = `; InkPlot end
 M84 X Y ; release X/Y motors (Z stays powered so the pen does not drop)`;
 
+/** Waits for a new sheet of paper; see {@link sheetChangeGcode}. */
+const DEFAULT_SHEET_CHANGE: Record<PrinterProfile['firmware'], string> = {
+  marlin: 'M117 Insert sheet {sheet}\nM0 Insert sheet {sheet} and press the knob',
+  klipper: 'M117 Insert sheet {sheet}\nPAUSE',
+  grbl: 'M0 (Insert sheet {sheet})',
+};
+
+/** The G-code that waits for a new sheet: the profile's own, or the default for its firmware. */
+export function sheetChangeGcode(p: Pick<PrinterProfile, 'firmware' | 'gcode'>): string {
+  return p.gcode.sheetChange ?? DEFAULT_SHEET_CHANGE[p.firmware];
+}
+
 const DEFAULT_START_GRBL = `G21 ; millimetres
 G90 ; absolute positioning`;
 
@@ -60,6 +72,7 @@ export function sidewinderX1Template(): PrinterProfile {
       start: DEFAULT_START_MARLIN,
       end: DEFAULT_END_MARLIN,
       penChange: 'M117 Insert pen: {pen}\nM0 Insert pen {pen} ({color}) and press the knob',
+      sheetChange: DEFAULT_SHEET_CHANGE.marlin,
       parkX: 10,
       parkY: 290,
     },
@@ -85,6 +98,7 @@ export function genericProfile(firmware: PrinterProfile['firmware'] = 'marlin'):
     p.paper.yDir = 1;
   }
   if (firmware === 'klipper') p.gcode.penChange = 'M117 Insert pen: {pen}\nPAUSE';
+  p.gcode.sheetChange = DEFAULT_SHEET_CHANGE[firmware];
   return p;
 }
 
@@ -162,6 +176,7 @@ export function validatePrinterProfile(data: unknown): PrinterProfile {
     c.str('$.gcode.start', d.gcode.start, 20_000);
     c.str('$.gcode.end', d.gcode.end, 20_000);
     c.str('$.gcode.penChange', d.gcode.penChange, 5_000);
+    c.optStr('$.gcode.sheetChange', d.gcode.sheetChange, 5_000);
     c.num('$.gcode.parkX', d.gcode.parkX, -5000, 5000);
     c.num('$.gcode.parkY', d.gcode.parkY, -5000, 5000);
   }

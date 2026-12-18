@@ -26,7 +26,7 @@ export function gcodeFindingName(t: TFunc, code: GcodeFindingCode | string): str
   return translated(t, `gcode.finding.${code}`, code);
 }
 
-const BLOCKS: Record<string, MessageKey> = { start: 'printers.start', end: 'printers.end', penChange: 'printers.penChange' };
+const BLOCKS: Record<string, MessageKey> = { start: 'printers.start', end: 'printers.end', penChange: 'printers.penChange', sheetChange: 'printers.sheetChange' };
 /** Counts and line numbers stay plain integers; measurements use the language's decimal separator. */
 const PLAIN = new Set(['n', 'line']);
 

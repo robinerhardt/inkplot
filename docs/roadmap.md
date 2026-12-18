@@ -138,9 +138,9 @@ need the writer's own samples.
 | Multiple printer, pen and paper profiles | Partial | Printer profiles; pens are per document; no paper profiles |
 | Calibration test patterns | Verified in browser | One combined test page |
 | Plot duration estimates | Tested | Acceleration, junction-deviation cornering and look-ahead, from the printer profile (`plot/motion.ts`); pen changes and USB transfer limits are not counted. Not compared with a stopwatch on a real printer yet |
-| Manual pen changes for multi-colour documents | Tested | Pause with a message |
-| Multi-page plotting queues | Missing | |
-| Safe interruption and recovery | Missing | |
+| Manual pen changes for multi-colour documents | Tested | Pause with a message; in multi-page files the pen carries over from sheet to sheet |
+| Multi-page plotting queues | Verified in browser | One G-code file for several pages: the head parks and the printer waits for each new sheet (profile's **New sheet** G-code), or one file per page as a ZIP ([plotting.md](plotting.md)). Not yet run on a printer; whether the X1's stock display resumes from `M0` is unverified |
+| Safe interruption and recovery | Partial | Recovery is verified in browser: continue an interrupted plot from any stroke, picked on the preview; every stroke is numbered in the G-code. The interruption itself happens on the printer, and [plotting.md](plotting.md) explains what stopping can do. Pausing or stopping from InkPlot needs the printer integrations |
 | OctoPrint and Moonraker integrations (off by default) | Missing | |
 | Strict G-code validation, calibration requirement, bounds checks | Tested | |
 

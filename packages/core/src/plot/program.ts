@@ -26,8 +26,12 @@ export interface PlotProgram {
   motion?: MotionLimits;
   pens: Pen[];
   dryRun: boolean;
-  /** The source paths (page mm) in the order they are plotted. */
+  /** The source paths (page mm) in the order they are plotted; `down` and `draw` ops refer to them by index. */
   paths: PlotPath[];
+  /** Index of the first path that is plotted; the ones before it were left out (continuing an interrupted plot). */
+  startAt: number;
+  /** The pen in the holder once the program has run (null: unknown). */
+  penAtEnd: string | null;
   start: Vec2;
 }
 
@@ -86,6 +90,17 @@ export interface BuildOptions {
   preview?: boolean;
   /** Emit a page marker (multi-page jobs). */
   pageIndex?: number;
+  /**
+   * Leave out the paths before this index, to continue an interrupted plot. Ops keep the original
+   * path numbers, so a second interruption can be continued the same way.
+   */
+  startAt?: number;
+  /**
+   * The pen already in the holder (multi-sheet jobs; null: unknown). A pen change is emitted before
+   * the first path that needs another pen. Left out, the first path's pen is assumed to be in the
+   * holder unless the program uses several pens.
+   */
+  holder?: string | null;
 }
 
 /**
@@ -105,11 +120,13 @@ export function buildProgram(paths: readonly PlotPath[], pens: readonly Pen[], p
   const penById = new Map(pens.map((p) => [p.id, p]));
   const ops: PlotOp[] = [];
   if (opts.pageIndex !== undefined) ops.push({ k: 'page', index: opts.pageIndex });
-  const distinctPens = new Set(paths.map((p) => p.penId));
-  let currentPen: string | null = distinctPens.size > 1 ? null : (paths[0]?.penId ?? null);
+  const startAt = Math.max(0, Math.min(Math.floor(opts.startAt ?? 0), paths.length));
+  const plotted = paths.slice(startAt).filter((p) => p.points.length > 0);
+  const distinctPens = new Set(plotted.map((p) => p.penId));
+  let currentPen: string | null = opts.holder !== undefined ? opts.holder : distinctPens.size > 1 ? null : (plotted[0]?.penId ?? null);
   let down = false;
   paths.forEach((path, i) => {
-    if (path.points.length === 0) return;
+    if (i < startAt || path.points.length === 0) return;
     if (path.penId !== currentPen) {
       if (down) {
         ops.push({ k: 'up' });
@@ -146,6 +163,33 @@ export function buildProgram(paths: readonly PlotPath[], pens: readonly Pen[], p
     pens: [...distinctPens].map((id) => penById.get(id) ?? { id, name: id, color: '#000000', width: 0.4 }),
     dryRun: !!opts.dryRun,
     paths: [...paths],
+    startAt,
+    penAtEnd: currentPen,
     start: [0, 0],
   };
+}
+
+/** The paths of one sheet in a multi-sheet job. */
+export interface SheetPaths {
+  paths: readonly PlotPath[];
+  pens: readonly Pen[];
+  pageIndex: number;
+  /** Continue an interrupted plot at this path. */
+  startAt?: number;
+}
+
+/**
+ * One program per sheet of a job. The pen in the holder carries over from sheet to sheet, so a pen
+ * change is asked for only where the next stroke needs another pen. `holder` is the pen in the holder
+ * before the first sheet; left out, the first pen is asked for at the start if the job uses several.
+ */
+export function buildJob(sheets: readonly SheetPaths[], profile: PrinterProfile | null, opts: Pick<BuildOptions, 'dryRun' | 'preview' | 'holder'> = {}): PlotProgram[] {
+  const used = new Set<string>();
+  for (const s of sheets) for (const p of s.paths.slice(Math.max(0, s.startAt ?? 0))) if (p.points.length) used.add(p.penId);
+  let holder: string | null | undefined = opts.holder !== undefined ? opts.holder : used.size > 1 ? null : undefined;
+  return sheets.map((s) => {
+    const program = buildProgram(s.paths, s.pens, profile, { ...opts, pageIndex: s.pageIndex, startAt: s.startAt, holder });
+    if (program.ops.some((o) => o.k === 'down')) holder = program.penAtEnd;
+    return program;
+  });
 }

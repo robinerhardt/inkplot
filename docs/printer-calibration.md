@@ -90,6 +90,8 @@ nozzle = paperOrigin + direction × pagePosition − penOffset
 | Bed / limits | 300 × 300 mm, Z 0–50 mm (narrow these in step 8) |
 | Park position | X 10, Y 290 (lift 5 mm, then move) |
 | Pen change | `M0` pause with a message on the display |
+| New sheet (multi-page files) | `M0` pause with a message on the display |
+| Acceleration / cornering (time estimate only) | 500 mm/s² XY, 100 mm/s² Z, junction deviation 0.013 mm (Marlin's default); read yours with `M503` |
 
 These values come from typical passive pen-holder setups, not from a measured machine.
 

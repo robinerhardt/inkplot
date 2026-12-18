@@ -12,6 +12,7 @@ import {
   inspectGcode,
   newId,
   REQUIRED_FOR_PLOT,
+  sheetChangeGcode,
   sidewinderX1Template,
   validatePrinterProfile,
   ValidationError,
@@ -211,13 +212,14 @@ function PrinterEditor({ id }: { id: string }) {
   };
 
   const firstOpen = CALIBRATION_STEPS.find((s) => !p.calibration[s]?.done);
-  const gcodeBlock = (key: 'start' | 'end' | 'penChange', label: string) => {
-    const insp = inspectGcode(p.gcode[key]);
+  const gcodeBlock = (key: 'start' | 'end' | 'penChange' | 'sheetChange', label: string) => {
+    const value = key === 'sheetChange' ? sheetChangeGcode(p) : p.gcode[key];
+    const insp = inspectGcode(value);
     const bad = insp.findings.filter((f) => f.severity !== 'info' && !(f.code === 'homing' && p.allowHoming));
     return (
       <label className="field">
         <span>{label}</span>
-        <textarea className="input mono" rows={key === 'penChange' ? 3 : 4} spellCheck={false} value={p.gcode[key]} onChange={(e) => {
+        <textarea className="input mono" rows={key === 'penChange' || key === 'sheetChange' ? 3 : 4} spellCheck={false} value={value} onChange={(e) => {
           const v = e.currentTarget.value;
           upd((x) => ({ ...x, gcode: { ...x.gcode, [key]: v } }));
         }} />
@@ -384,6 +386,8 @@ function PrinterEditor({ id }: { id: string }) {
         {gcodeBlock('start', t('printers.start'))}
         {gcodeBlock('end', t('printers.end'))}
         {gcodeBlock('penChange', t('printers.penChange'))}
+        {gcodeBlock('sheetChange', t('printers.sheetChange'))}
+        <p className="muted" style={{ fontSize: 13, marginTop: -6 }}>{t('printers.sheetChangeHint')}</p>
         <div className="field" style={{ maxWidth: 320 }}>
           <span>{t('printers.park')}</span>
           <div className="grid2">

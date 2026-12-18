@@ -79,6 +79,13 @@ scramble or reverse strokes inside a word.
 The IR is a flat list of machine-space operations, `travel`, `penDown`, `draw`,
 `penUp`, `toolChange`, `pause` and `pageBreak`, each carrying feed rates. The IR is
 dialect-neutral. The exporters only translate syntax and start/end blocks.
+`buildProgram` can start at any path (`startAt`, to continue an interrupted plot; ops keep
+the original path numbers, which the G-code repeats as `; stroke n/total`) and be told which
+pen is already in the holder. `buildJob` builds one program per sheet and carries the pen
+from sheet to sheet; `exportGcodeJob` checks every sheet like a single page and writes one
+file that parks and waits for a new sheet between them. Document text that ends up in
+comments or pause messages is reduced to one line, so a name can never start a command.
+
 `simulate(program)` computes timing, distances, pen lifts and pen changes, and
 produces the timeline the Plot Studio animates. Timing follows the firmware planner
 (`plot/motion.ts`): trapezoidal speed profiles at the profile's acceleration,
