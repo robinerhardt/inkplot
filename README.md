@@ -51,9 +51,10 @@ passive pen holder; the pen is lifted with the Z axis.
 docker compose up -d --build
 ```
 
-Then open http://localhost:8787. Data is stored in `./inkplot-data`. InkPlot has no
-login, so the Compose file only listens on localhost. See [docs/security.md](docs/security.md)
-before exposing it. The image is built for `linux/amd64` and `linux/arm64` (TrueNAS
+Then open http://localhost:8787. Data is stored in `./inkplot-data`. Without a
+password InkPlot has no login, so the Compose file only listens on localhost. To use it
+from other devices, set `INKPLOT_PASSWORD` or put it behind a reverse proxy that asks
+for a login; [docs/security.md](docs/security.md) explains both. The image is built for `linux/amd64` and `linux/arm64` (TrueNAS
 SCALE, Raspberry Pi, Apple Silicon); configuration options are in [.env.example](.env.example).
 
 On Linux hosts the container runs as uid 1000: create `./inkplot-data` owned by that

@@ -30,6 +30,7 @@ import {
   type SignatureSummary,
 } from '@inkplot/core';
 import { LinkError, registerLinkRoutes } from './links.js';
+import { registerAuth } from './auth.js';
 import { BadRequestError, ConflictError, etagOf, JsonCollection, NotFoundError, writeFileAtomic } from './store.js';
 
 export interface AppConfig {
@@ -46,6 +47,12 @@ export interface AppConfig {
   backupLimits?: Partial<BackupLimits>;
   /** Hosts of OctoPrint / Moonraker servers InkPlot may contact (INKPLOT_PRINTER_HOSTS); empty or absent: printer connections are off. */
   printerHosts?: readonly string[];
+  /** Login password (INKPLOT_PASSWORD / INKPLOT_PASSWORD_FILE); null or absent: no login. */
+  password?: string | null;
+  /** Proxies whose X-Forwarded-* headers are believed (INKPLOT_TRUST_PROXY); none by default. */
+  trustProxy?: boolean | readonly string[];
+  /** Clock for login sessions and limits (tests). */
+  now?: () => number;
 }
 
 export interface Settings {
@@ -115,7 +122,9 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
   const app = Fastify({
     logger: config.logger ?? false,
     bodyLimit: config.bodyLimit ?? 64 * 1024 * 1024,
-    trustProxy: true,
+    // Behind a reverse proxy the client's address and scheme come from X-Forwarded-*, which any
+    // client can send: only proxies named in INKPLOT_TRUST_PROXY are believed.
+    trustProxy: typeof config.trustProxy === 'boolean' ? config.trustProxy : config.trustProxy?.length ? [...config.trustProxy] : false,
   });
   await fs.mkdir(config.dataDir, { recursive: true, mode: 0o700 });
 
@@ -185,6 +194,9 @@ export async function buildApp(config: AppConfig): Promise<FastifyInstance> {
     if (origin === undefined) return;
     if (!sameOrigin(origin, req.host)) return reply.code(403).send({ error: 'cross-site', message: 'Changes are only accepted from InkPlot itself' });
   });
+
+  // Optional login; before any route, so every /api/ route is covered.
+  await registerAuth(app, { dataDir: config.dataDir, password: config.password ?? null, ...(config.now ? { now: config.now } : {}) });
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof LinkError) return reply.code(err.status).send({ error: err.code, params: err.params, message: err.message, ...(err.issues ? { issues: err.issues } : {}) });

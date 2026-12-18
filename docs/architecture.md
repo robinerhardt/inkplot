@@ -214,6 +214,14 @@ path) that browsers mark as cross-site: `Sec-Fetch-Site` must be `same-origin` o
 neither header (scripts, curl) are let through. Direct USB/serial control (Web Serial)
 is not implemented.
 
+The optional login (`apps/server/src/auth.ts`) is a second `onRequest` hook, registered
+before any route. It checks the matched route pattern (`req.routeOptions.url`), not the
+raw path, so every `/api/` route except health and the login routes needs a session
+cookie. Sessions are kept in memory and in `auth-sessions.json` as SHA-256 hashes. The
+web app's `AuthGate` (`components/Auth.tsx`) asks for the password before the app
+loads, and in a dialog when a request answers `auth-required` later.
+`X-Forwarded-*` headers are believed only from the proxies in `INKPLOT_TRUST_PROXY`.
+
 ## Extension points
 
 - `Importer` interface (`detect(bytes, name)`, `import(bytes, options)`).

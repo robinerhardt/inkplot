@@ -84,6 +84,8 @@ async function send<T>(method: string, url: string, body?: unknown, headers: Rec
   }
   if (!res.ok) {
     const d = (data && typeof data === 'object' ? data : {}) as { error?: unknown; message?: unknown; issues?: unknown; params?: unknown };
+    // The server asks for a login (none yet, or it ended): the app shows the login form.
+    if (res.status === 401 && d.error === 'auth-required') window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
     throw new ApiError(
       res.status,
       typeof d.message === 'string' ? d.message : `Request failed (${res.status})`,
@@ -93,6 +95,35 @@ async function send<T>(method: string, url: string, body?: unknown, headers: Rec
     );
   }
   return { data: data as T, etag, status: res.status };
+}
+
+/** Fired when the server answers "log in first"; and once a login succeeded. */
+export const AUTH_REQUIRED_EVENT = 'inkplot:auth-required';
+export const AUTH_RESTORED_EVENT = 'inkplot:auth-restored';
+
+export interface AuthStatus {
+  /** The server asks for a password. */
+  enabled: boolean;
+  loggedIn: boolean;
+}
+
+/**
+ * Logging out on a shared device: InkPlot's copies on it go, unsent changes included. Only the
+ * language and the theme stay, so the login page is shown as before.
+ */
+export async function forgetDevice(): Promise<void> {
+  await offline.forget();
+  try {
+    const kept = JSON.parse(localStorage.getItem('inkplot.settings') ?? '{}') as Partial<Settings>;
+    localStorage.setItem('inkplot.settings', JSON.stringify({ language: kept.language, theme: kept.theme }));
+  } catch {
+    localStorage.removeItem('inkplot.settings');
+  }
+  try {
+    localStorage.removeItem('inkplot.lastDocument');
+  } catch {
+    // Storage unavailable: nothing was kept there.
+  }
 }
 
 function isParams(v: unknown): v is Record<string, string | number> {
@@ -248,6 +279,13 @@ export const api = {
   getSettings: () => request<Settings>('GET', 'api/settings'),
   /** Saved on this device until the server is back, if it cannot be reached. */
   putSettings: (s: Settings) => offline.putSettings(s),
+  /** Optional login (INKPLOT_PASSWORD on the server). Straight to the server: never kept offline. */
+  auth: {
+    status: () => request<AuthStatus>('GET', 'api/auth'),
+    login: (password: string) => request<null>('POST', 'api/auth/login', { password }),
+    logout: () => request<null>('POST', 'api/auth/logout'),
+    logoutAll: () => request<null>('POST', 'api/auth/logout-all'),
+  },
   backupUrl: 'api/backup',
   /** Optional connections to OctoPrint / Moonraker, kept on the server (API keys never come back). */
   links: {

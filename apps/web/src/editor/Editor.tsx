@@ -48,7 +48,7 @@ import {
   type Page,
   type Pen,
 } from '@inkplot/core';
-import { api, ApiError } from '../api';
+import { api, ApiError, AUTH_RESTORED_EVENT } from '../api';
 import { useT } from '../i18n';
 import { navigate, useApp } from '../store';
 import { ContextMenu, Empty, errorMessage, Notice, pickFile, useToast, type MenuEntry } from '../ui';
@@ -196,6 +196,13 @@ function EditorView({ initial }: { initial: InkDocument }) {
     const h = setTimeout(() => void save(), 800);
     return () => clearTimeout(h);
   }, [state.revision, state.gestureBase, save]);
+
+  // A save refused because the login had ended: try again as soon as the user logged in.
+  useEffect(() => {
+    const retry = () => void save();
+    window.addEventListener(AUTH_RESTORED_EVENT, retry);
+    return () => window.removeEventListener(AUTH_RESTORED_EVENT, retry);
+  }, [save]);
 
   useEffect(() => {
     const before = (e: BeforeUnloadEvent) => {

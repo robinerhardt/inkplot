@@ -48,6 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError && isUnreachable(e)) return tNow('error.unreachable');
   if (e instanceof ApiError && e.status === 412) return tNow('error.changedElsewhere');
+  if (e instanceof ApiError && e.code === 'auth-required') return tNow('error.loginRequired');
   if (e instanceof Error) return e.message;
   return String(e);
 }

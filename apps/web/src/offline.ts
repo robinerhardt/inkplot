@@ -228,6 +228,13 @@ export class Offline {
     this.update({ enabled: on });
   }
 
+  /** Remove everything kept on this device, changes not yet sent included (logging out). */
+  async forget(): Promise<void> {
+    await this.store.clear();
+    this.seen.clear();
+    await this.countPending();
+  }
+
   /** How many items are kept on this device. */
   count(): Promise<number> {
     return this.store.count();
@@ -419,6 +426,8 @@ export class Offline {
             this.reached(false);
             return;
           }
+          // The login ended: nothing was refused; everything is tried again after the next login.
+          if (statusOf(err) === 401) return;
           const message = messageOf(err);
           const current = await this.store.get(e.key);
           if (current?.pending) await this.store.set({ ...current, error: message });

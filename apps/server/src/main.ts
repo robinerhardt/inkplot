@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.js';
+import { parseTrustProxy, readPassword } from './auth.js';
 import { parsePrinterHosts } from './links.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,6 +23,8 @@ const config = {
   bodyLimit: envInt('INKPLOT_MAX_UPLOAD_MB', 64) * 1024 * 1024,
   sourceUrl: process.env.INKPLOT_SOURCE_URL || undefined,
   printerHosts: parsePrinterHosts(process.env.INKPLOT_PRINTER_HOSTS),
+  password: await readPassword(process.env),
+  trustProxy: parseTrustProxy(process.env.INKPLOT_TRUST_PROXY),
 };
 
 let app: Awaited<ReturnType<typeof buildApp>>;
@@ -32,6 +35,8 @@ try {
     bodyLimit: config.bodyLimit,
     sourceUrl: config.sourceUrl,
     printerHosts: config.printerHosts,
+    password: config.password,
+    trustProxy: config.trustProxy,
     logger: process.env.INKPLOT_LOG !== 'off',
   });
 } catch (e) {
@@ -60,3 +65,7 @@ process.on('SIGINT', () => void shutdown('SIGINT'));
 await app.listen({ host: config.host, port: config.port });
 app.log.info(`InkPlot data directory: ${config.dataDir}`);
 if (config.printerHosts.length) app.log.info(`Printer connections allowed to: ${config.printerHosts.join(', ')}`);
+if (config.password) app.log.info('Login required (INKPLOT_PASSWORD).');
+else if (!['127.0.0.1', '::1', 'localhost'].includes(config.host)) {
+  app.log.warn(`No login, and listening on ${config.host}: anyone who can reach this port can use InkPlot. Set INKPLOT_PASSWORD, or put InkPlot behind a reverse proxy that asks for a login (docs/security.md).`);
+}

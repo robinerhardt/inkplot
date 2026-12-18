@@ -7,14 +7,101 @@ do not open a public issue.
 
 ## Threat model
 
-- **Deployment:** a single user or household on a trusted machine or LAN. InkPlot has
-  **no authentication**. The server listens on `127.0.0.1` by default, and the Docker
-  Compose file publishes it on localhost only. If you expose it, put it behind a
-  reverse proxy with authentication and TLS.
+- **Deployment:** a single user or household on a trusted machine or LAN. Without a
+  password InkPlot has **no login**: the server listens on `127.0.0.1` by default, and
+  the Docker Compose file publishes it on localhost only. Before exposing it, set a
+  password ([Login](#login-optional)) or put it behind a reverse proxy that asks for a
+  login, and use TLS either way.
 - **Untrusted input:** imported files (SVG, Goodnotes, images, G-code, JSON profiles,
   backup archives) may be malformed or malicious.
 - **Physical safety:** wrong G-code can crash a pen into the bed or drive an axis past
   its limits. Heating commands on a 3D printer can start a fire.
+
+## Login (optional)
+
+Set a password and InkPlot asks for it before anything loads:
+
+```bash
+INKPLOT_PASSWORD='a long passphrase'          # at least 8 characters
+# or, with Docker secrets, a file whose first line is the password:
+INKPLOT_PASSWORD_FILE=/run/secrets/inkplot_password
+```
+
+There is one password for the whole server, no user accounts. How it works:
+
+- **The password is never stored.** At start-up the server derives scrypt keys from it
+  (N = 2¹⁵, r = 8). Logins are compared in constant time.
+- **Sessions:** a login gives a random 256-bit token in a cookie that is `HttpOnly`
+  (scripts cannot read it), `SameSite=Strict` and, over HTTPS, `Secure`. The server
+  keeps only SHA-256 hashes of the tokens (`auth-sessions.json`, mode 0600, not part of
+  backups), so a copy of that file logs nobody in. Each login gets a new token.
+- **Ending sessions:** after 30 days; with *Log out* (this device) or *Log out on all
+  devices* in Settings; and for every device when the password changes, since the
+  sessions file records a key of the password they were made with.
+- **Guessing:** after 10 failed logins from one address within 15 minutes, that address
+  waits; after 100 failed logins in total, every address waits. Use a long passphrase:
+  the limits slow guessing down, they cannot make a short password safe.
+- **What needs a login:** every `/api/` route except `/api/health` and the login
+  itself, whatever the spelling of the path. The app's own files (HTML, scripts,
+  styles) are public; they hold no user data.
+- **Logging out removes this device's copies** (the offline store and cached settings;
+  the language and theme stay for the login page). Changes made without the server and
+  not yet sent are lost, and Settings warns before that. Other devices keep their copies
+  until they log out there.
+- **When a login ends while the app is open,** a dialog asks for the password on top of
+  the page. Nothing open is closed; the editor saves again after the login.
+
+### Behind a reverse proxy
+
+Terminate TLS at the proxy, and tell InkPlot which proxy it can believe, so it knows
+when a request came over HTTPS (for the `Secure` cookie) and which client sent it (for
+the login limits):
+
+```bash
+INKPLOT_TRUST_PROXY=127.0.0.1          # the proxy runs on the same host
+INKPLOT_TRUST_PROXY=172.16.0.0/12      # the proxy connects through a Docker network
+```
+
+Use the address InkPlot sees the proxy connect from; with Docker that is a container
+network, not `127.0.0.1`. `loopback`, `linklocal` and `uniquelocal` are accepted too.
+Without `INKPLOT_TRUST_PROXY`, `X-Forwarded-*` headers are ignored, since any client
+could send them. `true` believes every client: use it only if nothing but the proxy can
+reach InkPlot.
+
+The proxy can also do the login instead of InkPlot, for example with HTTP basic
+authentication or a single sign-on service such as Authelia or Authentik (forward
+authentication). Leave `INKPLOT_PASSWORD` unset then, and make sure InkPlot itself is
+reachable only through the proxy.
+
+Caddy (gets a certificate by itself):
+
+```caddyfile
+inkplot.example.com {
+	basic_auth {
+		# caddy hash-password
+		you $2a$14$…
+	}
+	reverse_proxy 127.0.0.1:8787
+}
+```
+
+nginx:
+
+```nginx
+location / {
+    auth_basic           "InkPlot";
+    auth_basic_user_file /etc/nginx/inkplot.htpasswd;   # htpasswd -c … you
+    proxy_pass           http://127.0.0.1:8787;
+    proxy_set_header     Host $host;
+    proxy_set_header     X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header     X-Forwarded-Proto $scheme;
+    client_max_body_size 64m;                           # Goodnotes files and backups
+}
+```
+
+The installed app (Add to Home Screen) and its offline copies work behind basic
+authentication too: the browser sends the credentials with every request after the
+first prompt.
 
 ## Data and privacy
 
@@ -106,6 +193,6 @@ writable.
 
 ## Known limitations
 
-- No authentication or multi-user separation (see threat model).
+- One password for everything: no user accounts, roles or separate data per user.
 - No automated browser tests yet; UI-level protections are tested by hand.
 - Dependency updates are manual; run `npm audit` before releases.

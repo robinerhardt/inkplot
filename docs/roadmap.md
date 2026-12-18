@@ -148,8 +148,8 @@ need the writer's own samples.
 
 | Requirement | Status | Notes |
 | --- | --- | --- |
-| Optional authentication; reverse-proxy authentication docs | Missing | No login; bound to localhost by default |
-| Secure session handling | Missing | |
+| Optional authentication; reverse-proxy authentication docs | Tested, verified in browser | One password (`INKPLOT_PASSWORD` or `INKPLOT_PASSWORD_FILE`); login page, a login dialog when a session ends while the app is open, log out (removes this device's copies) and log out everywhere. Caddy and nginx examples in [security.md](security.md); those were not run here |
+| Secure session handling | Tested | Random 256-bit tokens, stored hashed; `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS; 30 days; ended by logout, logout everywhere or a new password; failed logins limited per address and in total; `X-Forwarded-*` believed only from `INKPLOT_TRUST_PROXY` |
 | Automated backups, restore validation | Partial | Manual backup; restore validates everything before writing |
 | Document revision history and recovery | Partial | Deleted items go to a trash folder; no revisions |
 | Playwright end-to-end tests | Missing | |

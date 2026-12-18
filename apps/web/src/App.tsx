@@ -13,6 +13,7 @@ import { LetterPage } from './pages/Letter';
 import { EditorPage } from './editor/Editor';
 import { Logo, Wordmark } from './components/Brand';
 import { SyncReports, SyncStatus } from './components/SyncStatus';
+import { AuthGate } from './components/Auth';
 
 function Shell() {
   const app = useApp();
@@ -115,8 +116,10 @@ function LocalizedApp() {
 
 export function App() {
   return (
-    <AppProvider>
-      <LocalizedApp />
-    </AppProvider>
+    <AuthGate>
+      <AppProvider>
+        <LocalizedApp />
+      </AppProvider>
+    </AuthGate>
   );
 }

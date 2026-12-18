@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from 'react';
-import { Download, Plus, Trash2, Upload } from 'lucide-react';
+import { Download, LogOut, Plus, Trash2, Upload } from 'lucide-react';
 import { KanjiVgLimitError, kanjiVgFont, MAX_PAPER_TYPES, newId, PAPER_THICKNESS, readKanjiVgFile, type PaperType } from '@inkplot/core';
-import { api, offline, setOfflineCopies } from '../api';
+import { api, forgetDevice, offline, setOfflineCopies, type AuthStatus } from '../api';
 import { Logo, Wordmark } from '../components/Brand';
 import { formatDay, formatNumber, LANGUAGES, useLang, useT, type MessageKey } from '../i18n';
 import { getTouchMode, setTouchMode, type TouchMode } from '../pen';
@@ -33,6 +33,26 @@ export function SettingsPage() {
   const app = useApp();
   const toast = useToast();
   const confirm = useConfirm();
+  const [auth, setAuth] = useState<AuthStatus | null>(null);
+  useEffect(() => {
+    // Unknown without the server: the card is left out.
+    api.auth.status().then(setAuth, () => setAuth(null));
+  }, []);
+  const logout = async (everywhere: boolean) => {
+    const waiting = offline.state.pending > 0;
+    const label = t(everywhere ? 'settings.logoutAll' : 'settings.logout');
+    const message = `${t(everywhere ? 'settings.logoutAllConfirm' : 'settings.logoutConfirm')}${waiting ? ` ${t('settings.logoutPending')}` : ''}`;
+    if (!(await confirm(message, { danger: waiting, title: label, confirmLabel: label }))) return;
+    try {
+      await (everywhere ? api.auth.logoutAll() : api.auth.logout());
+    } catch (e) {
+      // Without the server the login cannot end: nothing is removed either.
+      toast(errorMessage(e), 'err');
+      return;
+    }
+    await forgetDevice();
+    location.reload();
+  };
   const papers = app.settings.papers ?? [];
   const setPapers = (next: PaperType[]) => {
     app.updateSettings({ papers: next }).catch((e: unknown) => toast(errorMessage(e), 'err'));
@@ -261,6 +281,27 @@ export function SettingsPage() {
           </p>
           {sync.pending > 0 && <p className="muted">{t('settings.offlinePending', { n: sync.pending })}</p>}
         </section>
+
+        {auth && (
+          <section className="card section" aria-labelledby="login-h" data-testid="login-settings">
+            <h2 id="login-h">{t('settings.login')}</h2>
+            {auth.enabled ? (
+              <>
+                <p className="muted">{t('settings.loginOn')}</p>
+                <div className="btn-row">
+                  <button className="btn" onClick={() => void logout(false)} data-testid="logout">
+                    <LogOut size={15} /> {t('settings.logout')}
+                  </button>
+                  <button className="btn" onClick={() => void logout(true)} data-testid="logout-all">
+                    {t('settings.logoutAll')}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="muted">{t('settings.loginOff')}</p>
+            )}
+          </section>
+        )}
 
         <section className="card section" aria-labelledby="data-h">
           <h2 id="data-h">{t('settings.data')}</h2>

@@ -214,8 +214,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
 }
 
 /** Applies the theme setting to <html data-theme>. */
-export function useApplyTheme(theme: Settings['theme']): void {
+/** Follow the theme setting (null: leave the page as it is). */
+export function useApplyTheme(theme: Settings['theme'] | null): void {
   useEffect(() => {
+    if (theme === null) return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches);

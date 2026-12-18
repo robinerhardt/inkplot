@@ -7,8 +7,8 @@ services:
     container_name: inkplot
     restart: unless-stopped
     ports:
-      # Bound to localhost by default. InkPlot has no login: only expose it on a
-      # network you trust (or behind a reverse proxy with authentication).
+      # Bound to localhost by default. Without INKPLOT_PASSWORD there is no login: only expose
+      # it on a network you trust, or set a password / use a reverse proxy with a login.
       - "127.0.0.1:8787:8787"
     environment:
       INKPLOT_MAX_UPLOAD_MB: "64"
@@ -17,6 +17,10 @@ services:
       # Optional OctoPrint / Moonraker connections (off unless set): hosts InkPlot may contact.
       # See docs/printer-connections.md.
       # INKPLOT_PRINTER_HOSTS: "octopi.local"
+      # Optional login (at least 8 characters), or INKPLOT_PASSWORD_FILE with a Docker secret.
+      # INKPLOT_PASSWORD: "a long passphrase"
+      # Behind a reverse proxy: the network it connects from (see docs/security.md).
+      # INKPLOT_TRUST_PROXY: "172.16.0.0/12"
     volumes:
       - ./inkplot-data:/data
     # The container runs as uid 1000; on Linux hosts create ./inkplot-data owned by that uid,
