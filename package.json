@@ -25,7 +25,8 @@
     "check:spdx": "node tools/spdx.mjs",
     "brand": "node tools/brand.mjs",
     "demo:seed": "npm run build -w @inkplot/core && node tools/demo/seed.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "demo:screenshots": "npm run build && playwright test --config=playwright.screenshots.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

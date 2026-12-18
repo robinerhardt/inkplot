@@ -24,7 +24,7 @@ npm run dev
 ```
 
 To try the handwriting features without writing samples yourself, load a synthetic
-demo profile into the running server. It is generated from the bundled Hershey script
+demo profile into a disposable local development server. It is generated from the bundled Hershey script
 font with small random deformations and synthetic timing and pressure, so it is
 nobody's handwriting:
 
@@ -39,7 +39,10 @@ npm run check
 ```
 
 That runs ESLint, the TypeScript checks, all Vitest suites, the production build and the
-SPDX header check. `node tools/spdx.mjs --fix` adds missing headers to new files.
+SPDX and [version](CHANGELOG.md) checks. `node tools/spdx.mjs --fix` adds missing headers.
+For browser changes, install the [test browsers](docs/testing.md) and run
+`npm run test:e2e` against the fresh build. Use `npm run demo:screenshots` to refresh
+the synthetic README images. Keep private data out of screenshots and reports.
 
 ## Guidelines
 

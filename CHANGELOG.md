@@ -12,6 +12,9 @@ here. Document, backup and handwriting formats have independent schema versions.
 - Improved keyboard access to layer and object selection, control names, headings and
   light and dark theme contrast. Use F2 on a layer name to rename it.
 - Removed registry publication from CI. The About screen reads the package version.
+- Fixed first-use language selection for Japanese and German browsers. Saved server
+  preferences still apply across devices.
+- Added reproducible light, dark and Japanese screenshots with synthetic writing.
 - Existing data formats and calibration requirements are unchanged.
 
 ## 0.1.0 (development baseline)

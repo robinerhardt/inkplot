@@ -165,7 +165,7 @@ are written in a stack that would force a second runtime on us.
   **converted and redistributed for any purpose**, provided that the
   acknowledgements are distributed with the data and the NTIS format is not used.
 - **Use:** InkPlot bundles Roman Simplex (`futural`) and Script Simplex (`scripts`),
-  converted to JSON. The acknowledgements are in [THIRD_PARTY.md](../THIRD_PARTY.md).
+  converted to JSON. The acknowledgements are in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
   The surrounding `libhersheyfont` code is GPL-2.0 and is **not** used.
 
 ### Inkscape single-line fonts and plotter extensions

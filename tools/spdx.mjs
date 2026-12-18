@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
-const roots = ['packages', 'apps', 'tools', 'eslint.config.js', 'vitest.config.ts', 'e2e', 'playwright.config.ts'];
+const roots = ['packages', 'apps', 'tools', 'eslint.config.js', 'vitest.config.ts', 'e2e', 'playwright.config.ts', 'playwright.screenshots.ts'];
 const skipDirs = new Set(['node_modules', 'dist', 'data', '.vite', 'coverage']);
 const exts = /\.(ts|tsx|mjs|js|css)$/;
 const fix = process.argv.includes('--fix');

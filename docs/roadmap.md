@@ -154,10 +154,11 @@ need the writer's own samples.
 | Document revision history and recovery | Tested, verified in browser | Versions of documents, templates, handwriting profiles and printers kept on the server (at most one per 10 minutes, thinned by age), restorable from the editor and the handwriting studio with a preview; keep a version on request; delete a history. Deleted items go to a trash folder (no restore view for it yet) |
 | Playwright end-to-end tests | Tested | [Browser workflows](testing.md), including Japanese capture, fallback and vertical letters |
 | Desktop and tablet viewport regression tests | Tested | Chromium desktop and phone, WebKit tablet in both orientations, including dialogs |
-| Dependabot or Renovate | Implemented | Weekly Dependabot for npm, Actions and Docker. Hosted SHA-256 updater pending verification |
+| Dependabot or Renovate | Tested | Weekly Dependabot. Hosted update jobs succeeded for npm, GitHub Actions and Docker on the private SHA-256 repository |
 | CodeQL or equivalent scanning | Tested | ESLint security rules on application and core code, npm audit in CI. No CodeQL subscription required |
 | Accessibility and keyboard navigation | Partial | axe, contrast, named groups, keyboard layer and object selection, F2 rename, dialog dismissal. Screen reader and physical touch testing outstanding |
 | Complete German, English and Japanese translations | Tested, verified in browser | Every message in all three languages, safety checks included; a test checks completeness and placeholders. Technical details (server validation paths, importer details) stay in English |
-| Installation, configuration, troubleshooting, calibration docs | Partial | README, security and calibration guides |
+| Installation, configuration, troubleshooting, calibration docs | Implemented | [Docker and TrueNAS SCALE](../README.md#quick-start), security and calibration guides. TrueNAS steps not run on a NAS |
+| Branding and synthetic screenshots | Tested | [SVG brand](brand.md), [reproducible browser captures](testing.md#screenshots) in light, dark and Japanese views |
 | Semantic versioning and changelog | Tested | [0.2.0 development version](../CHANGELOG.md). CI checks workspace and lockfile consistency |
-| Scanners and Actions work with SHA-256 objects | Partial | Git SHA-256 checkout, local file-based security lint and npm audit. Hosted updater unconfirmed |
+| Scanners and Actions work with SHA-256 objects | Tested | Manual Git SHA-256 checkout, file-based security lint, npm audit and hosted dependency updates passed on 4641344 |

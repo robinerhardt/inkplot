@@ -44,3 +44,19 @@ support for SHA-256. See the [roadmap](roadmap.md) for verification status.
 The image job waits for both checks. It builds linux/amd64 and linux/arm64 without
 publishing, then starts an amd64 image with a read-only root and checks its user,
 health endpoint and web UI.
+
+## Screenshots
+
+After installing Chromium, run `npm run demo:screenshots` from the checkout. This
+rebuilds the production app and writes real browser captures to `docs/assets/`.
+The screenshot project reuses the synthetic Playwright seed and temporary servers,
+including the Hershey-derived profile from `tools/demo/synthetic-profile.mjs`.
+It creates a postcard from editor objects and enters the letters through the UI.
+The letters use Uniform variation to ignore the random seed. Small rasterization
+differences can occur between captures, so these images are not pixel baselines.
+The Japanese view deliberately shows the fallback warning for a Latin-only writer.
+Use an installed Japanese system font. Font rendering varies by OS.
+
+For manual exploration only, `npm run demo:seed` writes the synthetic profile to a
+running local development server at port 8787. It replaces that demo ID. Use a
+disposable server without personal files. Screenshot generation needs no manual seed.

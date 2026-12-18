@@ -209,6 +209,21 @@ The image runs as the unprivileged `node` user. The Compose file sets a read-onl
 filesystem, drops all capabilities and enables `no-new-privileges`. Persistent writes go to `/data`. Compose also provides a temporary
 `/tmp` filesystem.
 
+## Review notes for 0.2.0
+
+- The static scanner flags 12 regex literals for manual review. Its nesting heuristic
+  includes fixed-width backup dates, Unicode script ranges, operator-configured host
+  and proxy patterns, clipboard detection and decimal token parsing. The SVG length
+  parser now separates integer and fractional forms to avoid overlapping digit runs.
+  Two dynamic regex constructors use fixed collection or attribute names.
+- Treat malformed, large inputs as a residual risk, especially XML with missing closing
+  tags. File limits bound input size, not parsing time. The scanner is not a proof of
+  worst-case performance. Review changes to the KanjiVG, SVG and G-code parsers with
+  their input limits and synthetic tests.
+- Printer credentials stay outside backup collections. Browser tests use isolated
+  data directories, disable printer hosts and check for off-origin HTTP requests.
+  The server tests use simulated printer endpoints. No plotter was connected.
+
 ## Known limitations
 
 - One password for everything: no user accounts, roles or separate data per user.
