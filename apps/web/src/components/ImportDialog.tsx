@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   createDocument,
+  createLayer,
   DOCUMENT_FORMAT,
   duplicateProfile,
   goodnotesToPages,
@@ -37,7 +38,8 @@ import { useT, type MessageKey } from '../i18n';
 import { defaultNamesFor, gcodeFindingName } from '../messages';
 import { navigate, useApp } from '../store';
 import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
-import { MAX_PDF_BYTES } from '../pdf';
+import { openPdf, renderPage, MAX_PDF_BYTES } from '../pdf';
+import { ImportSamples, type SampleInput } from './ImportSamples';
 import { PdfImport } from './PdfImport';
 import { ObjectView, polylinesToD } from './render';
 
@@ -511,7 +513,56 @@ function SvgImport({ text, name, target, onClose, onNewDocument, busy }: { text:
 function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { gn: GnDocument; name: string; target?: ImportTarget; onClose: () => void; onNewDocument: (d: InkDocument) => void; busy: boolean }) {
   const t = useT();
   const [selected, setSelected] = useState<Set<number>>(() => new Set(gn.pages.map((p) => p.index)));
-  const convert = (pens: Pen[]) => goodnotesToPages(gn, { pages: [...selected], pens, names: defaultNamesFor(t) });
+  const [samples, setSamples] = useState<SampleInput | null>(null);
+  const [attachment, setAttachment] = useState('');
+  const [reference, setReference] = useState<{ href: string; width: number; height: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const page = selected.size === 1 ? gn.pages.find(p => selected.has(p.index)) : undefined;
+  const backgrounds = gn.attachments.filter(a => a.data && (a.kind === 'pdf' ? a.size <= MAX_PDF_BYTES : a.size <= MAX_IMAGE_BYTES));
+  const file = backgrounds[Number(attachment) - 1];
+  useEffect(() => {
+    if (!file?.data || !page) return;
+    let active = true;
+    const load = async (data: Uint8Array) => {
+      if (file.kind === 'image') {
+        const image = await readImage(new File([data.slice()], 'attachment', { type: data[0] === 0x89 ? 'image/png' : 'image/jpeg' }));
+        const k = Math.min(page.width / image.width, page.height / image.height);
+        return { href: image.href, width: k * image.width, height: k * image.height };
+      }
+      const { doc } = await openPdf(data);
+      try {
+        if (!active || doc.numPages !== 1) return null;
+        return await renderPage(await doc.getPage(1));
+      } finally { await doc.loadingTask.destroy(); }
+    };
+    void load(file.data).then(img => {
+      if (!active) return;
+      if (img && img.href.length <= 30_000_000) setReference(img);
+      else setFailed(true);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [page, file]);
+  const chooseAttachment = (v: string) => {
+    setReference(null);
+    setFailed(false);
+    setAttachment(v);
+  };
+  const convert = (pens: Pen[]) => {
+    const result = goodnotesToPages(gn, { pages: [...selected], pens, names: defaultNamesFor(t) });
+    if (reference && page) {
+      const dest = result.pages[0]!;
+      if (file?.kind === 'pdf') { dest.width = reference.width; dest.height = reference.height; }
+      const layer = createLayer(t('names.reference'));
+      layer.locked = true;
+      layer.objects.push({ id: newId('img'), type: 'image', transform: identityTransform(), plot: false,
+        href: reference.href, width: reference.width, height: reference.height });
+      dest.layers.unshift(layer);
+    }
+    return result;
+  };
+  const ink = page?.strokes.filter(s => s.kind === 'ink' && s.alpha >= 0.95) ?? [];
+  const locked = !selected.size || busy || (!!attachment && !reference);
+  if (samples) return <ImportSamples input={samples} onClose={() => setSamples(null)} />;
   const hl = gn.pages.filter((p) => selected.has(p.index)).reduce((n, p) => n + p.strokes.filter((s) => s.alpha < 0.95 && s.kind !== 'shape').length, 0);
   return (
     <Dialog
@@ -526,7 +577,7 @@ function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { g
           {target && (
             <button
               className="btn"
-              disabled={!selected.size}
+              disabled={locked}
               onClick={() => {
                 const r = convert(target.doc.pens);
                 target.addPages(r.pages, r.pens.filter((p) => !target.doc.pens.some((x) => x.id === p.id)));
@@ -538,7 +589,7 @@ function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { g
           )}
           <button
             className="btn primary"
-            disabled={!selected.size || busy}
+            disabled={locked}
             onClick={() => {
               const doc = createDocument(name, undefined, undefined, defaultNamesFor(t));
               const r = convert(doc.pens);
@@ -552,7 +603,20 @@ function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { g
         </>
       }
     >
-      <Notice kind="ok">{t('import.gn.exact')}</Notice>
+      <Notice>{t('import.gn.exact')}</Notice>
+      <div className="btn-row">
+        <button className="btn" data-testid="import-samples" disabled={!ink.length || busy}
+          onClick={() => setSamples({ source: 'goodnotes', lines: ink.flatMap(s => s.polylines) })}>{t('editor.addToProfile')}</button>
+        <span className="hint">{page && !ink.length ? t('import.noInk') : t('import.onePage')}</span>
+      </div>
+      {gn.attachments.length > 0 && <Notice>{t('import.gn.backgroundHint', { n: gn.attachments.length })}</Notice>}
+      {page && backgrounds.length > 0 && <label className="field">{t('import.pdf.reference')}
+        <select className="input" data-testid="gn-background" value={attachment} onChange={e => chooseAttachment(e.target.value)}>
+          <option value="">{t('import.gn.none')}</option>
+          {backgrounds.map((a, i) => <option key={i} value={i + 1}>{i + 1} · {a.kind === 'pdf' ? 'PDF' : 'PNG / JPEG'} · {Math.ceil(a.size / 1024)} KB</option>)}
+        </select>
+      </label>}
+      {attachment && !reference && (failed ? <Notice kind="warn">{t('import.gn.backgroundError')}</Notice> : <p role="status">{t('common.loading')}</p>)}
       <div className="btn-row">
         {gn.schemaVersion !== null && <span className="badge">{t('import.gn.schema', { v: gn.schemaVersion })}</span>}
         <span className="badge">{gn.pages.length === 1 ? t('common.page') : t('common.pages', { n: gn.pages.length })}</span>
@@ -570,27 +634,29 @@ function GoodnotesImport({ gn, name, target, onClose, onNewDocument, busy }: { g
           const d = polylinesToD(p.strokes.filter((s) => s.alpha >= 0.95 || s.kind === 'shape').flatMap((s) => s.polylines));
           return (
             <button
-              key={p.id}
+              key={p.index} data-testid="gn-page"
               className="tile"
               aria-pressed={on}
               style={on ? { borderColor: 'var(--accent)', boxShadow: 'inset 0 0 0 1px var(--accent)' } : { opacity: 0.6 }}
-              onClick={() =>
+              onClick={() => {
+                chooseAttachment('');
                 setSelected((s) => {
                   const n = new Set(s);
                   if (n.has(p.index)) n.delete(p.index);
                   else n.add(p.index);
                   return n;
-                })
-              }
+                });
+              }}
             >
               <div className="tile-thumb">
-                <svg viewBox={`0 0 ${p.width} ${p.height}`} className="paper-mini" style={{ height: '88%', maxWidth: '88%' }} aria-hidden="true">
+                <svg viewBox={`0 0 ${on && reference && file?.kind === 'pdf' ? reference.width : p.width} ${on && reference && file?.kind === 'pdf' ? reference.height : p.height}`} className="paper-mini" style={{ height: '88%', maxWidth: '88%' }} aria-hidden="true">
+                  {on && reference && <image href={reference.href} width={reference.width} height={reference.height} />}
                   <path d={d} fill="none" stroke="#1f2937" strokeWidth={0.5} strokeLinecap="round" />
                 </svg>
               </div>
               <div className="tile-body" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
                 <span className="tile-title">
-                  <input type="checkbox" readOnly checked={on} tabIndex={-1} style={{ marginRight: 6 }} />
+                  <span aria-hidden="true">{on ? '☑ ' : '☐ '}</span>
                   {p.index + 1}
                 </span>
                 <span className="faint" style={{ fontSize: 11.5 }}>

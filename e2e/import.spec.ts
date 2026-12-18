@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { buildGoodnotes } from '../packages/core/test/helpers/goodnotes-fixture.ts';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures.ts';
 
@@ -65,4 +66,65 @@ test('selected PDF text opens as an unsaved editable letter', async ({ page }) =
   await expect(page).toHaveURL(/#\/letter\/.+/);
   await page.reload();
   await expect(page.getByTestId('letter-body')).toHaveValue('Gruesse\n\n日本');
+});
+
+async function createFromInk(page: Page) {
+  await page.getByTestId('import-samples').click();
+  await page.getByTestId('samples-next').click();
+  await page.getByTestId('assign-new').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('Synthetic import');
+  await expect(page.getByTestId('create-profile')).toBeDisabled();
+  await dialog.getByRole('checkbox').check();
+  await page.getByTestId('create-profile').click();
+  await expect(page.getByTestId('assign-grapheme')).toBeVisible();
+  const id = (await dialog.locator('select').inputValue()).split(':')[0];
+  return async () => (await (await page.request.get('/api/profiles/' + id)).json()).styles[0].samples;
+}
+
+test('PDF vector extraction creates approximate samples without importing typeset text', async ({ page }) => {
+  await openFile(page, 'Synthetic.pdf', 'application/pdf', fixturePdf());
+  await page.getByRole('button', { name: 'Plottable lines' }).click();
+  await page.getByTestId('pdf-page').nth(1).click();
+  await page.getByTestId('pdf-page').last().click();
+  const samples = await createFromInk(page);
+  await page.getByTestId('assign-grapheme').fill('ノ');
+  await page.getByTestId('assign-save').click();
+  await expect.poll(samples).toMatchObject([{ grapheme: 'ノ', source: { type: 'pdf-vector', exact: false } }]);
+});
+
+test('native notebook selection, manual split correction and profile persistence', async ({ page }) => {
+  const notebook = buildGoodnotes([[], [
+    { id: 'B', order: 2, start: [110, 75], segs: [[112, 90, 114, 105]] },
+    { id: 'A', order: 1, start: [80, 75], segs: [[82, 90, 84, 105]] },
+    { id: 'marker', order: 3, start: [85, 100], segs: [[95, 100, 110, 100]], color: [1, 1, 0, 0.4] },
+  ]], { withPdf: false });
+  await openFile(page, 'Synthetic.goodnotes', 'application/zip', Buffer.from(notebook));
+  await expect(page.getByTestId('import-samples')).toBeDisabled();
+  await page.getByTestId('gn-page').first().click();
+  const samples = await createFromInk(page);
+  await page.getByTestId('assign-grapheme').fill('il');
+  await page.getByTestId('assign-split').click();
+  const boundary = page.getByRole('slider').first();
+  const position = await boundary.getAttribute('aria-valuenow');
+  await boundary.press('ArrowRight');
+  await expect(boundary).not.toHaveAttribute('aria-valuenow', position!);
+  await page.getByTestId('assign-save-parts').click();
+  await expect.poll(samples).toMatchObject([
+    { grapheme: 'i', source: { type: 'goodnotes', exact: true } },
+    { grapheme: 'l', strokes: [expect.anything()] },
+  ]);
+});
+
+test('Goodnotes image attachment is opt-in and remains unplottable', async ({ page }) => {
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 100, height: 100 } });
+  const notebook = buildGoodnotes([[{ id: 'A', order: 1, start: [10, 10], segs: [[11, 12, 14, 14]] }]], { background: png });
+  await openFile(page, 'Synthetic.goodnotes', 'application/zip', Buffer.from(notebook));
+  await expect(page.getByTestId('gn-background')).toHaveValue('');
+  await page.getByTestId('gn-background').selectOption('1');
+  await page.getByRole('dialog').getByRole('button', { name: 'Create new document' }).click();
+  await expect(page.getByTestId('canvas')).toBeVisible();
+  const doc = await (await page.request.get('/api/documents/' + page.url().split('/').pop())).json();
+  expect(doc.pages[0].layers[0]).toMatchObject({ locked: true, objects: [{ type: 'image', plot: false }] });
+  expect(doc.pages[0].layers[1].objects[0].type).toBe('ink');
 });

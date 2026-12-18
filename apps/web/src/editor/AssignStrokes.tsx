@@ -20,13 +20,15 @@ import { Dialog, errorMessage, Notice, Seg, useToast } from '../ui';
 import { capturePointer } from '../pen';
 import { isEnter } from '../keys';
 import { polylinesToD } from '../components/render';
+import { NewProfileDialog } from '../components/NewProfile';
 import { SegmentEditor } from '../components/SegmentEditor';
 
 interface PageStroke {
   key: string;
   /** Page mm points with optional t, p. */
   points: number[][];
-  source: 'goodnotes' | 'capture';
+  source: 'goodnotes' | 'capture' | 'pdf-vector' | 'scan';
+  exact: boolean;
   ref?: string;
 }
 
@@ -41,7 +43,8 @@ function strokesOf(objs: InkObject[]): PageStroke[] {
           const q = apply(m, [p[0], p[1]]);
           return [q[0], q[1], ...p.slice(2)];
         }),
-        source: o.source?.kind === 'goodnotes' ? 'goodnotes' : 'capture',
+        source: o.source?.kind === 'goodnotes' ? 'goodnotes' : o.source?.kind === 'pdf' ? 'pdf-vector' : o.source?.kind === 'scan' ? 'scan' : 'capture',
+        exact: o.source?.exact ?? true,
         ref: o.source?.ref,
       }),
     );
@@ -66,6 +69,8 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
   const [xLine, setXLine] = useState(all.minY + h * 0.35);
   const [grapheme, setGrapheme] = useState('');
   const firstStyle = app.profiles.flatMap((p) => p.styles.map((s) => `${p.id}:${s.id}`))[0] ?? '';
+  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState(firstStyle);
   const [error, setError] = useState<string | null>(null);
   const [seg, setSeg] = useState<Segmentation | null>(null);
@@ -94,15 +99,16 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
     const profile = app.profiles.find((p) => p.id === pid);
     const style = profile?.styles.find((s) => s.id === sid);
     if (!profile || !style) return;
-    if (!text || !sel.length) return;
+    if (!text || !sel.length || saving) return;
     if (axis === 'x' && baseline - xLine < 0.3) {
       setError(t('hw.xLineAbove'));
       return;
     }
     try {
+      setSaving(true);
       const points = sel.map((s) => s.points);
       const frame = { baselineY: baseline, xHeightPx: baseline - xLine };
-      const source = { type: sel[0]!.source, exact: true, ...(sel[0]!.ref ? { ref: sel[0]!.ref.slice(0, 500) } : {}) };
+      const source = { type: sel[0]!.source, exact: sel.every(s => s.exact), ...(sel[0]!.ref ? { ref: sel[0]!.ref.slice(0, 500) } : {}) };
       let samples;
       let empty: string[] = [];
       if (split && seg) ({ samples, empty } = samplesFromSegments(applySegmentation(points, seg), seg, frame, style.metrics, source));
@@ -115,6 +121,8 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
       if (empty.length) toast(t('hw.emptyParts', { g: empty.join(' ') }), 'err');
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      setSaving(false);
     }
   };
   const split = () => {
@@ -129,6 +137,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
     }
   };
 
+  if (creating) return <NewProfileDialog onClose={() => setCreating(false)} onCreated={p => setTarget(p.id + ':' + p.styles[0]!.id)} />;
   return (
     <Dialog
       title={t('hw.extractTitle')}
@@ -144,7 +153,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
               <button className="btn" onClick={() => setSeg(null)}>
                 {t('hw.backToStrokes')}
               </button>
-              <button className="btn primary" onClick={() => void save(true)}>
+              <button className="btn primary" disabled={saving} data-testid="assign-save-parts" onClick={() => void save(true)}>
                 {t('hw.saveParts', { n: seg.graphemes.length })}
               </button>
             </>
@@ -155,7 +164,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
                   <Scissors size={14} /> {t('hw.split')}
                 </button>
               )}
-              <button className="btn primary" disabled={!text || !sel.length || !target} onClick={() => void save(false)}>
+              <button className="btn primary" disabled={saving || !text || !sel.length || !target} data-testid="assign-save" onClick={() => void save(false)}>
                 {several ? t('hw.saveWhole') : t('hw.saveSample')}
               </button>
             </>
@@ -163,7 +172,10 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
         </>
       }
     >
-      <p className="muted">{t('hw.extractHint')}</p>
+      <div className="btn-row">
+        <button className="btn small" disabled={saving} onClick={() => setCreating(true)} data-testid="assign-new">{t('hw.newProfile')}</button>
+        <span className="muted">{t('hw.extractHint')}</span>
+      </div>
       {app.profiles.length === 0 && <Notice kind="warn">{t('hw.noProfileForExtract')}</Notice>}
       {seg && (
         <SegmentEditor strokes={sel.map((s) => s.points)} seg={seg} onChange={setSeg} viewBox={vb} lineWidth={lineWidth} height={340}>
@@ -273,7 +285,7 @@ export function AssignStrokesDialog({ objects, onClose }: { objects: InkObject[]
             }}
             onKeyDown={(e) => {
               e.stopPropagation();
-              if (isEnter(e) && !seg) void save(false);
+              if (isEnter(e) && !seg && !e.nativeEvent.isComposing) void save(false);
             }}
             autoFocus
             data-testid="assign-grapheme"

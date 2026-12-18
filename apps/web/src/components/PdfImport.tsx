@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // PDF pages as a reference picture (shown, never plotted), as plottable lines, or both. Each page's
 // PDF content goes on a locked layer of its own at the bottom.
-import { createDocument, createLayer, createPage, identityTransform, importSvg, newId, DEFAULT_FONT_ID, type FontRef, type DocObject, type FillStrategy, type InkDocument, type Layer, type Page, type Pen, type PdfVectorReport } from '@inkplot/core';
+import { collectPlotPaths, createDocument, createLayer, createPage, identityTransform, importSvg, newId, DEFAULT_FONT_ID, type FontRef, type DocObject, type FillStrategy, type InkDocument, type Layer, type Page, type Pen, type PdfVectorReport } from '@inkplot/core';
 import { useEffect, useRef, useState } from 'react';
+import { ImportSamples, type SampleInput } from './ImportSamples';
 import { navigate, useApp } from '../store';
 import { FontSelect } from '../editor/Inspector';
 import { extractPdfText, MAX_PDF_TEXT, asTextObjects, type PdfText } from '../pdfText';
@@ -36,6 +37,7 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
   const [keepLines, setKeepLines] = useState(false);
   const [extracted, setExtracted] = useState<Record<number, PdfText>>({});
   const [textError, setTextError] = useState('');
+  const [samples, setSamples] = useState<SampleInput | null>(null);
   const [pdf, setPdf] = useState<OpenPdf | null>(null);
   const [failure, setFailure] = useState<unknown>(null);
   const [error, setError] = useState<string | null>(null);
@@ -229,6 +231,19 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
   const other = sum(report, 'other');
   const white = sum(report, 'white');
 
+  const assign = () => {
+    if (!single || !vectors[single.index]) return;
+    try {
+      const doc = createDocument(name, single.width, single.height);
+      const result = importSvg(vectors[single.index]!.svg, { fillStrategy: 'ignore', pens: doc.pens, names: defaultNamesFor(t) });
+      doc.pens = result.pens;
+      doc.pages[0]!.layers[0]!.objects = [{ ...result.group, transform: identityTransform() }];
+      const lines = collectPlotPaths(doc, 0, app.resolver, { simplifyTolerance: 0 }).paths.map(p => p.points);
+      if (!lines.length) return setError(t('import.noInk'));
+      setSamples({ source: 'pdf', lines });
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  if (samples) return <ImportSamples input={samples} onClose={() => setSamples(null)} />;
   return (
     <Dialog
       title={`${t('import.title')}: PDF`}
@@ -343,6 +358,10 @@ export function PdfImport({ bytes, name, target, onClose, onNewDocument, busy }:
           {wantLines && analysed.length < chosen.length && <p className="muted">{t('import.pdf.analysing', { done: analysed.length, total: chosen.length })}</p>}
           {wantLines && report.length > 0 && (
             <div data-testid="pdf-report">
+              {shapes > 0 && <div className="btn-row">
+                <button className="btn" disabled={!single || working} data-testid="import-samples" onClick={assign}>{t('editor.addToProfile')}</button>
+                <span className="hint">{t('import.onePage')}</span>
+              </div>}
               {shapes > 0 ? <Notice kind="ok">{t('import.pdf.shapes', { n: shapes })}</Notice> : <Notice kind="warn">{t('import.pdf.noLines')}</Notice>}
               {!editable && text > 0 && <Notice kind="warn">{t(mode === 'both' ? 'import.pdf.textInPicture' : 'import.pdf.text', { n: text })}</Notice>}
               {images > 0 && <Notice>{t(wantImage ? 'import.pdf.imagesInPicture' : 'import.pdf.images', { n: images })}</Notice>}

@@ -119,6 +119,9 @@ export function validateDocument(data: unknown): InkDocument {
           o.strokes.forEach((s, i) => {
             const sp = `${path}.strokes[${i}]`;
             if (!c.obj(sp, s)) return;
+            if (s.sourcePressure !== undefined && c.arr(`${sp}.sourcePressure`, s.sourcePressure, MAX_POINTS_PER_STROKE)) {
+              if (!s.sourcePressure.every(Number.isFinite)) c.fail(`${sp}.sourcePressure`, 'expected finite values');
+            }
             if (!c.arr(`${sp}.points`, s.points, MAX_POINTS_PER_STROKE)) return;
             for (let j = 0; j < s.points.length; j++) {
               const p = s.points[j];

@@ -3,7 +3,6 @@ import { useMemo, useState } from 'react';
 import { Ban, CheckCircle2, Copy, CornerRightUp, CornerUpRight, Download, FileSignature, History, Plus, RotateCcw, Signature, Trash2 } from 'lucide-react';
 import {
   BUILTIN_COLLECTIONS,
-  createProfile,
   createStyle,
   detectJoins,
   duplicateStyle,
@@ -21,9 +20,10 @@ import { textLang, useT, type MessageKey } from '../i18n';
 import { navigate, useApp } from '../store';
 import { SignatureLibrary } from '../components/Signatures';
 import { ProfileVersion, VersionHistoryDialog } from '../components/VersionHistory';
-import { Dialog, Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
+import { Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { polylinesToD } from '../components/render';
 import { TestView } from './HandwritingTest';
+import { NewProfileDialog } from '../components/NewProfile';
 import { CaptureView } from './HandwritingCapture';
 
 export function HandwritingPage({ id }: { id?: string }) {
@@ -80,62 +80,8 @@ export function HandwritingPage({ id }: { id?: string }) {
           </div>
         )}
       </div>
-      {creating && <NewProfileDialog onClose={() => setCreating(false)} />}
+      {creating && <NewProfileDialog onCreated={p => navigate({ name: 'handwriting', id: p.id })} onClose={() => setCreating(false)} />}
     </div>
-  );
-}
-
-function NewProfileDialog({ onClose }: { onClose: () => void }) {
-  const t = useT();
-  const app = useApp();
-  const [name, setName] = useState('');
-  const [consent, setConsent] = useState(false);
-  const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const create = async () => {
-    if (!consent) {
-      setError(t('hw.consentRequired'));
-      return;
-    }
-    const p = createProfile(name.trim() || t('common.untitled'), { confirmed: true, date: new Date().toISOString(), ...(note.trim() ? { note: note.trim() } : {}) });
-    try {
-      p.styles[0]!.name = t('hw.everyday');
-      await app.saveProfile(p);
-      onClose();
-      navigate({ name: 'handwriting', id: p.id });
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-  return (
-    <Dialog
-      title={t('hw.newProfile')}
-      onClose={onClose}
-      footer={
-        <>
-          <button className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button className="btn primary" disabled={!consent} onClick={create} data-testid="create-profile">
-            {t('common.create')}
-          </button>
-        </>
-      }
-    >
-      {error && <Notice kind="err">{error}</Notice>}
-      <label className="field">
-        <span>{t('common.name')}</span>
-        <input className="input" value={name} maxLength={200} onChange={(e) => setName(e.currentTarget.value)} />
-      </label>
-      <label className="check" style={{ alignItems: 'flex-start' }}>
-        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.currentTarget.checked)} style={{ marginTop: 3 }} />
-        <span>{t('hw.consent')}</span>
-      </label>
-      <label className="field">
-        <span>{t('printers.notes')}</span>
-        <input className="input" value={note} maxLength={500} onChange={(e) => setNote(e.currentTarget.value)} />
-      </label>
-    </Dialog>
   );
 }
 

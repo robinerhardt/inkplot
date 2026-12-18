@@ -236,3 +236,17 @@ describe('SVG import', () => {
     expect(() => importSvg('<html></html>')).toThrow(/Not an SVG/);
   });
 });
+
+it('keeps raw pressure once across a pen lift without inventing timestamps', () => {
+  const pressure = [0.2, 0.6, 0.5];
+  const notebook = parseGoodnotes(buildGoodnotes([[], [{
+    id: 'A', order: 1, pressure, start: [1, 2], segs: [[4, 6, 10, 12], [20, 20, 21, 21]], flags: [0, 1, 0],
+  }]]));
+  const result = goodnotesToPages(notebook, { pages: [1] });
+  expect(result.pages).toHaveLength(1);
+  const object = result.pages[0]!.layers[0]!.objects[0]!;
+  if (object.type !== 'ink') throw Error('Expected ink');
+  expect(object.strokes[0]!.sourcePressure).toEqual(pressure);
+  expect(object.strokes[1]!.sourcePressure).toBeUndefined();
+  expect(object.strokes[0]!.points[0]).toHaveLength(2);
+});

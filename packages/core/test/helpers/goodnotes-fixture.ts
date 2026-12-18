@@ -42,10 +42,10 @@ export function delimited(msgs: Uint8Array[]): Uint8Array {
 }
 
 /** TPL image for the ink format `vuA(v)A(S(uu))A(S(uuuu))vA(f)`. */
-export function inkTpl(width: number, start: [number, number], segs: [number, number, number, number][], flags?: number[]): Uint8Array {
+export function inkTpl(width: number, start: [number, number], segs: [number, number, number, number][], flags?: number[], pressure: number[] = []): Uint8Array {
   const fmt = 'vuA(v)A(S(uu))A(S(uuuu))vA(f)';
   const fl = flags ?? [0, ...segs.map(() => 1)];
-  const size = 8 + fmt.length + 1 + 2 + 4 + 4 + fl.length * 2 + 4 + 8 + 4 + segs.length * 16 + 2 + 4;
+  const size = 8 + fmt.length + 1 + 2 + 4 + 4 + fl.length * 2 + 4 + 8 + 4 + segs.length * 16 + 2 + 4 + pressure.length * 8;
   const b = new Uint8Array(size);
   const dv = new DataView(b.buffer);
   b.set(enc.encode('tpl'), 0);
@@ -62,7 +62,8 @@ export function inkTpl(width: number, start: [number, number], segs: [number, nu
   dv.setUint32(p, segs.length, true); p += 4;
   for (const s of segs) { for (let k = 0; k < 4; k++) dv.setFloat32(p + 4 * k, s[k]!, true); p += 16; }
   dv.setUint16(p, 1, true); p += 2;
-  dv.setUint32(p, 0, true);
+  dv.setUint32(p, pressure.length, true); p += 4;
+  for (const v of pressure) { dv.setFloat64(p, v, true); p += 8; }
   return b;
 }
 
@@ -94,6 +95,7 @@ export interface FixtureStroke {
   start: [number, number];
   segs: [number, number, number, number][];
   flags?: number[];
+  pressure?: number[];
   shape?: PbVal[];
 }
 
@@ -107,7 +109,7 @@ export function pageRecords(strokes: FixtureStroke[]): Uint8Array {
     const c = s.color ?? [0.0118, 0.2745, 0.5608, 1];
     const body: PbVal[] = [
       { n: 1, s: s.id },
-      { n: 2, b: appleLz4(s.deleted ? inkTpl(0, [0, 0], []).subarray(0, 0) : inkTpl(2.34, s.start, s.segs, s.flags)) },
+      { n: 2, b: appleLz4(s.deleted ? inkTpl(0, [0, 0], []).subarray(0, 0) : inkTpl(2.34, s.start, s.segs, s.flags, s.pressure)) },
       { n: 4, m: [{ n: 1, f: c[0] }, { n: 2, f: c[1] }, { n: 3, f: c[2] }, { n: 4, f: c[3] }] },
       s.offset ? { n: 6, m: [{ n: 1, f: s.offset[0] }, { n: 2, f: s.offset[1] }] } : { n: 6, b: new Uint8Array() },
       { n: 21, v: 24 },
@@ -120,7 +122,7 @@ export function pageRecords(strokes: FixtureStroke[]): Uint8Array {
 
 const A4_PDF = enc.encode('%PDF-1.7\n1 0 obj << /Type /Page /MediaBox [0 0 595.28 841.89] >> endobj\n%%EOF\n');
 
-export function buildGoodnotes(pages: FixtureStroke[][], opts: { schema?: number; withPdf?: boolean } = {}): Uint8Array {
+export function buildGoodnotes(pages: FixtureStroke[][], opts: { schema?: number; withPdf?: boolean; background?: Uint8Array } = {}): Uint8Array {
   const files: Record<string, Uint8Array> = {};
   files['schema.pb'] = pb([{ n: 1, v: opts.schema ?? 24 }]);
   const ids = pages.map((_, i) => `0000000${i}-AAAA-BBBB-CCCC-DDDDDDDDDDDD`);
@@ -129,7 +131,7 @@ export function buildGoodnotes(pages: FixtureStroke[][], opts: { schema?: number
   if (opts.withPdf !== false) {
     const att = 'FFFFFFFF-0000-1111-2222-333333333333';
     files['index.attachments.pb'] = delimited([pb([{ n: 1, s: att }, { n: 2, s: `attachments/${att}` }])]);
-    files[`attachments/${att}`] = A4_PDF;
+    files[`attachments/${att}`] = opts.background ?? A4_PDF;
   }
   return zipSync(files);
 }

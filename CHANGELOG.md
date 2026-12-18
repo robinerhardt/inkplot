@@ -7,6 +7,7 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Select a word or line from native ink or PDF strokes and correct character boundaries before training a profile. Preserve available Goodnotes pressure arrays and manually place supported reference attachments (synthetic tests).
 - Import selected PDF pages as editable lines or a Letter Studio draft in a chosen handwriting style. Combine text with reference images and vector drawings.
 
 - Hardened XML, SVG, ZIP and G-code parsing, prevented HTTP caching of private API

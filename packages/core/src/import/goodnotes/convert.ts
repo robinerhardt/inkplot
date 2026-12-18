@@ -87,7 +87,7 @@ export function goodnotesPageToPage(gp: GnPage, pens: Pen[], opts: GoodnotesImpo
       transform: identityTransform(ox, oy),
       penId: pen.id,
       strokes: cluster.flatMap((s) =>
-        s.polylines.map((pl) => ({ points: pl.map((p: Vec2) => [round3(p[0] - ox), round3(p[1] - oy)] as [number, number]), color: s.color })),
+        s.polylines.map((pl, i) => ({ ...(i === 0 && s.pressure ? { sourcePressure: s.pressure } : {}), points: pl.map((p: Vec2) => [round3(p[0] - ox), round3(p[1] - oy)] as [number, number]), color: s.color })),
       ),
       source: { kind: 'goodnotes', exact: true, ref: cluster.map((s) => s.id).join(',').slice(0, 2000) },
     };

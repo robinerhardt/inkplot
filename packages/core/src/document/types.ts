@@ -35,6 +35,8 @@ export type InkPoint = [number, number] | [number, number, number] | [number, nu
 
 /** One pen-down stroke: ordered points [x, y, t?, p?] in object-local mm. t = ms, p = 0..1. */
 export interface InkStroke {
+  /** Raw per-record pressure values on the first polyline, independent of flattened geometry. */
+  sourcePressure?: number[];
   points: InkPoint[];
   /** Original colour from the source, kept for reference when pens are remapped. */
   color?: string;
@@ -99,7 +101,7 @@ export interface LineObject extends ObjectBase {
 export interface InkObject extends ObjectBase {
   type: 'ink';
   strokes: InkStroke[];
-  source?: { kind: 'freehand' | 'goodnotes' | 'pdf' | 'svg' | 'capture'; exact: boolean; ref?: string };
+  source?: { kind: 'freehand' | 'goodnotes' | 'pdf' | 'scan' | 'svg' | 'capture'; exact: boolean; ref?: string };
   /** Set when the strokes are a signature from the signature library (placed by the user). */
   signature?: { id: string; name: string };
 }

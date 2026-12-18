@@ -153,3 +153,22 @@ The format overview of the MIT-licensed
 [parser-for-goodnotes wiki](https://github.com/Kaih1825/parser-for-goodnotes) by
 Kaih1825 was the starting point. Everything listed as verified above was
 re-derived from the user's sample.
+
+## Import changes tested with synthetic notebooks only
+
+The existing schema-24 geometry evidence above still applies. No additional real
+notebook was available for these tests.
+
+- The import dialog can pass one page of opaque ink directly to the shared
+  [profile workflow](imports.md). Shapes and highlighters are excluded from training.
+  Notebook order comes from the notes index. Stroke order uses header field 9.
+  Curves are flattened, so exact source ink means native geometry, not a byte copy.
+- Nonempty finite field-6 TPL pressure arrays (up to 100,000 values) are retained
+  as `sourcePressure` on the first output polyline of each ink record. This is
+  document metadata only. Correspondence to flattened points is unknown. No
+  timing, speed or pressure samples are fabricated for a profile.
+- For one selected page, choose a single-page PDF or PNG/JPEG attachment manually.
+  The rendered picture is locked, excluded from plotting and placed at the top
+  left. A PDF sets the page dimensions. An image fits within the existing page.
+  Inspect alignment before saving. There is no automatic attachment mapping,
+  text box decoding, sticker positioning or event timeline reconstruction.

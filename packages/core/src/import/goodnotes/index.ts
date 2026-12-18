@@ -45,8 +45,10 @@ export interface GnStroke {
   tool: number;
   /** Polylines in page mm. More than one when the stroke contains pen lifts. */
   polylines: Vec2[][];
-  /** True when the source stroke carried a pressure array (not yet imported). */
+  /** True when the source stroke carried a pressure array. */
   hasPressure: boolean;
+  /** Raw TPL values. The format does not establish a timing or flattened-point mapping. */
+  pressure?: number[];
   kind: 'ink' | 'shape';
   shape?: 'polyline' | 'rectangle' | 'ellipse';
 }
@@ -67,7 +69,7 @@ export interface GnPage {
 export interface GnDocument {
   schemaVersion: number | null;
   pages: GnPage[];
-  attachments: { id: string; path: string; kind: 'pdf' | 'image' | 'other'; size: number }[];
+  attachments: { id: string; path: string; kind: 'pdf' | 'image' | 'other'; size: number; data?: Uint8Array }[];
   warnings: string[];
 }
 
@@ -180,7 +182,7 @@ function parsePage(id: string, index: number, data: Uint8Array): Omit<GnPage, 'w
     let tool = 0;
     let width = 0;
     let gnPolys: Vec2[][] = [];
-    let hasPressure = false;
+    let pressure: number[] = [];
     let kind: GnStroke['kind'] = 'ink';
     let shape: GnStroke['shape'];
     if (blob && blob.length >= 4) {
@@ -190,7 +192,7 @@ function parsePage(id: string, index: number, data: Uint8Array): Omit<GnPage, 'w
         tool = typeof tpl.values[0] === 'number' ? tpl.values[0] : 0;
         width = typeof tpl.values[1] === 'number' ? tpl.values[1] : 0;
         gnPolys = inkPolylines(tpl.values);
-        hasPressure = nums(tpl.values[6]).length > 0;
+        if (tpl.format === 'vuA(v)A(S(uu))A(S(uuuu))vA(f)') pressure = nums(tpl.values[6]);
       } else {
         const key = `tpl:${tpl.format}`;
         unsupported.set(key, (unsupported.get(key) ?? 0) + 1);
@@ -251,7 +253,9 @@ function parsePage(id: string, index: number, data: Uint8Array): Omit<GnPage, 'w
       deleted++; // empty geometry behaves like an erased element
       continue;
     }
-    const s: GnStroke = { id: eid, order, color: rgbHex(r, g, b), alpha: a, width: width * GN_TO_MM, tool, polylines, hasPressure, kind };
+    const s: GnStroke = { id: eid, order, color: rgbHex(r, g, b), alpha: a, width: width * GN_TO_MM, tool, polylines, hasPressure: pressure.length > 0, kind };
+    if (pressure.length && pressure.length <= 100_000 && pressure.every(Number.isFinite)) s.pressure = pressure;
+    else if (pressure.length) unsupported.set('pressure', (unsupported.get('pressure') ?? 0) + 1);
     if (shape) s.shape = shape;
     strokes.push(s);
   }
@@ -303,10 +307,11 @@ export function parseGoodnotes(bytes: Uint8Array, limits: GoodnotesLimits = DEFA
       const fs = decodeMessage(r);
       const id = str(field(fs, 1)) ?? '';
       const path = str(field(fs, 2)) ?? '';
+      if (!/^attachments\/[A-Za-z0-9-]+$/.test(path)) continue;
       const data = files[path];
       if (!data) continue;
       const kind = data[0] === 0x25 && data[1] === 0x50 ? 'pdf' : data[0] === 0x89 || (data[0] === 0xff && data[1] === 0xd8) ? 'image' : 'other';
-      attachments.push({ id, path, kind, size: data.length });
+      attachments.push({ id, path, kind, size: data.length, data: kind === 'other' ? undefined : data });
     }
   }
   // Page↔background mapping lives in index.events.pb and is not decoded yet; with exactly one PDF attachment we use it.
@@ -315,7 +320,14 @@ export function parseGoodnotes(bytes: Uint8Array, limits: GoodnotesLimits = DEFA
   if (pdfs.length > 1) warnings.push('Several background PDFs found; page sizes use the first one');
   if (pdfs.length >= 1) defaultSize = mediaBoxMm(files[pdfs[0]!.path]!);
   const pages: GnPage[] = [];
+  if (pageRefs.length > 2000) throw new GoodnotesFormatError('Too many pages');
+  const seen = new Set<string>();
   pageRefs.forEach((ref, i) => {
+    if (!/^notes\/[A-Za-z0-9-]+$/.test(ref.path) || seen.has(ref.path)) {
+      warnings.push(`Page ${i + 1}: invalid or repeated page reference`);
+      return;
+    }
+    seen.add(ref.path);
     const data = files[ref.path];
     if (!data) {
       warnings.push(`Page ${i + 1}: data file missing`);
