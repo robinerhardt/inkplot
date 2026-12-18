@@ -3,6 +3,10 @@ import { buildGoodnotes } from '../packages/core/test/helpers/goodnotes-fixture.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures.ts';
 
+// Avoid launching several pdf.js workers simultaneously on the smaller CI runners.
+// Tests still use isolated browser contexts and can fail independently.
+test.describe.configure({ mode: 'default', timeout: 60_000 });
+
 // Two different paper sizes, selectable text with a Unicode map, a line and a drawing-only page.
 function fixturePdf() {
   const stream = (s: string) => '<< /Length ' + s.length + ' >>\nstream\n' + s + '\nendstream';
