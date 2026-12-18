@@ -421,19 +421,22 @@ describe('Moonraker', () => {
     const url = '/api/links/' + p.id;
     await app.inject({ method: 'PUT', url, payload: { kind: 'moonraker', url: 'http://' + fake.host, apiKey: 'MKEY' } });
     const subscriptions: string[] = [];
+    const snapshots: (() => void)[] = [];
     ws.on('connection', (socket, req) => {
       socket.on('message', (data) => {
         subscriptions.push([req.url, req.headers['x-api-key'], JSON.parse(data.toString()).method].join(' '));
-        socket.send(
+        snapshots.push(() => socket.send(
           JSON.stringify({
             id: 1,
             result: { status: { webhooks: { state: 'ready' }, toolhead: { position: [subscriptions.length, 7, 8] }, configfile: { config: { printer: { secret: 'hidden' } } } } },
           }),
-        );
+        ));
       });
     });
     const read = async () => (await app.inject(url + '/live')).json();
     expect((await read()).live).toBeNull();
+    await expect.poll(() => snapshots.length, { timeout: 3000 }).toBe(1);
+    snapshots[0]!();
     await expect.poll(async () => (await read()).live?.position).toEqual([1, 7, 8]);
     const first = [...ws.clients][0]!;
     first.send(JSON.stringify({ method: 'notify_status_update', params: [{ toolhead: { homed_axes: 'xyz' } }, 1] }));
@@ -441,6 +444,8 @@ describe('Moonraker', () => {
     expect(JSON.stringify(await read())).not.toMatch(/hidden|MKEY/);
     first.terminate();
     await expect.poll(async () => (await read()).live, { interval: 25 }).toBeNull();
+    await expect.poll(() => snapshots.length, { timeout: 3000 }).toBe(2);
+    snapshots[1]!();
     await expect.poll(async () => (await read()).live?.position).toEqual([2, 7, 8]);
     expect((await read()).live.homed).toBe('');
     expect(subscriptions).toEqual(Array(2).fill('/websocket MKEY printer.objects.subscribe'));
