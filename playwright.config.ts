@@ -59,6 +59,9 @@ export default defineConfig({
     { name: 'phone', use: { ...devices['Pixel 7'] }, dependencies: ['seed'], testMatch: /layout\.spec\.ts/ },
     {
       name: 'isolated',
+      // Language, theme and restores affect every browser using this server.
+      fullyParallel: false,
+      workers: 1,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${ISOLATED_PORT}` },
       testMatch: /isolated\.spec\.ts/,
     },
