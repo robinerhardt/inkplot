@@ -21,6 +21,7 @@ import { BadRequestError, writeFileAtomic } from './store.js';
 export type LinkKind = 'octoprint' | 'moonraker';
 
 export interface StoredLink {
+  disabled?: boolean;
   kind: LinkKind;
   /** Normalised: protocol, host and a path ending in "/". */
   url: string;
@@ -28,6 +29,7 @@ export interface StoredLink {
 }
 
 export interface LinkSummary {
+  disabled?: boolean;
   kind: LinkKind;
   url: string;
   hasKey: boolean;
@@ -337,7 +339,11 @@ function validateStored(data: unknown): Record<string, StoredLink> {
   for (const [id, v] of Object.entries(obj(data))) {
     const l = obj(v);
     if ((l.kind === 'octoprint' || l.kind === 'moonraker') && typeof l.url === 'string') {
-      out[id] = { kind: l.kind, url: l.url, ...(typeof l.apiKey === 'string' && l.apiKey ? { apiKey: l.apiKey } : {}) };
+      out[id] = {
+        kind: l.kind, url: l.url,
+        ...(l.disabled === undefined || l.disabled === false ? {} : { disabled: true }),
+        ...(typeof l.apiKey === 'string' && l.apiKey ? { apiKey: l.apiKey } : {}),
+      };
     }
   }
   return out;
@@ -383,11 +389,12 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
     writing = next.catch(() => undefined);
     return next;
   };
-  const summary = (l: StoredLink): LinkSummary => ({ kind: l.kind, url: l.url, hasKey: !!l.apiKey });
+  const summary = (l: StoredLink): LinkSummary => ({ ...(l.disabled ? { disabled: true } : {}), kind: l.kind, url: l.url, hasKey: !!l.apiKey });
   const linkFor = async (printerId: string): Promise<StoredLink> => {
     if (!enabled) throw new LinkError(403, 'link-disabled');
     await opts.getPrinter(printerId);
     const link = (await readAll())[printerId];
+    if (link?.disabled) throw new LinkError(403, 'link-disabled');
     if (!link || normalizeLinkUrl(link.url, opts.hosts) !== link.url) throw new LinkError(404, 'link-missing');
     return link;
   };
@@ -406,6 +413,7 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
       const b = obj(req.body);
       if (b.kind !== 'octoprint' && b.kind !== 'moonraker') throw new BadRequestError('kind must be "octoprint" or "moonraker"');
       const kind = b.kind;
+      if (b.disabled !== undefined && typeof b.disabled !== 'boolean') throw new BadRequestError('disabled must be a boolean');
       const url = normalizeLinkUrl(b.url, opts.hosts);
       // A blank form can reuse the key only on the same backend and endpoint.
       if (b.apiKey !== undefined && b.apiKey !== null && b.apiKey !== '' && (typeof b.apiKey !== 'string' || !API_KEY.test(b.apiKey)))
@@ -414,7 +422,8 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
       await update((all) => {
         const key =
           b.apiKey === undefined ? (all[id]?.url === url && all[id]?.kind === kind ? all[id]?.apiKey : undefined) : typeof b.apiKey === 'string' && b.apiKey ? b.apiKey : undefined;
-        saved = { kind, url, ...(key ? { apiKey: key } : {}) };
+        const disabled = b.disabled ?? all[id]?.disabled;
+        saved = { kind, url, ...(disabled ? { disabled: true } : {}), ...(key ? { apiKey: key } : {}) };
         all[id] = saved;
       });
       forget(id);

@@ -84,7 +84,7 @@ export function HeightGuide({
                 setCompression('0');
               }}
             />
-            <p>{t('moon.help')}</p>
+            <p>{t('cal.manualFirst')}</p>
           </>
         )}
         {step === 1 && (
@@ -95,6 +95,15 @@ export function HeightGuide({
                 {controls(['X', 'Y', 'Z'])}
                 {error && <Notice kind="err">{error}</Notice>}
                 <small>{t('pen.floor')}</small>
+                <div className="btn-row">
+                  {([['moon.contact', setContact], ['moon.lift', setLift]] as const).map(([label, setValue]) => (
+                    <button key={label} className="btn small"
+                      disabled={!live?.idle || !!live.reason || !Number.isFinite(live.position[2]) || busy || !!error}
+                      onClick={() => setValue(live!.position[2]!.toFixed(3))}>
+                      {t(label)}
+                    </button>
+                  ))}
+                </div>
               </>
             )}
             <label className="field">

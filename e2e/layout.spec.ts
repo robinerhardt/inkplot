@@ -18,6 +18,7 @@ for (const [route, ready, dialogs] of [
     await expect(page.getByTestId(ready)).toBeVisible();
     if (ready === 'export-svg') await expect(page.getByTestId(ready)).toBeEnabled();
     await inspect(page, ready);
+    if (ready === 'new-sidewinder') await page.getByText('Open setup tools', { exact: true }).click();
     for (const id of dialogs) {
       await page.getByTestId(id).click();
       await expect(page.getByRole('dialog')).toBeVisible();

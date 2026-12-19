@@ -129,6 +129,7 @@ test('contact calibration requires an observed touch and respects the spring lim
     if (r.method() !== 'GET' && r.url().includes('/api/')) requests.push(r.url());
   });
   await page.goto('/#/printers/printer_e2e');
+  await page.getByText('Open setup tools', { exact: true }).click();
   await page.getByTestId('height-guide').click();
   const d = page.getByRole('dialog');
   await d.getByText('Spring-loaded holder', { exact: true }).click();

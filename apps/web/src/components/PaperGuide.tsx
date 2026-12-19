@@ -128,7 +128,7 @@ export function usePosition(p: PrinterProfile, clearance?: number) {
     void api.links
       .list()
       .then((r) => {
-        if (active) setLinked(r.enabled && r.links[p.id]?.kind === 'moonraker');
+        if (active) setLinked(r.enabled && !r.links[p.id]?.disabled && r.links[p.id]?.kind === 'moonraker');
       })
       .catch(() => {});
     return () => {

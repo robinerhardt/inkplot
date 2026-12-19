@@ -224,6 +224,25 @@ describe('printer connection settings', () => {
     expect((await app.inject({ method: 'POST', url: `/api/links/${p.id}/start`, payload: {} })).json().error).toBe('link-disabled');
   });
 
+  it('disables just one profile, preserves the key and rechecks the allowlist on reactivation', async () => {
+    await start(['sim.invalid']);
+    const first = await addPrinter();
+    const second = await addPrinter({ ...calibrated(), id: 'printer_second' });
+    const url = '/api/links/' + first.id;
+    const link = { kind: 'moonraker', url: 'http://sim.invalid/' };
+    const put = (payload: object) => app.inject({ method: 'PUT', url, payload: { ...link, ...payload } });
+    await put({ apiKey: 'example' });
+    await app.inject({ method: 'PUT', url: '/api/links/' + second.id, payload: link });
+    expect((await put({ disabled: 'false' })).statusCode).toBe(400);
+    expect((await put({ disabled: true })).json()).toEqual({ ...link, disabled: true, hasKey: true });
+    expect((await put({})).json().disabled).toBe(true);
+    expect((await app.inject(url + '/live')).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: url + '/test' })).statusCode).toBe(403);
+    expect((await app.inject('/api/links')).json().links[second.id].disabled).toBeUndefined();
+    expect((await put({ disabled: false, url: 'http://other.invalid/' })).statusCode).toBe(400);
+    expect((await put({ disabled: false })).json()).toEqual({ ...link, hasKey: true });
+  });
+
   it('accepts listed hosts only and keeps API keys on the server', async () => {
     await start(['octopi.local']);
     const p = await addPrinter();

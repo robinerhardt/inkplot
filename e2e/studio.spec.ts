@@ -132,6 +132,7 @@ test('train from a horizontal Japanese letter', async ({ page }) => {
 
 test('calibration page retains its printer and respects the export lock', async ({ page }) => {
   await page.goto('/#/printers/printer_e2e');
+  await page.getByText('Open setup tools', { exact: true }).click();
   await page.getByTestId('calibration-page').click();
   const printer = page.getByRole('combobox', { name: 'Printer', exact: true });
   await expect(printer).toHaveValue('printer_e2e');
@@ -142,17 +143,69 @@ test('calibration page retains its printer and respects the export lock', async 
   await expect(page.getByTestId('export-dryrun')).toBeDisabled();
 });
 
+test('guided setup keeps the current stage after reload and leaves heights pending', async ({ page }) => {
+  const profile = await (await page.request.get('/api/printers/printer_e2e')).json();
+  const id = 'printer_setup_' + test.info().project.name;
+  expect((await page.request.put('/api/printers/' + id, { data: { ...profile, id } })).ok()).toBe(true);
+  await page.goto('/#/printers/' + id);
+  const task = page.getByTestId('setup-task');
+  await expect(task.getByRole('heading')).toHaveText('Home the printer without a pen');
+  await page.getByTestId('setup-confirm').click();
+  await expect(task.getByRole('heading')).toHaveText('Mount the pen holder');
+  await page.getByTestId('setup-confirm').click();
+  await expect(task.getByRole('heading')).toHaveText('Find the pen contact height');
+  await expect(page.getByTestId('setup-confirm')).toBeDisabled();
+  await page.reload();
+  await expect(task.getByRole('heading')).toHaveText('Find the pen contact height');
+  const saved = await (await page.request.get('/api/printers/' + id)).json();
+  expect(saved.calibration['install-holder'].done).toBe(true);
+  expect(saved.calibration['insert-pen'].done).toBe(true);
+  expect(saved.calibration['pen-contact']?.done).toBeFalsy();
+});
+
 test.describe('Simulated printer', () => {
   // Route all mock responses through Playwright, including after WebKit activates the service worker.
   test.use({ serviceWorkers: 'block' });
+  test('profile connection can be switched off and back on without replacing the key', async ({ page }) => {
+    const id = 'printer_e2e';
+    const link = { kind: 'octoprint', url: 'https://sim.invalid/', hasKey: true, disabled: false };
+    await page.route('**/api/links', route => route.fulfill({ json: { enabled: true, hosts: ['sim.invalid'], links: { [id]: link } } }));
+    await page.route('**/api/links/' + id, route => {
+      const body = route.request().postDataJSON();
+      expect(body).toEqual({ kind: link.kind, url: link.url, disabled: !link.disabled });
+      link.disabled = body.disabled;
+      return route.fulfill({ json: link });
+    });
+    await page.goto('/#/printers/' + id);
+    for (const disabled of [true, false]) {
+      await page.getByTestId('link-enabled').setChecked(!disabled);
+      await page.getByTestId('link-save').click();
+      await expect.poll(() => link.disabled).toBe(disabled);
+      await page.reload();
+      await expect(page.getByTestId('link-enabled')).toBeChecked({ checked: !disabled });
+      if (disabled) await expect(page.getByTestId('link-test')).toBeDisabled();
+      else await expect(page.getByTestId('link-test')).toBeEnabled();
+      await expect(page.getByTestId('link-url')).toHaveValue(link.url);
+    }
+  });
+
   test('Klipper dashboard shows simulated limits, blocks stale controls and confirms movement', async ({ page }) => {
     const id = 'printer_e2e';
     const p = await (await page.request.get('/api/printers/' + id)).json();
-    await page.route('**/api/printers/' + id, (route) => route.fulfill({ json: { ...p, firmware: 'klipper', allowHoming: true } }));
+    let savedOffset: { offsetX: number; offsetY: number } | undefined;
+    await page.route('**/api/printers/' + id, (route) => {
+      if (route.request().method() === 'PUT') {
+        const profile = route.request().postDataJSON();
+        savedOffset = { offsetX: profile.pen.offsetX, offsetY: profile.pen.offsetY };
+        return route.fulfill({ json: profile });
+      }
+      return route.fulfill({ json: { ...p, firmware: 'klipper', allowHoming: true } });
+    });
     await page.route('**/api/links', (route) =>
       route.fulfill({ json: { enabled: true, hosts: ['sim.invalid'], links: { [id]: { kind: 'moonraker', url: 'https://sim.invalid/', hasKey: true } } } }),
     );
     let stale = false;
+    let position = [16, 12, 8];
     await page.route('**/api/links/*/live', (route) =>
       route.fulfill({
         json: {
@@ -167,7 +220,7 @@ test.describe('Simulated printer', () => {
                 job: 'standby',
                 file: '',
                 progress: 0,
-                position: [16, 12, 8],
+                position,
                 min: [0, 0, 0],
                 max: [250, 260, 90],
                 homed: 'xyz',
@@ -192,17 +245,40 @@ test.describe('Simulated printer', () => {
     await expect(dashboard).toContainText('Simulated Klipper');
     await expect(dashboard).toContainText('0 … 260');
     await expect(dashboard).toContainText('Custom or missing');
-    await dashboard.locator('summary').click();
-    await dashboard.getByRole('button', { name: 'Home XYZ' }).click();
+    const home = page.getByTestId('calibration-home');
+    const illustratedStep = page.getByTestId('setup-task');
+    const animation = illustratedStep.locator('.cal-home');
+    await expect(animation).toHaveCSS('animation-iteration-count', 'infinite');
+    await illustratedStep.getByRole('button', { name: 'Pause animation' }).click();
+    await expect(animation).toHaveCSS('animation-play-state', 'paused');
+    await illustratedStep.getByRole('button', { name: 'Resume animation' }).click();
+    await expect(animation).toHaveCSS('animation-play-state', 'running');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(animation).toHaveCSS('animation-name', 'none');
+    await expect(illustratedStep.getByRole('button', { name: 'Pause animation' })).toHaveCount(0);
+    expect(requests).toEqual([]);
+    await home.click();
     expect(requests).toEqual([]);
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     expect(requests).toEqual([]);
-    await dashboard.getByRole('button', { name: 'Home X', exact: true }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Home X', exact: true }).click();
+    await home.click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Home XYZ', exact: true }).click();
     await expect.poll(() => requests.length).toBe(1);
-    expect(requests[0]).toMatchObject({ action: 'home', axis: 'X', holderRemoved: true });
+    expect(requests[0]).toMatchObject({ action: 'home', axis: 'XYZ', holderRemoved: true });
     stale = true;
     await expect(dashboard).toHaveCount(0);
-    await expect(page.getByText(/No live data/)).toBeVisible();
+    await expect(home).toBeDisabled();
+    await expect(page.getByTestId('printer-link').getByText(/No live data/)).toBeVisible();
+    stale = false;
+    await page.getByRole('button', { name: /Position paper/ }).click();
+    await page.getByRole('button', { name: 'Record pen position' }).click();
+    position = [25, 10, 8];
+    await expect(dashboard).toContainText('X 25.00 mm');
+    await page.getByRole('button', { name: 'Record nozzle position' }).click();
+    const confirmation = page.getByRole('dialog');
+    await expect(confirmation).toContainText('X 9 mm, Y -2 mm');
+    await confirmation.getByRole('button', { name: 'Save the measured offset' }).click();
+    await expect.poll(() => savedOffset).toEqual({ offsetX: 9, offsetY: -2 });
+    expect(requests).toHaveLength(1);
   });
 });

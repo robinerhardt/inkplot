@@ -7,6 +7,10 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Guide first-time printer setup through four stages with animated illustrations, confirmed homing, live measurements and one shared test sheet.
+
+- Enable or disable printer connections per profile while keeping the saved address and key.
+
 - Guide writers through a local toolkit for optional external AI assistance. Review sample origins and missing letters, test new text and restore prior revisions after targeted corrections.
 - Keep word samples at word boundaries, avoid joining punctuation and prefer measured paths over synthesized alternatives.
 - Open documents by URL, return to the library after saving and keep advanced letter settings folded.

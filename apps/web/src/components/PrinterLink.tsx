@@ -155,7 +155,7 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
       ))}
       {view.cameras[camera]?.available && <Camera stream={view.cameras[camera]!.stream} key={camera} name={view.cameras[camera]!.name} src={api.links.camera(id, camera)} />}
       {setup && (
-        <details>
+        <details id="printer-manual-controls">
           <summary>{t('moon.manual')}</summary>
           <div className="section">
             <small>{t('moon.help')}</small>
@@ -224,7 +224,7 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
   );
 }
 
-export function LinkSettings(setup: Setup) {
+export function LinkSettings(setup: Setup & { onMoonView?: (view: MoonView | null | undefined) => void }) {
   const { id: printerId, firmware } = setup.printer;
   const t = useT();
   const toast = useToast();
@@ -232,6 +232,7 @@ export function LinkSettings(setup: Setup) {
   const [info, setInfo] = useState<LinkInfo | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [kind, setKind] = useState<LinkKind>(firmware === 'klipper' ? 'moonraker' : 'octoprint');
+  const [disabled, setDisabled] = useState(false);
   const [url, setUrl] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -242,6 +243,7 @@ export function LinkSettings(setup: Setup) {
       setInfo(i);
       setLoadError(null);
       const l = i.links[printerId];
+      setDisabled(!!l?.disabled);
       setKind(l?.kind ?? (firmware === 'klipper' ? 'moonraker' : 'octoprint'));
       setUrl(l?.url ?? '');
       setApiKey('');
@@ -261,9 +263,13 @@ export function LinkSettings(setup: Setup) {
   const load = async () => apply(await api.links.list());
 
   const saved = info?.links[printerId];
-  const dirty = !saved || saved.kind !== kind || saved.url !== url.trim() || apiKey !== '';
-  const monitor = saved?.kind === 'moonraker' && !dirty;
+  const dirty = !saved || !!saved.disabled !== disabled || saved.kind !== kind || saved.url !== url.trim() || apiKey !== '';
+  const monitor = saved?.kind === 'moonraker' && !disabled && !dirty;
   const view = useMoon(monitor ? printerId : undefined);
+  const { onMoonView } = setup;
+  useEffect(() => {
+    onMoonView?.(monitor ? view : undefined);
+  }, [monitor, view, onMoonView]);
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
     setResult(null);
@@ -277,7 +283,7 @@ export function LinkSettings(setup: Setup) {
   };
   const save = () =>
     act(async () => {
-      await api.links.put(printerId, { kind, url: url.trim(), ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) });
+      await api.links.put(printerId, { kind, disabled, url: url.trim(), ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) });
       toast(t('link.saved'));
       await load();
     });
@@ -305,7 +311,7 @@ export function LinkSettings(setup: Setup) {
   };
 
   return (
-    <div className="card section" data-testid="printer-link">
+    <div className="card section" data-testid="printer-link" id="printer-link-settings">
       <h2>{t('link.title')}</h2>
       <p className="muted" style={{ fontSize: 13, margin: 0 }}>
         {t('link.intro')}
@@ -314,6 +320,12 @@ export function LinkSettings(setup: Setup) {
       {info && !info.enabled && <Notice>{t('link.off')}</Notice>}
       {info?.enabled && (
         <>
+          <label className="check">
+            <input type="checkbox" checked={!disabled} disabled={busy} data-testid="link-enabled"
+              onChange={e => { setDisabled(!e.currentTarget.checked); setResult(null); }} />
+            {t('link.profileEnabled')}
+          </label>
+          {disabled && <Notice>{t('link.profileOff')}</Notice>}
           <Seg
             label={t('link.kind')}
             value={kind}
@@ -333,9 +345,13 @@ export function LinkSettings(setup: Setup) {
                 spellCheck={false}
                 value={url}
                 placeholder={`http://${info.hosts[0] ?? 'octopi.local'}/`}
+                list="printer-endpoints"
                 onChange={(e) => setUrl(e.currentTarget.value)}
                 data-testid="link-url"
               />
+              <datalist id="printer-endpoints">
+                {info.hosts.map(host => <option key={host} value={`http://${host}/`} />)}
+              </datalist>
               <small className="faint">{t('link.allowed', { hosts: info.hosts.join(', ') })}</small>
             </label>
             <label className="field">
@@ -357,7 +373,7 @@ export function LinkSettings(setup: Setup) {
             <button className="btn primary" disabled={busy || !url.trim() || !dirty} onClick={save} data-testid="link-save">
               <Save size={15} /> {t('common.save')}
             </button>
-            <button className="btn" disabled={busy || !saved || dirty} onClick={test} title={dirty && saved ? t('link.saveFirst') : undefined} data-testid="link-test">
+            <button className="btn" disabled={busy || disabled || !saved || dirty} onClick={test} title={dirty && saved ? t('link.saveFirst') : undefined} data-testid="link-test">
               <PlugZap size={15} /> {t('link.test')}
             </button>
             {saved?.hasKey && (
@@ -464,7 +480,7 @@ export function PrinterSend({
       stop = true;
     };
   }, [printer.id]);
-  const link = info?.enabled ? info.links[printer.id] : undefined;
+  const link = info?.enabled && !info.links[printer.id]?.disabled ? info.links[printer.id] : undefined;
 
   useEffect(() => {
     if (!link || link.kind === 'moonraker') return;

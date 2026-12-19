@@ -473,3 +473,63 @@ progress.progress {width:100%;accent-color:var(--accent)}
 }
 /* Keep collapsed controls out of hit testing across WebKit and Chromium. */
 details:not([open]) > :not(summary) { display: none; }
+
+.cal-illustration { width: min(100%, 300px); }
+.cal-illustration svg { display: block; width: 100%; background: var(--bg-sunken); border-radius: var(--radius-sm); }
+.cal-illustration .cal-frame { stroke: var(--text); fill: var(--bg-elev); }
+.cal-illustration .cal-sheet { stroke: var(--accent); fill: var(--accent-soft); }
+.cal-illustration .cal-dot { fill: var(--accent); stroke: var(--accent); }
+.cal-illustration .cal-trace { stroke: var(--accent); stroke-width: 3; }
+button.cal-illustration { display: block; padding: 0; border: 0; background: none; cursor: pointer; color: inherit; border-radius: var(--radius-sm); }
+button.cal-illustration:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cal-illustration .cal-home { animation: cal-home 3.2s ease-in-out infinite alternate; }
+.cal-illustration .cal-contact { animation: cal-contact 3.2s ease-in-out infinite alternate; }
+.cal-illustration .cal-lift { animation: cal-lift 3.2s ease-in-out infinite alternate; }
+.cal-illustration .cal-mount { animation: cal-mount 5.6s ease-in-out infinite; }
+.cal-illustration .cal-insert { animation: cal-insert 5.6s ease-in-out infinite; }
+.cal-illustration .cal-offset { animation: cal-offset 3.2s ease-in-out infinite alternate; }
+.cal-illustration .cal-corner { animation: cal-corner 3.2s ease-in-out infinite alternate; }
+.cal-illustration .cal-trace { stroke-dasharray: 1; animation: cal-trace 4.8s ease-in-out infinite; }
+.cal-illustration[data-paused="true"] svg * { animation-play-state: paused; }
+@keyframes cal-home { 70%, 100% { transform: translateX(-82px); } }
+@keyframes cal-contact { 70%, 100% { transform: translateY(11px); } }
+@keyframes cal-lift { 0%, 15% { transform: translateY(11px); } }
+@keyframes cal-mount {
+  0% { transform: translateX(36px); opacity: 0; }
+  32%, 82% { transform: translateX(0); opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes cal-insert {
+  0%, 29% { transform: translateY(-30px); opacity: 0; }
+  64%, 82% { transform: translateY(0); opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes cal-offset { 0%, 15% { transform: translateX(52px); } }
+@keyframes cal-corner { 0%, 15% { transform: translate(47px, 42px); } }
+@keyframes cal-trace {
+  0% { stroke-dashoffset: 1; }
+  70%, 86% { stroke-dashoffset: 0; opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cal-illustration svg [class] { animation: none; }
+}
+
+.setup-wizard { gap: 16px; }
+.setup-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.setup-stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; list-style: none; margin: 0; padding: 0; }
+.setup-stages .btn { width: 100%; justify-content: flex-start; white-space: normal; text-align: left; min-height: 44px; height: auto; }
+.setup-stages [aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.setup-stage-number { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; background: var(--bg-sunken); }
+.setup-task { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.setup-task p { line-height: 1.55; }
+.setup-task .section > .btn { align-self: flex-start; white-space: normal; height: auto; min-height: 36px; text-align: left; }
+.setup-fields { max-width: 390px; }
+.cal-illustration-prominent { width: 100%; }
+.cal-illustration-prominent svg { border: 1px solid var(--border); }
+.setup-extras { border-top: 1px solid var(--border); }
+@media (max-width: 900px) { .setup-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 650px) {
+  .setup-task { grid-template-columns: 1fr; gap: 12px; }
+  .cal-illustration-prominent { max-width: 360px; }
+}

@@ -9,6 +9,24 @@ the Artillery Sidewinder X1 with a passive pen holder as the example.
 > every suggested value as a starting point and stay next to the machine during the
 > first plots.
 
+The setup opens at the next unfinished task. Use the four stage buttons to review
+a previous task. Illustrations play automatically. Select an illustration to pause or resume it.
+
+1. **Prepare printer.** Home with the pen and holder removed. On a connected
+   Klipper profile, **Home XYZ** is available after you allow manual homing.
+   Confirm the move at the machine. Then mount the holder and fit the pen.
+2. **Set pen height.** Record first contact and lift together. You can copy each Z
+   reading from a connected Klipper printer after checking it physically.
+3. **Position paper.** Record the pen and nozzle positions at the same mark to
+   calculate the offset, or enter measured values. Check the safe movement limits.
+   Once the raised tip is above the first sheet's top-left corner, use its live position
+   to save the origin. Subsequent sheets can use a saved alignment from Plot Studio.
+4. **Test the plot.** Open a single sheet for the measurements and handwriting.
+   Preview and dry-run it before checking the paper. Confirm the results yourself.
+
+The detailed checklist below describes the individual measurements. Experienced
+users can open the setup tools directly.
+
 ## Measure contact on a spare sheet
 
 Use **Set pen height** for a new holder or paper. Use a copy of the printer

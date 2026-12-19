@@ -286,6 +286,7 @@ async function getKanjiVg(): Promise<KanjiVgFont> {
 
 export type LinkKind = 'octoprint' | 'moonraker';
 export interface LinkSummary {
+  disabled?: boolean;
   kind: LinkKind;
   url: string;
   hasKey: boolean;
@@ -385,7 +386,7 @@ export const api = {
   links: {
     list: () => request<LinkInfo>('GET', 'api/links'),
     /** apiKey: a new key, null to remove it, undefined to keep the stored one. */
-    put: (printerId: string, link: { kind: LinkKind; url: string; apiKey?: string | null }) => request<LinkSummary>('PUT', linkUrl(printerId), link),
+    put: (printerId: string, link: { kind: LinkKind; url: string; disabled?: boolean; apiKey?: string | null }) => request<LinkSummary>('PUT', linkUrl(printerId), link),
     remove: (printerId: string) => request<{ ok: true }>('DELETE', linkUrl(printerId)),
     test: (printerId: string) => request<{ software: string; ready: boolean; detail?: string }>('POST', `${linkUrl(printerId)}/test`),
     live: (id: string) => request<MoonView>('GET', linkUrl(id) + '/live'),

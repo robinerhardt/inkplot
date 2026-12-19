@@ -27,7 +27,14 @@ With Docker Compose, add it to `environment:`:
 The InkPlot server needs to reach that host over the network. It is the server that
 talks to the printer software, never the browser.
 
-Then open **Printers**, pick the printer and fill in **Printer connection**:
+Open **Printers**, pick a profile and find **Printer connection**. Select a
+permitted address or enter the full URL. Save and test the connection.
+Uncheck **Enable connection for this profile** and save to disconnect without
+deleting the address or key. This stops monitoring and clears pending upload
+authorizations. It does not stop a running machine. Reconnect only when you
+have checked its state. Each profile has its own connection settings.
+
+Connection fields follow these conventions.
 
 | Field | OctoPrint | Moonraker |
 | --- | --- | --- |
