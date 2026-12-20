@@ -143,6 +143,7 @@ need the writer's own samples.
 | Calibration test patterns | Verified in browser | One combined test page |
 | Plot duration estimates | Tested | Acceleration, junction-deviation cornering and look-ahead, from the printer profile (`plot/motion.ts`); pen changes and USB transfer limits are not counted. Not compared with a stopwatch on a real printer yet |
 | Physical pen selection | Tested | Single by default, original pens, custom mapping and exclusions before optimization |
+| Reachable pen area | Tested | Bed and offset overlay, travel and park checks, guarded arrows and file validation. Holder clearance needs a physical check |
 | Temporary paper alignment | Tested | Manual two or four corners, saved browser guides, rigid fit and raised boundary preview. Physical alignment unverified |
 | Guided calibration in four stages | Tested | Resume from saved checks, confirm homing, capture live measurements and confirm a pen-free move to bed centre, select raised pen targets by touch or drag and fine-tune with bounded setup moves before full calibration, review one test sheet and play diagrams. Motion tested with simulated Moonraker |
 | Height guide and small jogs | Tested | Single-step directional pad, thickness presets, pen dot and raised nozzle inspection, optional bounded compensation for compliant holders. Automated math and simulated motion checks. Contact must be observed |

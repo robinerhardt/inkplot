@@ -450,6 +450,11 @@ describe('Moonraker', () => {
     const home = { action: 'home', axis: 'XYZ', confirm: true, holderRemoved: true };
     expect(() => manual(status,p,home)).toThrow();
     expect(manual(status,p,{...home,once:true})).toBe('G28');
+    const edge = { ...status, position: [270, 50, 5] };
+    const jog = { action: 'setup-jog', axis: 'X', position: edge.position, stage: 'paper', confirm: true, step: 1, speed: 1 };
+    expect(() => manual(edge, p, jog)).toThrow();
+    expect(() => manual(edge, p, { ...jog, action: 'jog' })).toThrow();
+    expect(manual(edge, p, { ...jog, step: -1 })).toContain('X269');
     const dot = { action: 'setup-dip', stage: 'dot', position, bottom: 1.2, top: 5, confirm: true };
     expect(manual(status,p,dot)).toBe('G90\nG1 Z1.2 F60\nM400\nG4 P100\nG1 Z5 F60\nM400');
     expect(manual(status,p,{...dot,stage:'inspect',bottom:1.6})).toBe('G90\nG1 Z1.6 F60\nM400\nG4 P2000\nG1 Z5 F60\nM400');

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { pageToMachine, placementFromProfile } from '../plot/program.js';
+import { penTravel } from '../printer/reach.js';
 import type { PrinterProfile } from './types.js';
 import type { Vec2 } from '../geometry/index.js';
 
@@ -60,10 +61,10 @@ export function alignPaper(p: PrinterProfile, { width, height, points }: SheetPo
 
 export function reachable(p: PrinterProfile, points: Vec2[]) {
   const pl = placementFromProfile(p),
-    l = p.limits;
+    l = penTravel(p);
   return points.every((q) => {
     const [x, y] = pageToMachine(pl, q);
-    return x >= l.xMin && x <= l.xMax && y >= l.yMin && y <= l.yMax;
+    return l.contains(x, y);
   });
 }
 
@@ -110,6 +111,7 @@ export function setupDestination(
   }
   x = Number(x.toFixed(3));
   y = Number(y.toFixed(3));
+  if (tip && !penTravel(p, live).contains(x, y)) return null;
   if (![x, y, raiseTo ?? z].every((v,i) => v >= low[i]! && v <= high[i]!)) return null;
   const distance = Math.hypot(x - position[0]!, y - position[1]!);
   const xyFeed = Math.floor(60 * Math.min(20, p.feeds.travel, p.maxFeeds.xy));
@@ -126,6 +128,8 @@ export function setupDip(p: PrinterProfile, position: readonly number[], inspect
   if (!p.calibration['pen-contact']?.done || !p.calibration['pen-clearance']?.done ||
       zDown === null || zUp === null || z === undefined || z < zUp || z - zDown > 10 ||
       zUp - zDown - compression < 0.5 || zDown < p.limits.zMin || z > p.limits.zMax) return null;
+  const range = penTravel(p);
+  if (range.known && !range.contains(position[0]!, position[1]!)) return null;
   const contact = zDown + compression;
   const bottom = Math.ceil((contact + (inspect ? 0.4 : 0)) * 1000) / 1000;
   const top = Math.ceil(z * 1000) / 1000;

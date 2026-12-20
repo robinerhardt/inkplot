@@ -293,6 +293,11 @@ extents and a raised program with custom motion blocks cleared. In alignment,
 the core applies axis directions and swaps, then fits a rigid rotation and
 translation to measured pen-tip coordinates. It subtracts the pen offset last.
 The same program supplies the machine overlay, limit checks and exported moves.
+`printer/reach.ts` intersects the saved nozzle limits with the bed translated by
+the negative pen offset. Live views also respect reported axis travel. The
+result limits alignment, supervised moves, plot and parking positions, and
+server-side file validation. The overlay translates the intersection back to tip
+coordinates. Unmeasured offsets do not imply a verified writing area.
 The preview keeps page coordinates for normal reading. A saved position stores
 measurements in the browser, keyed by printer. It is rechecked on use. The
 height guide stores calibrated values in the printer profile. The same gated

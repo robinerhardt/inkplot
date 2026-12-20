@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { cameraUrl } from './camera.js';
 import WebSocket from 'ws';
-import { calibrationStatus, setupDip, setupDestination, type PrinterProfile } from '@inkplot/core';
+import { calibrationStatus, withinPenTravel, setupDip, setupDestination, type PrinterProfile } from '@inkplot/core';
 import type { Caller, StoredLink } from './links.js';
 import { LinkError } from './link-error.js';
 
@@ -192,7 +192,7 @@ export function manual(s: Status, profile: PrinterProfile, b: Fields): string {
     throw new LinkError(409, 'moon-motion');
   const i = 'XYZ'.indexOf(axis);
   const value = Number((s.position[i]! + step).toFixed(3));
-  if (value < [L.xMin, L.yMin, Math.max(L.zMin, down ?? up)][i]! || value > [L.xMax, L.yMax, L.zMax][i]!) throw new LinkError(409, 'moon-limits');
+  if (!withinPenTravel(profile, s.position, axis, value) || value < [L.xMin, L.yMin, Math.max(L.zMin, down ?? up)][i]! || value > [L.xMax, L.yMax, L.zMax][i]!) throw new LinkError(409, 'moon-limits');
   return 'G90\nG1 ' + axis + value + ' F' + Math.floor(speed * 60) + '\nM400';
 }
 
@@ -226,7 +226,7 @@ function setupJog(s: Status, profile: PrinterProfile, b: Fields): string {
     throw new LinkError(409, 'moon-limits');
   const target = Number((s.position[i]! + step).toFixed(3));
   const contactFloor = profile.pen.zDown !== null && axis === 'Z' && step < 0 ? profile.pen.zDown : -Infinity;
-  if (target < Math.max(low[i]!, s.min[i]!, contactFloor) || target > Math.min(high[i]!, s.max[i]!))
+  if (!withinPenTravel(profile, s.position, axis, target) || target < Math.max(low[i]!, s.min[i]!, contactFloor) || target > Math.min(high[i]!, s.max[i]!))
     throw new LinkError(409, 'moon-limits');
   const speed = axis === 'Z' ? Math.min(1, profile.feeds.z, profile.maxFeeds.z) : Math.min(20, profile.feeds.travel, profile.maxFeeds.xy);
   if (speed * 60 < 1) throw new LinkError(409, 'moon-motion');

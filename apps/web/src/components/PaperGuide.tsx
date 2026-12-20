@@ -4,6 +4,8 @@ import { Printer } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   alignPaper,
+  penTravel,
+  withinPenTravel,
   setupDestination,
   setupDip,
   corners,
@@ -50,7 +52,7 @@ export function Bed({
   printer: p,
   page,
   tip,
-  target, pick, reachableArea,
+  target, pick, live,
   marks = [],
   bounds,
   program,
@@ -59,14 +61,16 @@ export function Bed({
   printer: PrinterProfile;
   page?: Size;
   target?: Vec2;
-  reachableArea?: readonly [number, number, number, number];
+  live?: LivePosition;
   pick?: (v: Vec2) => void;
   tip?: Vec2;
   marks?: Vec2[];
   bounds?: Vec2[];
 }) {
-  const t = useT(),
-    l = p.limits;
+  const t = useT();
+  const { tip: area, known } = penTravel(p, live ?? undefined);
+  const mm = (v: number) => Number(v.toFixed(3));
+  const nozzle = tip && known ? [tip[0] - p.pen.offsetX!, tip[1] - p.pen.offsetY!] : null;
   const w = p.bed.width,
     h = p.bed.height;
   const m = page?.margins;
@@ -85,6 +89,11 @@ export function Bed({
       })
       .join(' ');
   return (
+    <div className="section bed-view">
+    {area ? <div data-testid="pen-range">
+      <strong>{t('cal.reach')} · {mm(area[2] - area[0])} × {mm(area[3] - area[1])} mm</strong>
+      <small>X {mm(area[0])}–{mm(area[2])} · Y {mm(area[1])}–{mm(area[3])} mm</small>
+    </div> : known && <Notice kind="err">{t('cal.noReach')}</Notice>}
     <svg viewBox={[-5, -5, w + 10, h + 10].join(' ')} data-testid={pick ? 'target-bed' : undefined}
       onPointerDown={e => {
         if (!pick || !e.isPrimary || e.button !== 0) return;
@@ -95,22 +104,15 @@ export function Bed({
       style={{ width: '100%', maxHeight: 280, touchAction: pick ? 'none' : undefined, cursor: pick ? 'crosshair' : undefined }} role="img" aria-label={t('sheet.title')}>
       <g transform={'translate(0 ' + h + ') scale(1 -1)'}>
         <rect width={w} height={h} fill="#8191ac" fillOpacity=".15" stroke="currentColor" />
-        {reachableArea && <path
-          d={`M0 0H${w}V${h}H0Z M${reachableArea[0]} ${reachableArea[1]}H${reachableArea[2]}V${reachableArea[3]}H${reachableArea[0]}Z`}
-          fill="#c67513" fillRule="evenodd" fillOpacity=".20" />}
+        {known && <path
+          d={`M0 0H${w}V${h}H0Z` + (area ? ` M${area[0]} ${area[1]}H${area[2]}V${area[3]}H${area[0]}Z` : '')}
+          fill="#c67513" fillRule="evenodd" fillOpacity=".29" />}
+        {area && <rect data-testid="pen-area" x={area[0]} y={area[1]} width={area[2]-area[0]} height={area[3]-area[1]}
+          fill="none" stroke="#ad6508" strokeDasharray="4 2" />}
         {pick && Array.from({ length: 9 }, (_, i) => <path key={i} stroke="currentColor" opacity=".14" strokeWidth=".6"
           d={`M${w*(i+1)/10} 0v${h} M0 ${h*(i+1)/10}h${w}`} />)}
         {pl && page && m && (
           <>
-            <rect
-              x={l.xMin + pl.offsetX}
-              y={l.yMin + pl.offsetY}
-              width={l.xMax - l.xMin}
-              height={l.yMax - l.yMin}
-              fill="none"
-              stroke="#c67513"
-              strokeDasharray="3 2"
-            />
             <polygon points={polygon(corners(page.width, page.height))} stroke="#3479df" fill="#4285ff" fillOpacity=".12" />
             <polygon
               points={polygon(corners(page.width - m.left - m.right, page.height - m.top - m.bottom).map(([x, y]) => [x + m.left, y + m.top]))}
@@ -142,9 +144,15 @@ export function Bed({
             <circle r="8" /><path d="M-12 0H12 M0 -12V12" />
           </g>
         </>}
+        {tip && nozzle && <>
+          <line x1={nozzle[0]} y1={nozzle[1]} x2={tip[0]} y2={tip[1]} stroke="currentColor" strokeWidth="1.5" />
+          <circle cx={nozzle[0]} cy={nozzle[1]} r="4" fill="var(--bg-elev)" stroke="currentColor" strokeWidth="2" />
+        </>}
         {tip && <circle cx={tip[0]} cy={tip[1]} r={4} stroke="white" fill="#dc4938" />}
       </g>
     </svg>
+    {known && <small>{nozzle && <>○ {t('moon.nozzle')} · </>}<span className="bed-exclusion" /> {t('cal.outside')}</small>}
+    </div>
   );
 }
 
@@ -174,12 +182,13 @@ export function usePosition(p: PrinterProfile | null, clearance?: number, shared
   const connected = shared?.linked ?? linked;
   const z = p?.pen.zUp == null ? null : Math.max(clearance ?? 0, p.pen.zUp);
   const tip: Vec2 | undefined =
-    p && live?.position.length === 3 && p.pen.offsetX !== null && p.pen.offsetY !== null
+    p && live?.homed === 'xyz' && live.position.length === 3 && p.pen.offsetX !== null && p.pen.offsetY !== null
       ? [live.position[0]! + p.pen.offsetX, live.position[1]! + p.pen.offsetY]
       : undefined;
   const [waiting, wait] = useState<typeof live>();
   const canMeasure = !!live?.canMeasure && !busy && !error && waiting !== live;
-  const canCaptureCorner = canMeasure && !!tip && z !== null && live!.position[2]! >= z;
+  const canCaptureCorner = canMeasure && !!tip && z !== null && live!.position[2]! >= z &&
+    penTravel(p!, live!).contains(live!.position[0]!, live!.position[1]!);
 
   const targetButton = (target: Vec2 | null, locked: boolean, done?: () => void) => {
     if (!connected || !p || !live) return null;
@@ -233,10 +242,10 @@ export function usePosition(p: PrinterProfile | null, clearance?: number, shared
       const upper = [l.xMax, l.yMax, l.zMax][i]!;
       const inRange = live && target >= Math.max(lower, live.min[i]!) && target <= Math.min(upper, live.max[i]!);
       const raised = stage !== 'paper' || (p.calibration['pen-clearance']?.done && z !== null && live && live.position[2]! >= z);
-      return !locked && canMeasure && !!inRange && !!raised;
+      return !locked && canMeasure && !!inRange && !!raised && withinPenTravel(p, live!.position, axis, target);
     };
     return <>
-      {!live?.canMeasure && <small>{t('cal.readBlocked')}</small>}
+      {!live?.canMeasure && <small>{t(live?.reason === 'axes' ? 'link.error.moon-axes' : 'cal.readBlocked')}</small>}
       {stage === 'paper' && <>
         <Seg label={t('moon.step')} value={String(step)} options={[0.1, 1, 5, 10].map(v => ({ value: String(v), label: v + ' mm' }))}
           onChange={v => setStep(+v)} />
@@ -288,21 +297,13 @@ export function TargetBed({ printer, position, locked = false, page, marks, onMo
   const t = useT();
   const [target, pick] = useState<Vec2>();
   const { tip, live, targetButton, busy } = position;
-  const { limits: l, bed, pen } = printer;
-  const area = live && tip ? [
-    Math.max(0, Math.max(l.xMin, live.min[0]!) + pen.offsetX!),
-    Math.max(0, Math.max(l.yMin, live.min[1]!) + pen.offsetY!),
-    Math.min(bed.width, Math.min(l.xMax, live.max[0]!) + pen.offsetX!),
-    Math.min(bed.height, Math.min(l.yMax, live.max[1]!) + pen.offsetY!),
-  ] as const : undefined;
-  const reachableArea = area && area[0] < area[2] && area[1] < area[3] ? area : undefined;
+  const { tip: reachableArea } = penTravel(printer, live ?? undefined);
   const coordinates = ([x,y]: Vec2) => 'X ' + x.toFixed(1) + ' · Y ' + y.toFixed(1) + ' mm';
   return <div className="section">
     <small>{t('cal.pickTarget')}</small>
-    {reachableArea && <small>{t('cal.reach')} · X {reachableArea[0].toFixed(1)}–{reachableArea[2].toFixed(1)} · Y {reachableArea[1].toFixed(1)}–{reachableArea[3].toFixed(1)} mm</small>}
     {page && reachableArea && (page.width > reachableArea[2] - reachableArea[0] || page.height > reachableArea[3] - reachableArea[1]) &&
       <Notice kind="warn">{t('cal.fit')} <a href={'#/printers/' + printer.id}>{t('printers.limits')}</a></Notice>}
-    <Bed printer={printer} page={page} tip={tip} marks={marks} reachableArea={reachableArea} target={target} pick={busy ? undefined : pick} />
+    <Bed printer={printer} page={page} tip={tip} marks={marks} live={live} target={target} pick={busy ? undefined : pick} />
     {tip && <small><span style={{color:"#dc4938"}}>●</span> {coordinates(tip)}</small>}
     {target && <div className="btn-row">
       <strong><span style={{color:"#3479df"}}>⊕</span> {coordinates(target)}</strong>
@@ -473,7 +474,7 @@ export function PaperGuide({
           <div>
             {measure && linked && tip ?
               <TargetBed key={mode + index} printer={placed} page={size} position={positioning} marks={points} onMoved={() => setXY(['',''])} /> :
-              <Bed printer={placed} page={size} tip={tip} marks={points} />}
+              <Bed printer={placed} page={size} live={live} tip={tip} marks={points} />}
             <small>
               {width} × {height} mm · {tip ? 'X ' + tip[0].toFixed(2) + ' Y ' + tip[1].toFixed(2) : '—'}
             </small>
@@ -530,7 +531,7 @@ export function PaperGuide({
                   <>
                     {live && zClearance !== null && live.position[2]! < zClearance && setupControls('lift')}
                     {setupControls('paper')}
-                    {!canCaptureCorner && <small>{t(tip ? 'cal.cornerBlocked' : 'cal.offsetMissing')}</small>}
+                    {!canCaptureCorner && live?.canMeasure && <small>{t(tip ? 'cal.cornerBlocked' : 'cal.offsetMissing')}</small>}
                     <button className="btn primary" disabled={!dims || !canCaptureCorner || busy} onClick={() => tip && record([+tip[0].toFixed(3), +tip[1].toFixed(3)])}>
                       {t('sheet.live')}
                     </button>

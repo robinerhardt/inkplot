@@ -4,6 +4,10 @@ import { readFileSync } from 'node:fs';
 import { check } from '../../../ai-toolkit/check.mjs';
 import {
   alignPaper,
+  checkGcodeForPrinter,
+  penTravel,
+  resizeBed,
+  withinPenTravel,
   contactHeight,
   reachable,
   corners,
@@ -131,6 +135,55 @@ function printer() {
   return p;
 }
 describe('rigid placement and physical pens', () => {
+  it('intersects holder limits, live travel and offset tip with the physical bed', () => {
+    const p = printer();
+    p.pen.offsetX = 25;
+    p.pen.offsetY = -12;
+    const r = penTravel(p);
+    expect(r.tip).toEqual([25, 0, 220, 208]);
+    expect(r.contains(195,12)).toBe(true);
+    expect(r.contains(196,12)).toBe(false);
+    expect(r.contains(195,11)).toBe(false);
+    expect(penTravel(p,{ min: [2,0], max: [170,210] }).tip).toEqual([27,0,195,198]);
+    expect(withinPenTravel(p,[195,12,4],'X',195.1)).toBe(false);
+    expect(withinPenTravel(p,[195,12,4],'Y',11.9)).toBe(false);
+    expect(withinPenTravel(p,[196,12,4],'Z',3)).toBe(false);
+    expect(withinPenTravel(p,[196,12,4],'Z',5)).toBe(true);
+    p.pen.offsetX = -15;
+    p.pen.offsetY = 10;
+    expect(penTravel(p).tip).toEqual([0,10,205,220]);
+    p.limits.xMax = 14;
+    expect(penTravel(p).valid).toBe(false);
+  });
+
+  it('updates untouched bed defaults but keeps measured nozzle limits on resize', () => {
+    const initial = resizeBed(genericProfile(), 'height', 275);
+    expect(initial.limits.yMax).toBe(275);
+    const p = printer();
+    const changed = resizeBed(p, 'width', 275);
+    expect(changed.limits.xMax).toBe(220);
+    expect(changed.calibration['plot-area']?.done).toBe(false);
+    expect(p.calibration['plot-area']?.done).toBe(true);
+  });
+
+  it('rejects pen overhang in alignment, dry run, export, park and file validation', () => {
+    const p = printer();
+    p.paper.originX = 200;
+    const page = {width: 30, height: 20};
+    expect(reachable(p, corners(30,20))).toBe(false);
+    const path = { role: 'ink' as const, points: [[1,1],[22,2]] as Vec2[], penId: 'p', sourceId: 's', preserveDirection: true, orderGroup: 's' };
+    const pens = [{ ...createDocument('Synthetic').pens[0]!, id:'p' }];
+    for (const dryRun of [false,true]) {
+      const program = buildProgram([path], pens, p, {dryRun});
+      expect(checkProgramSafety(program,p,{page}).issues.some(q => q.code === 'machine-bounds')).toBe(true);
+      expect(() => exportGcode(program,p,{page})).toThrow();
+    }
+    const raw = checkGcodeForPrinter('G90\nG1 X219 Y100 F600',p);
+    expect(raw.issues.some(q => q.code === 'bounds')).toBe(true);
+    p.gcode.parkX = 218;
+    expect(checkProgramSafety(buildProgram([path],pens,p),p,{page}).issues.some(q => q.code === 'park-bounds')).toBe(true);
+  });
+
   it('fits a rotated sheet without scaling and rejects skew, mirror, bad measurements and unreachable points', () => {
     const p = printer();
     const points: Vec2[] = [

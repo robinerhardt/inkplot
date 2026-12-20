@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { JogPad, HeightButtons } from './JogPad';
 import { Printer, Pause, Play, PlugZap, RotateCcw, Save, Square, Trash2, Upload } from 'lucide-react';
-import { penStops, sheetAhead, strokeAt, strokeMarks, type GcodeCheckIssue, type PrinterProfile, type StrokeMark } from '@inkplot/core';
+import { withinPenTravel, penStops, sheetAhead, strokeAt, strokeMarks, type GcodeCheckIssue, type PrinterProfile, type StrokeMark } from '@inkplot/core';
 import { api, ApiError, type MoonView, type LinkInfo, type LinkKind, type LinkState, type LinkStatus } from '../api';
 import { formatNumber, useLang, useT, type MessageKey, type TFunc } from '../i18n';
 import { gcodeCheckMessage } from '../messages';
@@ -121,7 +121,7 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
     const target = s.position[i]! + amount;
     if (z ? step > 1 || speed > Math.min(2, feeds.z, maxFeeds.z) :
         position! < (pen.zUp ?? Infinity) || speed > Math.min(20, feeds.travel, maxFeeds.xy)) return false;
-    return target >= [l.xMin, l.yMin, Math.max(l.zMin, pen.zDown ?? pen.zUp ?? Infinity)][i]! &&
+    return withinPenTravel(setup.printer, s.position, axis, target) && target >= [l.xMin, l.yMin, Math.max(l.zMin, pen.zDown ?? pen.zUp ?? Infinity)][i]! &&
       target <= [l.xMax, l.yMax, l.zMax][i]!;
   };
   return (

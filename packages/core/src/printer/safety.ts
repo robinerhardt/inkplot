@@ -3,6 +3,7 @@ import { emptyBounds, extendBounds, type Bounds } from '../geometry/index.js';
 import { inspectGcode } from '../gcode/inspect.js';
 import type { PlotProgram } from '../plot/program.js';
 import { calibrationStatus, sheetChangeGcode } from './profile.js';
+import { penTravel } from '../printer/reach.js';
 import type { PrinterProfile } from './types.js';
 
 export type SafetyCode =
@@ -102,7 +103,7 @@ export function checkProgramSafety(program: PlotProgram, profile: PrinterProfile
     const values = program.dryRun ? cal.missingValues.filter((v) => v !== 'pen.zDown') : cal.missingValues;
     err('calibration-incomplete', 'calibration-incomplete', { missing: [...steps, ...values].join(', ') }, { missing: { steps: [...steps], values: [...values] } });
   }
-  const L = profile.limits;
+  const L = penTravel(profile);
   const { zUp, zDown } = program;
   if (zDown < L.zMin || zDown > L.zMax) err('z-range', 'z-range.down', { z: zDown, min: L.zMin, max: L.zMax });
   if (zUp < L.zMin || zUp > L.zMax) err('z-range', 'z-range.up', { z: zUp, min: L.zMin, max: L.zMax });
@@ -117,7 +118,7 @@ export function checkProgramSafety(program: PlotProgram, profile: PrinterProfile
   if (f.z > profile.maxFeeds.z) err('feed-range', 'feed-range.z', { max: profile.maxFeeds.z });
   const off = Math.hypot(profile.pen.offsetX ?? 0, profile.pen.offsetY ?? 0);
   if (off > 120) warn('pen-offset', 'pen-offset', { mm: Number(off.toFixed(1)) });
-  if (profile.gcode.parkX < L.xMin || profile.gcode.parkX > L.xMax || profile.gcode.parkY < L.yMin || profile.gcode.parkY > L.yMax) err('park-bounds', 'park-bounds');
+  if (!L.contains(profile.gcode.parkX, profile.gcode.parkY)) err('park-bounds', 'park-bounds');
 
   const mb = emptyBounds();
   let outMachine = 0;
@@ -128,7 +129,7 @@ export function checkProgramSafety(program: PlotProgram, profile: PrinterProfile
   for (const op of program.ops) {
     if (op.k !== 'travel' && op.k !== 'draw') continue;
     extendBounds(mb, [op.x, op.y]);
-    if (op.x < L.xMin - eps || op.x > L.xMax + eps || op.y < L.yMin - eps || op.y > L.yMax + eps) outMachine++;
+    if (!L.contains(op.x, op.y)) outMachine++;
     if (op.k === 'draw') {
       if (op.px < -eps || op.py < -eps || op.px > width + eps || op.py > height + eps) outPaper++;
       else if (margins && (op.px < margins.left || op.py < margins.top || op.px > width - margins.right || op.py > height - margins.bottom)) outMargin++;

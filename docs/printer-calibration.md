@@ -39,6 +39,11 @@ a previous task. Illustrations play automatically. Select an illustration to pau
    Orange areas are outside the tip range. This range combines the measured
    head limits, firmware limits and pen offset. Check the limits in this step
    if they still refer to an older bed size. Never assume the whole bed is safe.
+   The hollow circle marks the nozzle, the red dot marks the tip. Their separation
+   shows the measured offset. A tip to the right of the nozzle leaves a strip
+   on the left unreachable. A tip in front leaves a strip at the back.
+   The diagram cannot measure the holder body, clips or other obstacles.
+   Reduce the nozzle limits where necessary and confirm the plotting area again.
    Once the raised tip is above the first sheet's top-left corner, use its live position
    to save the origin. Subsequent sheets can use a saved alignment from Plot Studio.
 4. **Test the plot.** Open a single sheet for the measurements and handwriting.

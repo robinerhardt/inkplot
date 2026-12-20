@@ -42,6 +42,7 @@ export * from './plot/page.js';
 export * from './printer/types.js';
 export * from './printer/profile.js';
 export * from './printer/alignment.js';
+export * from './printer/reach.js';
 export * from './printer/safety.js';
 
 export * from './gcode/inspect.js';

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { inspectGcode, stripComments } from './inspect.js';
 import { calibrationStatus } from '../printer/profile.js';
+import { penTravel } from '../printer/reach.js';
 import type { PrinterProfile } from '../printer/types.js';
 
 export type GcodeCheckCode =
@@ -107,7 +108,8 @@ export function checkGcodeForPrinter(text: string, profile: PrinterProfile): Gco
     if (f.severity === 'danger' && !(f.code === 'homing' && profile.allowHoming)) add('dangerous', f.line, f.code);
   }
 
-  const L = profile.limits;
+  const L = penTravel(profile);
+  if (!L.valid) add('bounds');
   const range: Record<Axis, [number, number]> = { X: [L.xMin, L.xMax], Y: [L.yMin, L.yMax], Z: [L.zMin, L.zMax] };
   const eps = 1e-6;
   const pos: Record<Axis, number | null> = { X: null, Y: null, Z: null };

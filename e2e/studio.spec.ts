@@ -224,6 +224,9 @@ test.describe('Simulated printer', () => {
     expect(requests[0]).toMatchObject({ stage: 'center', penRemoved: true, raiseTo: 5, x: 150, y: 150 });
     await expect(task).toContainText('Head at bed centre');
     await page.getByRole('button', { name: /Position paper/ }).click();
+    await expect(task.getByTestId('pen-range')).toContainText('290 × 295 mm');
+    await expect(task.getByTestId('pen-area')).toHaveAttribute('x', '10');
+    await expect(task.getByTestId('pen-area')).toHaveAttribute('y', '0');
     const bed = task.getByTestId('target-bed');
     await bed.scrollIntoViewIfNeeded();
     const box = (await bed.boundingBox())!;

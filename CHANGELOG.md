@@ -7,6 +7,8 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Show the usable pen area, nozzle and tip on the bed. Account for pen offset in movement, alignment, parking and G-code checks. Untouched travel defaults follow edits to bed size before calibration.
+
 - Mark printer actions, use one-tap directional arrows and keep a single confirmation for homing. Add paper thickness presets, a measured test dot, a brief nozzle check and visible pen travel limits.
 - Support manual pause, resume and cancel on InkPlot jobs when Klipper exposes all three verified native aliases. Keep automatic pauses blocked with custom macros.
 

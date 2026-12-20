@@ -562,3 +562,6 @@ button.cal-illustration:focus-visible { outline: 2px solid var(--accent); outlin
 .jog-pad .btn, .setup-jog .btn { height: auto; min-height: 48px; padding: 6px 3px; white-space: normal; }
 .setup-jog .btn { font-size: 13px; }
 .setup-jog .btn:only-child { grid-column: 1 / -1; }
+.bed-view { gap: 6px; min-width: 0; }
+.bed-view strong, .bed-view small { display: block; font-variant-numeric: tabular-nums; }
+.bed-exclusion { display: inline-block; width: 12px; height: 12px; vertical-align: middle; background: #c675134a; border: 1px dashed #ad6508; }
