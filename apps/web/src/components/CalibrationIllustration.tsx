@@ -54,8 +54,8 @@ export function CalibrationIllustration({ step }: { step: CalibrationStepId }) {
               <path d="M145 67h12l-6 9Z" />
               {step !== 'home-without-pen' && <g className={step === 'install-holder' ? 'cal-mount' : undefined}>
                 <path d="M169 57h22v18h-22" className="cal-sheet" />
-                <path className={step === 'install-holder' ? 'cal-insert' : undefined}
-                  d="M178 50h6v49l-3 6-3-6Z" fill="var(--accent)" />
+                {step !== 'install-holder' && <path className={step === 'insert-pen' ? 'cal-insert' : undefined}
+                  d="M178 50h6v49l-3 6-3-6Z" fill="var(--accent)" />}
               </g>}
             </g>
           </>

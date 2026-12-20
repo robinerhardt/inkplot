@@ -318,10 +318,13 @@ export interface MoonView {
     homed: string;
     heaters: { name: string; temperature: number | null; target: number | null }[];
     controls: boolean;
+    baseControls?: boolean;
+    canDip?: boolean;
     idle: boolean;
     canHome: boolean;
     individual: boolean;
     canJog: boolean;
+    canMeasure: boolean;
     reason: 'configuration' | 'heat' | 'limits' | 'axes' | 'position' | null;
   };
 }
@@ -392,7 +395,15 @@ export const api = {
     live: (id: string) => request<MoonView>('GET', linkUrl(id) + '/live'),
     camera: (id: string, n: number) => linkUrl(id) + '/camera/' + n,
     motion: (id: string, action: 'home' | 'jog', axis: string, step: number, speed: number, clearance?:number) =>
-      request('POST', linkUrl(id) + '/motion', { action, axis, step, speed, clearance, confirm: true, holderRemoved: action === 'home' }),
+      request('POST', linkUrl(id) + '/motion', { action, axis, step, speed, clearance, confirm: true, holderRemoved: action === 'home', once: action === 'home' }),
+    setupDip: (id: string, position: readonly number[], stage: 'dot' | 'inspect', bottom: number, top: number) =>
+      request('POST', linkUrl(id) + '/motion', { action: 'setup-dip', position, stage, bottom, top, confirm: true }),
+    setupTarget: (id: string, position: readonly number[], target: readonly number[] | null, clearance: number,
+      plan: { x: number; y: number; raiseTo: number | null }) =>
+      request('POST', linkUrl(id) + '/motion', { action: 'setup-target', stage: target ? 'paper' : 'center', position,
+        target, clearance, x: plan.x, y: plan.y, raiseTo: plan.raiseTo, penRemoved: target === null, confirm: true }),
+    setupJog: (id: string, stage: 'insert' | 'contact' | 'lift' | 'paper', axis: string, step: number, position: readonly number[], clearance?: number) =>
+      request('POST', linkUrl(id) + '/motion', { action: 'setup-jog', stage, axis, step, position, clearance, confirm: true }),
     status: (printerId: string) => request<LinkStatus>('GET', `${linkUrl(printerId)}/status`),
     /** The server checks the file against the stored printer profile; nothing starts. */
     upload: (printerId: string, name: string, gcode: string) => request<{ file: string; bytes: number; drawing: boolean }>('POST', `${linkUrl(printerId)}/upload`, { name, gcode }),

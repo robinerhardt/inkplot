@@ -153,6 +153,8 @@ test('guided setup keeps the current stage after reload and leaves heights pendi
   await page.getByTestId('setup-confirm').click();
   await expect(task.getByRole('heading')).toHaveText('Mount the pen holder');
   await page.getByTestId('setup-confirm').click();
+  await expect(task.getByRole('heading')).toHaveText('Raise Z, then insert the pen');
+  await page.getByTestId('setup-confirm').click();
   await expect(task.getByRole('heading')).toHaveText('Find the pen contact height');
   await expect(page.getByTestId('setup-confirm')).toBeDisabled();
   await page.reload();
@@ -189,6 +191,110 @@ test.describe('Simulated printer', () => {
     }
   });
 
+  test('bed centre and drag targets only move after confirmation', async ({ page }) => {
+    const id = 'printer_e2e';
+    const p = await (await page.request.get('/api/printers/' + id)).json();
+    const done = { done: true };
+    await page.route('**/api/printers/' + id, route => route.fulfill({ json: {
+      ...p, firmware: 'klipper', pen: { offsetX: 10, offsetY: -5, zUp: 3, zDown: 1 },
+      calibration: { 'install-holder': done, 'insert-pen': done, 'xy-offset': done, 'pen-clearance': done },
+    } }));
+    await page.route('**/api/links', route => route.fulfill({ json: { enabled: true, hosts: ['sim.invalid'],
+      links: { [id]: { kind: 'moonraker', url: 'https://sim.invalid/', hasKey: false } } } }));
+    let position = [0,0,0];
+    await page.route('**/api/links/*/live', route => route.fulfill({ json: {
+      state: 'idle', cameras: [], live: { klipper: 'ready', idle: true, homed: 'xyz', position,
+        min: [0,0,0], max: [300,300,100], heaters: [], canMeasure: true, canJog: false, job: 'standby' },
+    } }));
+    const requests: unknown[] = [];
+    await page.route('**/api/links/*/motion', route => {
+      requests.push(route.request().postDataJSON());
+      position = [150,150,5];
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.goto('/#/printers/' + id);
+    const task = page.getByTestId('setup-task');
+    const dialog = page.getByRole('dialog');
+    await expect(task).toContainText('XYZ homed.');
+    await task.getByTestId('setup-confirm').click();
+    await task.getByText('Move to bed centre', { exact: true }).click();
+    expect(requests).toEqual([]);
+    await dialog.getByText('Move to bed centre', { exact: true }).click();
+    await expect.poll(() => requests.length).toBe(1);
+    expect(requests[0]).toMatchObject({ stage: 'center', penRemoved: true, raiseTo: 5, x: 150, y: 150 });
+    await expect(task).toContainText('Head at bed centre');
+    await page.getByRole('button', { name: /Position paper/ }).click();
+    const bed = task.getByTestId('target-bed');
+    await bed.scrollIntoViewIfNeeded();
+    const box = (await bed.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x - 30, y + 20);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 25, { steps: 4 });
+    await page.mouse.up();
+    const go = task.getByText('Move to target', { exact: true });
+    await go.click();
+    await dialog.getByText('Cancel', { exact: true }).click();
+    expect(requests).toHaveLength(1);
+    await go.click();
+    await dialog.getByText('Move to target', { exact: true }).click();
+    await expect.poll(() => requests.length).toBe(2);
+    const request = requests[1] as { target: number[]; x: number; y: number };
+    // WebKit dispatches integer CSS pixels even for a fractional SVG centre.
+    expect(Math.abs(request.target[0]! - 150)).toBeLessThanOrEqual(310 / Math.min(box.width, box.height) + 0.05);
+    expect(request.target[1]).toBeGreaterThan(170);
+    expect(request.x).toBeCloseTo(request.target[0]! - 10);
+    expect(request.y).toBeCloseTo(request.target[1]! + 5);
+    for (const [label, axis, step] of [['Back edge','Y',0.1], ['Front edge','Y',-0.1], ['Left','X',-0.1], ['Right','X',0.1]] as const) {
+      const before = requests.length;
+      await task.getByRole('button', {name: label + ' · 0.1 mm', exact: true}).click();
+      await expect.poll(() => requests.length).toBe(before + 1);
+      expect(requests.at(-1)).toMatchObject({ action: 'setup-jog', stage: 'paper', axis, step });
+    }
+  });
+
+  test('mark, check nozzle, and protect unrelated Klipper jobs', async ({ page }) => {
+    const id = 'printer_e2e';
+    const p = await (await page.request.get('/api/printers/' + id)).json();
+    const done = { done: true };
+    await page.route('**/api/printers/' + id, route => route.fulfill({ json: {
+      ...p, firmware: 'klipper', pen: { offsetX: null, offsetY: null, zUp: 3, zDown: 1 },
+      calibration: { 'home-without-pen': done, 'install-holder': done, 'insert-pen': done, 'pen-contact': done, 'pen-clearance': done },
+    } }));
+    await page.route('**/api/links', route => route.fulfill({ json: { enabled: true, hosts: ['sim.invalid'],
+      links: { [id]: { kind: 'moonraker', url: 'https://sim.invalid/', hasKey: false } } } }));
+    let owned = false, printing = false;
+    await page.route('**/api/links/*/live', route => route.fulfill({ json: {
+      owned, state: printing ? 'printing' : 'idle', cameras: [], live: { klipper: 'ready', idle: !printing, homed: 'xyz',
+        position: [120,100,3], min: [0,0,0], max: [300,300,100], heaters: [], canMeasure: !printing, canDip: true,
+        file: printing ? 'test.gcode' : '', elapsed: 0, remaining: null, progress: 0, controls: false, baseControls: true },
+    } }));
+    const requests: unknown[] = [];
+    await page.route('**/api/links/*/motion', route => {
+      requests.push(route.request().postDataJSON());
+      return route.fulfill({ json: { ok: true } });
+    });
+    await page.goto('/#/printers/' + id);
+    const task = page.getByTestId('setup-task');
+    for (const name of ['Make dot and lift', 'Lower briefly to check']) {
+      const button = task.getByRole('button', { name });
+      await expect(button).toHaveClass(/machine/);
+      await button.click();
+      await page.getByRole('dialog').getByRole('button', { name }).click();
+    }
+    await expect.poll(() => requests.length).toBe(2);
+    expect(requests).toMatchObject([{ stage: 'dot', top: 3, bottom: 1 }, { stage: 'inspect', top: 3, bottom: 1.4 }]);
+    printing = true;
+    await page.goto('/#/plot/doc_e2e_sample');
+    await page.getByRole('combobox', { name: 'Printer', exact: true }).selectOption(id);
+    await expect(page.getByTestId('paper-type')).toContainText('80 g/m²');
+    await expect(page.getByTestId('link-pause')).toBeDisabled();
+    await expect(page.getByTestId('link-cancel')).toBeDisabled();
+    owned = true;
+    await expect(page.getByTestId('link-pause')).toBeEnabled();
+    await expect(page.getByTestId('link-cancel')).toBeEnabled();
+  });
+
   test('Klipper dashboard shows simulated limits, blocks stale controls and confirms movement', async ({ page }) => {
     const id = 'printer_e2e';
     const p = await (await page.request.get('/api/printers/' + id)).json();
@@ -199,7 +305,7 @@ test.describe('Simulated printer', () => {
         savedOffset = { offsetX: profile.pen.offsetX, offsetY: profile.pen.offsetY };
         return route.fulfill({ json: profile });
       }
-      return route.fulfill({ json: { ...p, firmware: 'klipper', allowHoming: true } });
+      return route.fulfill({ json: { ...p, firmware: 'klipper', allowHoming: false } });
     });
     await page.route('**/api/links', (route) =>
       route.fulfill({ json: { enabled: true, hosts: ['sim.invalid'], links: { [id]: { kind: 'moonraker', url: 'https://sim.invalid/', hasKey: true } } } }),
@@ -230,6 +336,7 @@ test.describe('Simulated printer', () => {
                 canHome: true,
                 individual: true,
                 canJog: true,
+                canMeasure: true,
                 reason: null,
               },
         },
@@ -274,10 +381,8 @@ test.describe('Simulated printer', () => {
     await page.getByRole('button', { name: 'Record pen position' }).click();
     position = [25, 10, 8];
     await expect(dashboard).toContainText('X 25.00 mm');
+    await expect(illustratedStep).toContainText('X 9 mm, Y -2 mm');
     await page.getByRole('button', { name: 'Record nozzle position' }).click();
-    const confirmation = page.getByRole('dialog');
-    await expect(confirmation).toContainText('X 9 mm, Y -2 mm');
-    await confirmation.getByRole('button', { name: 'Save the measured offset' }).click();
     await expect.poll(() => savedOffset).toEqual({ offsetX: 9, offsetY: -2 });
     expect(requests).toHaveLength(1);
   });

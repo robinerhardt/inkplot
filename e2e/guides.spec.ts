@@ -132,17 +132,20 @@ test('contact calibration requires an observed touch and respects the spring lim
   await page.getByText('Open setup tools', { exact: true }).click();
   await page.getByTestId('height-guide').click();
   const d = page.getByRole('dialog');
+  await d.getByRole('combobox').selectOption('preset-heavy');
+  await expect(d).toContainText('0.15 mm');
   await d.getByText('Spring-loaded holder', { exact: true }).click();
   const next = d.getByRole('button', { name: 'Next', exact: true });
   await next.click();
   const fields = d.locator('input[type=number]');
   await fields.nth(0).fill('1');
-  await fields.nth(1).fill('1.2');
+  await next.click();
+  await fields.nth(0).fill('1.2');
   await expect(next).toBeDisabled();
-  await fields.nth(1).fill('3');
-  await fields.nth(2).fill('0.25');
+  await fields.nth(0).fill('3');
+  await fields.nth(1).fill('0.25');
   await expect(next).toBeDisabled();
-  await fields.nth(2).fill('0.05');
+  await fields.nth(1).fill('0.05');
   await next.click();
   await expect(d).toContainText('0.95 mm');
   const save = d.getByRole('button', { name: 'Save', exact: true });
@@ -151,4 +154,45 @@ test('contact calibration requires an observed touch and respects the spring lim
   await expect(save).toBeEnabled();
   await d.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(requests).toEqual([]);
+});
+
+
+test('first height setup can read live Z and moves exactly once per deliberate tap', async ({ page }) => {
+  const id = 'printer_e2e';
+  const actions: string[] = [];
+  page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/')) actions.push(r.url()); });
+  await page.route('**/api/links', route => route.fulfill({ json: {
+    enabled: true, hosts: ['sim.invalid'], links: { [id]: { kind: 'moonraker', url: 'http://sim.invalid/', hasKey: false } },
+  } }));
+  let z = 1;
+  await page.route('**/api/links/*/live', route => route.fulfill({ json: {
+    state: 'idle', identity: 'Simulated Klipper', cameras: [], owned: false,
+    live: { klipper: 'ready', idle: true, homed: 'xyz', reason: 'position', canJog: false, canMeasure: true,
+      position: [-0.02, -0.03, z], min: [0, 0, 0], max: [250, 250, 100],
+      heaters: [], controls: false, file: '', elapsed: null, remaining: null, progress: null },
+  } }));
+  await page.route('**/api/links/*/motion', route => {
+    expect(route.request().postDataJSON()).toEqual({
+      action: 'setup-jog', stage: 'contact', axis: 'Z', step: -0.05, position: [-0.02, -0.03, 1], confirm: true,
+    });
+    z = 0.95;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/#/printers/' + id);
+  await page.getByText('Open setup tools', { exact: true }).click();
+  await page.getByTestId('height-guide').click();
+  const dialog = page.getByRole('dialog');
+  const next = dialog.getByRole('button', { name: 'Next', exact: true });
+  await next.click();
+  await expect(dialog.getByText('Z 1.000 mm', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Lower 0.05 mm', exact: true }).click();
+  await expect(dialog.getByText('Z 0.950 mm', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save contact Z', exact: true }).click();
+  await next.click();
+  z = 3;
+  await expect(dialog.getByText('Z 3.000 mm', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Save lift Z', exact: true }).click();
+  await next.click();
+  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  expect(actions.map(url => new URL(url).pathname)).toEqual(['/api/links/' + id + '/motion']);
 });

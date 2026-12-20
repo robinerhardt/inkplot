@@ -7,6 +7,15 @@ here. Document, backup and handwriting formats have independent schema versions.
 
 ## 0.2.0 (unreleased)
 
+- Mark printer actions, use one-tap directional arrows and keep a single confirmation for homing. Add paper thickness presets, a measured test dot, a brief nozzle check and visible pen travel limits.
+- Support manual pause, resume and cancel on InkPlot jobs when Klipper exposes all three verified native aliases. Keep automatic pauses blocked with custom macros.
+
+- Add a confirmed move to bed centre before pen insertion and a touch or mouse target picker with pen offset correction for paper alignment.
+
+- Add confirmed setup jogs for pen insertion, contact, lift and paper positioning without granting plot access.
+
+- Guide holder mounting, pen insertion, contact and lift separately. Capture live measurements during first setup while keeping movement gated by saved calibration.
+
 - Guide first-time printer setup through four stages with animated illustrations, confirmed homing, live measurements and one shared test sheet.
 
 - Enable or disable printer connections per profile while keeping the saved address and key.

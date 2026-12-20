@@ -4,8 +4,6 @@ import { Check, Download, FileText, Plus, Printer, Save, Trash2 } from 'lucide-r
 import {
   calibrationStatus,
   createDocument,
-  DEFAULT_CONTACT_PAPER_MM,
-  PAPER_THICKNESS,
   DEFAULT_FONT_ID,
   DEFAULT_MOTION,
   genericProfile,
@@ -27,7 +25,7 @@ import { navigate, useApp } from '../store';
 import { calibrationTodo, defaultNamesFor, gcodeFindingName } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useConfirm, useToast } from '../ui';
 import { firstHandwritingFont } from '../components/ImportDialog';
-import { PaperGuide } from '../components/PaperGuide';
+import { PaperGuide, TargetBed, usePosition } from '../components/PaperGuide';
 import { HeightGuide } from '../components/HeightGuide';
 import { CalibrationIllustration } from '../components/CalibrationIllustration';
 import { LinkSettings, linkErrorMessage } from '../components/PrinterLink';
@@ -102,7 +100,7 @@ export function PrintersPage({ id }: { id?: string }) {
 }
 
 const setupStages = [
-  { title: 'cal.stage.prepare', steps: ['home-without-pen', 'install-holder'] },
+  { title: 'cal.stage.prepare', steps: ['home-without-pen', 'install-holder', 'insert-pen'] },
   { title: 'cal.stage.height', steps: ['pen-contact'] },
   { title: 'cal.stage.paper', steps: ['xy-offset', 'paper-origin', 'plot-area'] },
   { title: 'cal.stage.test', steps: ['test-lines'] },
@@ -110,7 +108,6 @@ const setupStages = [
 
 function checksFor(step: CalibrationStepId): readonly CalibrationStepId[] {
   switch (step) {
-    case 'install-holder': return ['install-holder', 'insert-pen'];
     case 'pen-contact': return ['pen-contact', 'pen-clearance'];
     case 'test-lines': return ['test-lines', 'test-squares', 'test-handwriting'];
     default: return [step];
@@ -149,6 +146,7 @@ function PrinterEditor({ id }: { id: string }) {
   const [savingStep, setSavingStep] = useState(false);
   const [penMark, setPenMark] = useState<{ x: number; y: number }>();
   const live = moonView?.live;
+  const positioning = usePosition(p, undefined, { linked: moonView !== undefined, live });
   const status = useMemo(() => (p ? calibrationStatus(p) : null), [p]);
   if (error) return <Notice kind="err">{error}</Notice>;
   if (!p || !status) return <div className="card">{t('common.loading')}</div>;
@@ -178,6 +176,12 @@ function PrinterEditor({ id }: { id: string }) {
       return false;
     }
   };
+  const bedFields = (
+            <div className="grid2">
+              <NumField label="X" value={p.bed.width} min={10} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, bed: { ...x.bed, width: v } }))} />
+              <NumField label="Y" value={p.bed.height} min={10} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, bed: { ...x.bed, height: v } }))} />
+            </div>
+  );
   const completeStep = async (step: CalibrationStepId, done: boolean, profile = p) => {
     if (homing || savingStep) return;
     const checks = { ...p.calibration };
@@ -194,8 +198,10 @@ function PrinterEditor({ id }: { id: string }) {
     setSavingStep(true);
     try {
       if (await save(next)) {
-        chooseStage(undefined);
-        chooseStep(undefined);
+        // Rechecking home can leave both later checks ticked from a previous session.
+        const revisitPen = step === 'home-without-pen' && done && checks['install-holder']?.done && checks['insert-pen']?.done;
+        chooseStage(revisitPen ? 0 : undefined);
+        chooseStep(revisitPen ? 'insert-pen' : undefined);
       } else if (latest.current === next) {
         latest.current = p;
         setP(p);
@@ -207,7 +213,7 @@ function PrinterEditor({ id }: { id: string }) {
   };
 
   const home = async () => {
-    if (homing || dirty || !p.allowHoming || !live?.canHome) return;
+    if (homing || dirty || !live?.canHome) return;
     const label = t('moon.home', { axis: 'XYZ' });
     setHoming(true);
     setHomeError('');
@@ -264,22 +270,15 @@ function PrinterEditor({ id }: { id: string }) {
     }
   };
 
+  const limitFields = (
+          <div className="grid3">
+            {(['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax'] as const).map((k) => (
+              <NumField key={k} label={`${k[0]!.toUpperCase()} ${t(k.endsWith('Min') ? 'printers.min' : 'printers.max')}`} value={p.limits[k]} step={1} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, limits: { ...x.limits, [k]: v },
+                calibration: { ...x.calibration, 'plot-area': { done: false }, 'test-lines': { done: false }, 'test-squares': { done: false }, 'test-handwriting': { done: false } } }))} />
+            ))}
+          </div>
+  );
   const stepFields: Partial<Record<CalibrationStepId, React.ReactNode>> = {
-    'pen-contact': (
-      <details className="section">
-        <summary>{t('flow.advanced')}</summary>
-        <span className="faint" style={{ fontSize: 12, marginTop: 4 }}>{t('printers.contactPaperLabel')}</span>
-        <NumField
-          title={t('printers.contactPaper')}
-          value={p.pen.paperThickness ?? DEFAULT_CONTACT_PAPER_MM}
-          min={PAPER_THICKNESS.min}
-          max={PAPER_THICKNESS.max}
-          step={0.01}
-          suffix="mm"
-          onChange={(v) => v !== null && upd((x) => ({ ...x, pen: { ...x.pen, paperThickness: v } }))}
-        />
-      </details>
-    ),
     'xy-offset': (
       <div className="grid2">
         <NumField label="X" value={p.pen.offsetX} allowEmpty step={0.1} suffix="mm" onChange={(v) => upd((x) => ({ ...x, pen: { ...x.pen, offsetX: v } }))} />
@@ -294,18 +293,9 @@ function PrinterEditor({ id }: { id: string }) {
     ),
     'home-without-pen': p.firmware === 'klipper' && moonView !== undefined ? (
       <div className="section">
-        <label className="check">
-          <input type="checkbox" checked={p.allowHoming} disabled={homing || dirty} onChange={(event) => {
-            const next = { ...p, allowHoming: event.currentTarget.checked };
-            latest.current = next;
-            setP(next);
-            setDirty(true);
-            void save(next);
-          }} />
-          {t('moon.enableHome')}
-        </label>
-        <button className="btn" data-testid="calibration-home" disabled={homing || !!homeError || dirty || !p.allowHoming || !live?.canHome} onClick={home}>
-          {t('moon.home', { axis: 'XYZ' })}
+        {live?.homed === 'xyz' && <Notice kind="ok">{t('cal.alreadyHomed')}</Notice>}
+        <button className="btn machine" data-testid="calibration-home" disabled={homing || !!homeError || dirty || !live?.canHome} onClick={home}>
+          <Printer size={15} />{t('moon.home', { axis: 'XYZ' })}
         </button>
         <small>{live ? t('moon.homed') + ' ' + (live.homed.toUpperCase() || '—') : t('moon.stale')}</small>
         {dirty && <small>{t('link.saveFirst')}</small>}
@@ -331,19 +321,18 @@ function PrinterEditor({ id }: { id: string }) {
   const step = chosenStep ?? steps.find(s => !complete(s)) ?? steps[0]!;
   const wizardDone = pendingStage === -1 && chosenStage === undefined;
   const homePending = step === 'home-without-pen' && !!live && !['x','y','z'].every(axis => live.homed.includes(axis));
-  const canAdvance = !savingStep && !homing && !homePending && measured(step) && (step !== 'test-lines' || status.ready);
+  const canAdvance = !savingStep && !homing && !positioning.busy && !homePending && measured(step) && (step !== 'test-lines' || status.ready);
   const tip = live?.position.length === 3 && p.pen.offsetX !== null && p.pen.offsetY !== null
     ? [live.position[0]! + p.pen.offsetX, live.position[1]! + p.pen.offsetY]
     : undefined;
-  const cornerReady = !!(tip && live?.idle && !live.reason && p.pen.zUp !== null && live.position[2]! >= p.pen.zUp);
+  const cornerReady = positioning.canCaptureCorner;
   const usePaperCorner = async () => {
     if (!tip || !cornerReady || dirty) return;
-    if (!(await confirm(t('cal.cornerQuestion'), { confirmLabel: t('cal.useCorner') }))) return;
     await completeStep('paper-origin', true, {
       ...p, paper: { ...p.paper, originX: Number(tip[0]!.toFixed(3)), originY: Number(tip[1]!.toFixed(3)) },
     });
   };
-  const head = live?.idle && !live.reason && live.position.length === 3 && live.position.every(Number.isFinite)
+  const head = positioning.canMeasure && live && live.position.length === 3 && live.position.every(Number.isFinite)
     ? { x: live.position[0]!, y: live.position[1]! }
     : undefined;
   const captureOffset = async () => {
@@ -354,18 +343,9 @@ function PrinterEditor({ id }: { id: string }) {
     }
     const offsetX = Number((head.x - penMark.x).toFixed(3));
     const offsetY = Number((head.y - penMark.y).toFixed(3));
-    if (!(await confirm(t('cal.offsetQuestion', { x: String(offsetX), y: String(offsetY) }), { confirmLabel: t('cal.useOffset') }))) return;
     await completeStep('xy-offset', true, { ...p, pen: { ...p.pen, offsetX, offsetY } });
     setPenMark(undefined);
   };
-  const openManual = () => {
-    const details = document.querySelector<HTMLDetailsElement>('#printer-manual-controls');
-    if (!details) return;
-    details.open = true;
-    details.querySelector('summary')?.focus();
-    details.scrollIntoView({ block: 'center' });
-  };
-
   const gcodeBlock = (key: 'start' | 'end' | 'penChange' | 'sheetChange', label: string) => {
     const value = key === 'sheetChange' ? sheetChangeGcode(p) : p.gcode[key];
     const insp = inspectGcode(value);
@@ -466,38 +446,58 @@ function PrinterEditor({ id }: { id: string }) {
         {wizardDone ? (
           <Notice kind="ok">{t('cal.allDone')}</Notice>
         ) : (
-          <div className="setup-task" key={step} data-testid="setup-task">
+          <div className={step === 'paper-origin' && live ? 'setup-task setup-map' : 'setup-task'} key={step} data-testid="setup-task">
             <div className="section">
               <h3>{t(`cal.${step}` as MessageKey)}</h3>
-              <p>{t(step === 'install-holder' ? 'cal.holderAndPen' : step === 'pen-contact' ? 'cal.bothHeights' : step === 'test-lines' ? 'cal.testTogether' : `cal.${step}.d` as MessageKey)}</p>
+              {!(live && step === 'xy-offset') && <p>{t(step === 'install-holder' ? 'cal.mountGuide' : step === 'insert-pen' ? 'cal.insertGuide' : step === 'pen-contact' ? 'cal.bothHeights' : step === 'test-lines' ? 'cal.testTogether' : `cal.${step}.d` as MessageKey)}</p>}
+              {(step === 'paper-origin' || step === 'plot-area') && <details className="setup-fields">
+                <summary>{t('printers.limits')} · X {p.limits.xMin}–{p.limits.xMax} · Y {p.limits.yMin}–{p.limits.yMax} mm</summary>
+                <small>{t('cal.boundsHint')}</small>
+                {limitFields}
+                <button className="btn" disabled={!dirty || positioning.busy || savingStep} onClick={() => void save()}>{t('common.save')}</button>
+              </details>}
               {stepFields[step] && (live && (step === 'xy-offset' || step === 'paper-origin') ? (
                 <details className="setup-fields"><summary>{t('cal.typeCoordinates')}</summary>{stepFields[step]}</details>
               ) : <div className="setup-fields">{stepFields[step]}</div>)}
-              {step === 'install-holder' && live && <button className="btn" onClick={openManual}>{t('moon.manual')}</button>}
+              {step === 'pen-contact' && live && <button className="btn" onClick={() => { chooseStage(0); chooseStep('insert-pen'); }}>
+                {t('common.back')} · {t('cal.insert-pen')}
+              </button>}
+              {step === 'insert-pen' && live && <details className="setup-fields">
+                <summary>{t('printers.bed')} · {p.bed.width} × {p.bed.height} mm · {t('cal.center')} X {p.bed.width / 2} Y {p.bed.height / 2}</summary>
+                {bedFields}
+                <button className="btn" disabled={!dirty || positioning.busy || savingStep} onClick={() => void save()}>{t('common.save')}</button>
+              </details>}
+              {step === 'insert-pen' && positioning.setupControls('insert', dirty || homing || savingStep)}
+              {step === 'xy-offset' && !penMark && live && <>
+                {p.pen.zUp !== null && live.position[2]! < p.pen.zUp && positioning.setupControls('lift', dirty || homing)}
+                <details><summary>{t('moon.manual')}</summary>{positioning.setupControls('contact', dirty || homing)}</details>
+              </>}
+              {(step === 'paper-origin' || (step === 'xy-offset' && penMark)) && <>
+                {live && p.pen.zUp !== null && live.position[2]! < p.pen.zUp && positioning.setupControls('lift', dirty || homing)}
+                {positioning.setupControls('paper', dirty || homing)}
+              </>}
+              {(step === 'insert-pen' || step === 'paper-origin' || step === 'xy-offset') && positioning.error && <Notice kind="err">{positioning.error}</Notice>}
+              {step === 'paper-origin' && live && !cornerReady && <small>{t('cal.cornerBlocked')}</small>}
               {step === 'xy-offset' && live && (
                 <div className="section">
                   <p>{t(penMark ? 'cal.moveNozzle' : 'cal.markWithPen')}</p>
+                  <strong>X {live.position[0]?.toFixed(2)} · Y {live.position[1]?.toFixed(2)} · Z {live.position[2]?.toFixed(2)} mm</strong>
+                  {positioning.dipButton(!!penMark, dirty || homing || savingStep, () => setPenMark(head))}
                   <div className="btn-row">
+                    {head && penMark && <small>{t('cal.offsetQuestion', { x: String(+(head.x-penMark.x).toFixed(3)), y: String(+(head.y-penMark.y).toFixed(3)) })}</small>}
                     <button className="btn primary" disabled={!head || dirty || savingStep} onClick={captureOffset}>
                       {t(penMark ? 'cal.recordNozzle' : 'cal.recordPen')}
                     </button>
                     {penMark && <button className="btn" onClick={() => setPenMark(undefined)}>{t('common.cancel')}</button>}
-                    <button className="btn" onClick={openManual}>{t('moon.manual')}</button>
                   </div>
                 </div>
               )}
               {step === 'paper-origin' && live && (
-                <button className="btn primary" disabled={dirty || !cornerReady} onClick={usePaperCorner}>
+                <button className="btn primary" disabled={dirty || savingStep || !cornerReady} onClick={usePaperCorner}>
                   {t('cal.useCorner')}
                 </button>
               )}
-              {step === 'plot-area' && <a className="btn" href="#plot-area-settings" onClick={event => {
-                event.preventDefault();
-                const settings = document.getElementById('plot-area-settings');
-                settings?.focus();
-                settings?.scrollIntoView({ block: 'center' });
-              }}>{t('cal.areaSettings')}</a>}
-              {step === 'pen-contact' && <button className="btn primary" disabled={dirty || homing} onClick={() => setHeightOpen(true)}>{t('pen.height')}</button>}
+              {step === 'pen-contact' && <button className="btn primary" disabled={dirty || homing || positioning.busy} onClick={() => setHeightOpen(true)}>{t('pen.height')}</button>}
               {step === 'test-lines' && (
                 <button className="btn primary" disabled={dirty || creatingTest || homing || !status.ready} onClick={createTestDoc}>
                   <FileText size={14} /> {t('printers.testDoc')}
@@ -507,22 +507,26 @@ function PrinterEditor({ id }: { id: string }) {
               <div className="btn-row">
                 {steps.indexOf(step) > 0 && <button className="btn" onClick={() => chooseStep(steps[steps.indexOf(step) - 1])}>{t('common.back')}</button>}
                 {complete(step) ? (
-                  <button className="btn" disabled={dirty || savingStep || homing} onClick={() => void completeStep(step, false)}>{t('printers.markUndone')}</button>
-                ) : (
+                  <button className="btn" disabled={dirty || savingStep || homing || positioning.busy} onClick={() => void completeStep(step, false)}>{t('printers.markUndone')}</button>
+                ) : !(live && (step === 'paper-origin' || step === 'xy-offset') && !measured(step)) && (
                   <button className={step === 'pen-contact' || step === 'test-lines' ? 'btn' : 'btn primary'} data-testid="setup-confirm"
                     disabled={!canAdvance} onClick={() => void completeStep(step, true)}>{t(dirty ? 'cal.saveChecked' : 'cal.checked')}</button>
                 )}
-                {complete(step) && steps.indexOf(step) < steps.length - 1 && <button className="btn primary" onClick={() => chooseStep(steps[steps.indexOf(step) + 1])}>{t('common.next')}</button>}
+                {step === 'insert-pen' && complete(step) && <button className="btn primary" disabled={dirty || positioning.busy || savingStep}
+                  onClick={() => { chooseStage(1); chooseStep(undefined); }}>{t('common.next')}</button>}
+                {complete(step) && steps.indexOf(step) < steps.length - 1 && <button className="btn primary" disabled={positioning.busy} onClick={() => chooseStep(steps[steps.indexOf(step) + 1])}>{t(step === 'xy-offset' ? 'cal.paper-origin' : 'common.next')} →</button>}
               </div>
             </div>
-            <CalibrationIllustration step={step} />
+            {step === 'paper-origin' && live
+              ? <TargetBed printer={p} position={positioning} locked={dirty || homing || savingStep} />
+              : <CalibrationIllustration step={step} />}
           </div>
         )}
         <details className="setup-extras">
           <summary>{t('cal.tools')}</summary>
           <div className="btn-row">
-            <button className="btn" data-testid="height-guide" disabled={dirty || homing} onClick={() => setHeightOpen(true)}>{t('pen.height')}</button>
-            <button className="btn" data-testid="setup-paper" disabled={dirty || homing} onClick={() => setPaperOpen(true)}>{t('sheet.title')}</button>
+            <button className="btn" data-testid="height-guide" disabled={dirty || homing || positioning.busy} onClick={() => setHeightOpen(true)}>{t('pen.height')}</button>
+            <button className="btn" data-testid="setup-paper" disabled={dirty || homing || positioning.busy} onClick={() => setPaperOpen(true)}>{t('sheet.title')}</button>
             <button className="btn" data-testid="calibration-page" disabled={dirty || creatingTest || homing} onClick={createTestDoc}>{t('printers.testDoc')}</button>
             <button className="btn" disabled={dirty} onClick={async () => {
               const copy = { ...p, id: newId('printer'), name: t('common.copyOf', { name: p.name }).slice(0, 200), calibration: {}, allowHoming: false, pen: { ...p.pen, zDown: null, zUp: null, compression: 0 } };
@@ -557,7 +561,7 @@ function PrinterEditor({ id }: { id: string }) {
       <LinkSettings
         key={p.id}
         printer={p}
-        dirtyProfile={dirty || homing}
+        dirtyProfile={dirty || homing || positioning.busy}
         onMoonView={setMoonView}
         measure={(field, z) => {
           const next = { ...p, pen: { ...p.pen, [field]: z, compression:field==='zDown'?0:p.pen.compression }, calibration: { ...p.calibration, 'pen-contact': { done: false }, 'pen-clearance': { done: false } } };
@@ -571,19 +575,12 @@ function PrinterEditor({ id }: { id: string }) {
         <div className="cols2">
           <div className="field">
             <span>{t('printers.bed')}</span>
-            <div className="grid2">
-              <NumField label="X" value={p.bed.width} min={10} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, bed: { ...x.bed, width: v } }))} />
-              <NumField label="Y" value={p.bed.height} min={10} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, bed: { ...x.bed, height: v } }))} />
-            </div>
+            {bedFields}
           </div>
         </div>
         <div className="field">
           <span>{t('printers.limits')}</span>
-          <div className="grid3">
-            {(['xMin', 'xMax', 'yMin', 'yMax', 'zMin', 'zMax'] as const).map((k) => (
-              <NumField key={k} label={`${k[0]!.toUpperCase()} ${t(k.endsWith('Min') ? 'printers.min' : 'printers.max')}`} value={p.limits[k]} step={1} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, limits: { ...x.limits, [k]: v } }))} />
-            ))}
-          </div>
+          {limitFields}
         </div>
       </div>
       <details className="card">
@@ -665,7 +662,7 @@ function PrinterEditor({ id }: { id: string }) {
             <NumField label="Y" value={p.gcode.parkY} suffix="mm" onChange={(v) => v !== null && upd((x) => ({ ...x, gcode: { ...x.gcode, parkY: v } }))} />
           </div>
         </div>
-        {!(p.firmware === 'klipper' && moonView !== undefined) && <label className="check">
+        {(p.firmware !== 'klipper' || p.allowHoming) && <label className="check">
           <input
             type="checkbox"
             checked={p.allowHoming}
@@ -674,7 +671,7 @@ function PrinterEditor({ id }: { id: string }) {
               upd((x) => ({ ...x, allowHoming: v }));
             }}
           />
-          {t(p.firmware === 'klipper' ? 'moon.enableHome' : 'printers.allowHoming')}
+          {t('printers.allowHoming')}
         </label>
         }
         {p.allowHoming && <Notice kind="warn">{t('printers.allowHomingWarn')}</Notice>}

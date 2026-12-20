@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useState } from 'react';
+import { JogPad, HeightButtons } from './JogPad';
+import { Printer } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import {
   alignPaper,
+  setupDestination,
+  setupDip,
   corners,
   PAPER_SIZES,
   pageToMachine,
@@ -46,13 +50,17 @@ export function Bed({
   printer: p,
   page,
   tip,
+  target, pick, reachableArea,
   marks = [],
   bounds,
   program,
 }: {
   program?: PlotProgram | null;
   printer: PrinterProfile;
-  page: Size;
+  page?: Size;
+  target?: Vec2;
+  reachableArea?: readonly [number, number, number, number];
+  pick?: (v: Vec2) => void;
   tip?: Vec2;
   marks?: Vec2[];
   bounds?: Vec2[];
@@ -61,7 +69,13 @@ export function Bed({
     l = p.limits;
   const w = p.bed.width,
     h = p.bed.height;
-  const m = page.margins;
+  const m = page?.margins;
+  const point = (e: React.PointerEvent<SVGSVGElement>) => {
+    const matrix = e.currentTarget.getScreenCTM();
+    if (!pick || !matrix) return;
+    const { x, y } = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix.inverse());
+    if (x >= 0 && x <= w && y >= 0 && y <= h) pick([Math.round(x * 10) / 10, Math.round((h - y) * 10) / 10]);
+  };
   const pl = p.paper.originX !== null && p.paper.originY !== null && p.pen.offsetX !== null && p.pen.offsetY !== null ? placementFromProfile(p) : null;
   const polygon = (points: Vec2[]) =>
     points
@@ -71,10 +85,22 @@ export function Bed({
       })
       .join(' ');
   return (
-    <svg viewBox={[-5, -5, w + 10, h + 10].join(' ')} style={{ width: '100%', maxHeight: 280 }} role="img" aria-label={t('sheet.title')}>
+    <svg viewBox={[-5, -5, w + 10, h + 10].join(' ')} data-testid={pick ? 'target-bed' : undefined}
+      onPointerDown={e => {
+        if (!pick || !e.isPrimary || e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        point(e);
+      }}
+      onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) point(e); }}
+      style={{ width: '100%', maxHeight: 280, touchAction: pick ? 'none' : undefined, cursor: pick ? 'crosshair' : undefined }} role="img" aria-label={t('sheet.title')}>
       <g transform={'translate(0 ' + h + ') scale(1 -1)'}>
         <rect width={w} height={h} fill="#8191ac" fillOpacity=".15" stroke="currentColor" />
-        {pl && (
+        {reachableArea && <path
+          d={`M0 0H${w}V${h}H0Z M${reachableArea[0]} ${reachableArea[1]}H${reachableArea[2]}V${reachableArea[3]}H${reachableArea[0]}Z`}
+          fill="#c67513" fillRule="evenodd" fillOpacity=".20" />}
+        {pick && Array.from({ length: 9 }, (_, i) => <path key={i} stroke="currentColor" opacity=".14" strokeWidth=".6"
+          d={`M${w*(i+1)/10} 0v${h} M0 ${h*(i+1)/10}h${w}`} />)}
+        {pl && page && m && (
           <>
             <rect
               x={l.xMin + pl.offsetX}
@@ -110,85 +136,180 @@ export function Bed({
         {marks.map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r={2} fill="#3275df" />
         ))}
-        {tip && <circle cx={tip[0]} cy={tip[1]} r={3} fill="#dc4938" />}
+        {target && <>
+          {tip && <line x1={tip[0]} y1={tip[1]} x2={target[0]} y2={target[1]} stroke="#3479df" strokeWidth="1.6" strokeDasharray="4 3" />}
+          <g transform={`translate(${target[0]} ${target[1]})`} stroke="#3479df" strokeWidth="2" fill="none">
+            <circle r="8" /><path d="M-12 0H12 M0 -12V12" />
+          </g>
+        </>}
+        {tip && <circle cx={tip[0]} cy={tip[1]} r={4} stroke="white" fill="#dc4938" />}
       </g>
     </svg>
   );
 }
 
-export function usePosition(p: PrinterProfile, clearance?: number) {
-  const t = useT(),
-    confirm = useConfirm();
+type LivePosition = NonNullable<Awaited<ReturnType<typeof api.links.live>>>['live'];
+
+export function usePosition(p: PrinterProfile | null, clearance?: number, shared?: { live?: LivePosition; linked: boolean }) {
+  const t = useT();
+  const confirm = useConfirm();
   const [step, setStep] = useState(0.1);
   const [linked, setLinked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const id = p?.id;
+  const hasSharedPosition = shared !== undefined;
   useEffect(() => {
+    if (!id || hasSharedPosition) return;
     let active = true;
-    void api.links
-      .list()
-      .then((r) => {
-        if (active) setLinked(r.enabled && !r.links[p.id]?.disabled && r.links[p.id]?.kind === 'moonraker');
-      })
+    void api.links.list()
+      .then(r => { if (active) setLinked(r.enabled && !r.links[id]?.disabled && r.links[id]?.kind === 'moonraker'); })
       .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [p.id]);
-  const live = useMoon(linked ? p.id : undefined)?.live;
-  const z = p.pen.zUp === null ? null : Math.max(clearance ?? 0, p.pen.zUp);
+    return () => { active = false; };
+  }, [id, hasSharedPosition]);
+  const observed = useMoon(!hasSharedPosition && linked ? id : undefined, 400)?.live;
+  const live = shared ? shared.live : observed;
+  const latest = useRef(live);
+  useEffect(() => { latest.current = live; }, [live]);
+  const connected = shared?.linked ?? linked;
+  const z = p?.pen.zUp == null ? null : Math.max(clearance ?? 0, p.pen.zUp);
   const tip: Vec2 | undefined =
-    live?.position.length === 3 && p.pen.offsetX !== null && p.pen.offsetY !== null
+    p && live?.position.length === 3 && p.pen.offsetX !== null && p.pen.offsetY !== null
       ? [live.position[0]! + p.pen.offsetX, live.position[1]! + p.pen.offsetY]
       : undefined;
-  const ready = !!(live?.canJog && tip && z !== null);
-  const safe = ready && live!.position[2]! >= z!;
   const [waiting, wait] = useState<typeof live>();
-  const can = (axis: string, sign: number) => {
-    if (!ready || !live || busy || (waiting && waiting === live) || error) return false;
-    const i = 'XYZ'.indexOf(axis);
-    const target = live.position[i]! + sign * step;
-    const l = p.limits;
-    if (i === 2) return step <= 1 && target >= Math.max(l.zMin, p.pen.zDown ?? p.pen.zUp!) && target <= l.zMax;
-    return safe && target >= (i ? l.yMin : l.xMin) && target <= (i ? l.yMax : l.xMax);
-  };
-  const jog = async (axis: string, sign: number) => {
-    const text = axis + ' ' + sign * step + ' mm';
-    if (!can(axis, sign) || !(await confirm(t('moon.clear'), { title: text, confirmLabel: text, danger: true }))) return;
-    setBusy(true);
-    setError('');
-    try {
-      await api.links.motion(p.id, 'jog', axis, step * sign, axis === 'Z' ? Math.min(p.feeds.z, 1) : Math.min(p.feeds.travel, 5), z ?? undefined);
-      wait(live);
-    } catch (e) {
-      setError(linkErrorMessage(t, e));
-    } finally {
-      setBusy(false);
-    }
+  const canMeasure = !!live?.canMeasure && !busy && !error && waiting !== live;
+  const canCaptureCorner = canMeasure && !!tip && z !== null && live!.position[2]! >= z;
+
+  const targetButton = (target: Vec2 | null, locked: boolean, done?: () => void) => {
+    if (!connected || !p || !live) return null;
+    const plan = setupDestination(p, live, target, z ?? 0);
+    if (!target && canMeasure && Math.hypot(live.position[0]! - p.bed.width / 2, live.position[1]! - p.bed.height / 2) < 0.001)
+      return <strong>{t('cal.atCenter')} · Z {live.position[2]!.toFixed(2)} mm</strong>;
+    const label = t(target ? 'cal.goTarget' : 'cal.center');
+    const move = async () => {
+      if (!plan || !canMeasure || locked) return;
+      const coords = (plan.raiseTo === null ? '' : 'Z ↑ ' + plan.raiseTo + ' mm → ') + 'X ' + plan.x + ' · Y ' + plan.y + ' mm';
+      setBusy(true);
+      try {
+        if (!(await confirm(t(target ? 'cal.checkPath' : 'cal.checkCenter'), { title: coords, confirmLabel: label, danger: true }))) return;
+        await api.links.setupTarget(p.id, live.position, target, z ?? 0, plan);
+        wait(latest.current);
+        done?.();
+      } catch (e) {
+        setError(linkErrorMessage(t, e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    return <>
+      <button type="button" className="btn primary machine" disabled={!plan || !canMeasure || locked} onClick={() => void move()}><Printer size={15} />{label}</button>
+      {canMeasure && !plan && <small>{t(target ? 'cal.blockTarget' : 'cal.blockCenter')}</small>}
+    </>;
   };
 
-  const controls = (axes: string[]) =>
-    linked && (
-      <>
-        {!safe && <Notice>{t('sheet.raise')}</Notice>}
-        <Seg
-          label={t('moon.step')}
-          value={String(step)}
-          options={(axes.includes('Z') ? [0.05, 0.1, 1] : [0.1, 1, 10]).map((v) => ({ value: String(v), label: v + ' mm' }))}
-          onChange={(v) => setStep(+v)}
-        />
-        <div className="grid2">
-          {axes.flatMap((a) =>
-            [-1, 1].map((d) => (
-              <button key={a + d} className="btn" disabled={!can(a, d)} onClick={() => jog(a, d)}>
-                {a} {d > 0 ? '+' : '−'}
-              </button>
-            )),
-          )}
-        </div>
-      </>
-    );
-  return { controls, live, tip, safe: !!safe && !error && waiting !== live, linked, busy, error, setError };
+  const setupControls = (stage: 'insert' | 'contact' | 'lift' | 'paper', locked = false) => {
+    if (!connected || !p) return null;
+    const move = async (axis: string, amount: number) => {
+      if (!live || !canMeasure || locked) return;
+      const label = t('cal.up') + ' ' + amount + ' mm';
+
+      setBusy(true);
+      try {
+        if (stage === 'insert' && !(await confirm(t('cal.moveBeforePen'), { title: label, confirmLabel: label, danger: true }))) return;
+        await api.links.setupJog(p.id, stage, axis, amount, live.position, z ?? undefined);
+        wait(latest.current);
+      } catch (e) {
+        setError(linkErrorMessage(t, e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    const enabled = (axis: string, amount: number) => {
+      const i = 'XYZ'.indexOf(axis);
+      const target = live ? Number((live.position[i]! + amount).toFixed(3)) : NaN;
+      const l = p.limits;
+      const lower = [l.xMin, l.yMin, Math.max(l.zMin, amount < 0 ? p.pen.zDown ?? l.zMin : l.zMin)][i]!;
+      const upper = [l.xMax, l.yMax, l.zMax][i]!;
+      const inRange = live && target >= Math.max(lower, live.min[i]!) && target <= Math.min(upper, live.max[i]!);
+      const raised = stage !== 'paper' || (p.calibration['pen-clearance']?.done && z !== null && live && live.position[2]! >= z);
+      return !locked && canMeasure && !!inRange && !!raised;
+    };
+    return <>
+      {!live?.canMeasure && <small>{t('cal.readBlocked')}</small>}
+      {stage === 'paper' && <>
+        <Seg label={t('moon.step')} value={String(step)} options={[0.1, 1, 5, 10].map(v => ({ value: String(v), label: v + ' mm' }))}
+          onChange={v => setStep(+v)} />
+        {!p.calibration['pen-clearance']?.done || z === null || (live && live.position[2]! < z)
+          ? <small>{t('cal.cornerBlocked')}</small> : null}
+      </>}
+      {stage !== 'insert' && <small>{t('cal.direct')}</small>}
+      {stage === 'insert' && targetButton(null, locked)}
+      {stage === 'paper'
+        ? <JogPad step={step} enabled={enabled} move={move} />
+        : <HeightButtons steps={stage === 'insert' ? [5] : stage === 'contact' ? [0.1, 1, -0.05, -0.1] : [0.1, 1]} enabled={enabled} move={move} />}
+    </>;
+  };
+
+  const dipButton = (inspect: boolean, locked: boolean, onDot: () => void) => {
+    if (!live || !p || !live.canDip) return null;
+    const plan = setupDip(p, live.position, inspect);
+    const label = t(inspect ? 'cal.inspect' : 'cal.dot');
+    const run = async () => {
+      if (!plan || locked || !canMeasure) return;
+      setBusy(true);
+      try {
+        const title = 'Z ' + plan.top + ' → ' + plan.bottom + ' → ' + plan.top + ' mm';
+        if (!await confirm(t(inspect ? 'cal.inspectHint' : 'cal.dotHint'), { title, confirmLabel: label, danger: true })) return;
+        await api.links.setupDip(p.id, live.position, inspect ? 'inspect' : 'dot', plan.bottom, plan.top);
+        wait(latest.current);
+        if (!inspect) onDot();
+      } catch (e) {
+        setError(linkErrorMessage(t,e));
+      } finally {
+        setBusy(false);
+      }
+    };
+    return <button type="button" className="btn machine" disabled={!plan || locked || !canMeasure} onClick={() => void run()}>
+      <Printer size={15} />{label}
+    </button>;
+  };
+  return { dipButton, targetButton, setupControls, live, tip, canMeasure, canCaptureCorner, linked: connected, busy, error, setError };
+}
+
+export function TargetBed({ printer, position, locked = false, page, marks, onMoved }: {
+  printer: PrinterProfile;
+  position: ReturnType<typeof usePosition>;
+  locked?: boolean;
+  page?: Size;
+  marks?: Vec2[];
+  onMoved?: () => void;
+}) {
+  const t = useT();
+  const [target, pick] = useState<Vec2>();
+  const { tip, live, targetButton, busy } = position;
+  const { limits: l, bed, pen } = printer;
+  const area = live && tip ? [
+    Math.max(0, Math.max(l.xMin, live.min[0]!) + pen.offsetX!),
+    Math.max(0, Math.max(l.yMin, live.min[1]!) + pen.offsetY!),
+    Math.min(bed.width, Math.min(l.xMax, live.max[0]!) + pen.offsetX!),
+    Math.min(bed.height, Math.min(l.yMax, live.max[1]!) + pen.offsetY!),
+  ] as const : undefined;
+  const reachableArea = area && area[0] < area[2] && area[1] < area[3] ? area : undefined;
+  const coordinates = ([x,y]: Vec2) => 'X ' + x.toFixed(1) + ' · Y ' + y.toFixed(1) + ' mm';
+  return <div className="section">
+    <small>{t('cal.pickTarget')}</small>
+    {reachableArea && <small>{t('cal.reach')} · X {reachableArea[0].toFixed(1)}–{reachableArea[2].toFixed(1)} · Y {reachableArea[1].toFixed(1)}–{reachableArea[3].toFixed(1)} mm</small>}
+    {page && reachableArea && (page.width > reachableArea[2] - reachableArea[0] || page.height > reachableArea[3] - reachableArea[1]) &&
+      <Notice kind="warn">{t('cal.fit')} <a href={'#/printers/' + printer.id}>{t('printers.limits')}</a></Notice>}
+    <Bed printer={printer} page={page} tip={tip} marks={marks} reachableArea={reachableArea} target={target} pick={busy ? undefined : pick} />
+    {tip && <small><span style={{color:"#dc4938"}}>●</span> {coordinates(tip)}</small>}
+    {target && <div className="btn-row">
+      <strong><span style={{color:"#3479df"}}>⊕</span> {coordinates(target)}</strong>
+      {targetButton(target, locked, () => { pick(undefined); onMoved?.(); })}
+      <button className="btn" type="button" disabled={busy} onClick={() => pick(undefined)}>{t('common.cancel')}</button>
+    </div>}
+  </div>;
 }
 
 export function PaperGuide({
@@ -214,7 +335,9 @@ export function PaperGuide({
   const [index, setIndex] = useState(0);
   const [xy, setXY] = useState(['', '']);
   const [name, setName] = useState('');
-  const { controls, tip, safe, linked, busy, error, setError } = usePosition(p, clearance);
+  const positioning = usePosition(p, clearance);
+  const { setupControls, live, tip, canCaptureCorner, linked, busy, error, setError } = positioning;
+  const zClearance = p.pen.zUp === null ? null : Math.max(clearance ?? 0, p.pen.zUp);
   const n = mode === 'two' ? 2 : mode === 'four' ? 4 : points.length;
   const measure = mode !== 'saved' && index < n;
   const position = { width, height, points };
@@ -232,9 +355,9 @@ export function PaperGuide({
     setIndex(i);
     setXY(points[i]?.map(String) ?? ['', '']);
   };
-  const record = () => {
+  const record = (value: Vec2) => {
     const next = points.slice();
-    next[index] = [Number(xy[0]), Number(xy[1])];
+    next[index] = value;
     setPoints(next);
     select(index + 1);
   };
@@ -264,11 +387,11 @@ export function PaperGuide({
             </button>
           )}
           {measure ? (
-            <button
+            (!linked || !tip || xy.some(Boolean)) && <button
               data-testid="corner-confirm"
               className="btn primary"
               disabled={!dims || busy || xy.some((v) => !v.trim() || !Number.isFinite(+v) || Math.abs(+v) > 5000)}
-              onClick={record}
+              onClick={() => record([Number(xy[0]), Number(xy[1])])}
             >
               {t('sheet.confirm')} · {t('common.next')}
             </button>
@@ -348,7 +471,9 @@ export function PaperGuide({
         />
         <div className="cols2">
           <div>
-            <Bed printer={placed} page={size} tip={tip} marks={points} />
+            {measure && linked && tip ?
+              <TargetBed key={mode + index} printer={placed} page={size} position={positioning} marks={points} onMoved={() => setXY(['',''])} /> :
+              <Bed printer={placed} page={size} tip={tip} marks={points} />}
             <small>
               {width} × {height} mm · {tip ? 'X ' + tip[0].toFixed(2) + ' Y ' + tip[1].toFixed(2) : '—'}
             </small>
@@ -379,6 +504,8 @@ export function PaperGuide({
                 <strong>
                   {index + 1} / {n} · {t(('sheet.corner' + index) as MessageKey)}
                 </strong>
+                <details open={!linked || !tip}>
+                  <summary>{t('cal.typeCoordinates')}</summary>
                 <div className="grid2">
                   {['X', 'Y'].map((a, i) => (
                     <label key={a} className="field">
@@ -398,10 +525,13 @@ export function PaperGuide({
                     </label>
                   ))}
                 </div>
+                </details>
                 {linked && (
                   <>
-                    {controls(['X', 'Y'])}
-                    <button className="btn" disabled={!safe || busy} onClick={() => tip && setXY(tip.map((v) => v.toFixed(3)))}>
+                    {live && zClearance !== null && live.position[2]! < zClearance && setupControls('lift')}
+                    {setupControls('paper')}
+                    {!canCaptureCorner && <small>{t(tip ? 'cal.cornerBlocked' : 'cal.offsetMissing')}</small>}
+                    <button className="btn primary" disabled={!dims || !canCaptureCorner || busy} onClick={() => tip && record([+tip[0].toFixed(3), +tip[1].toFixed(3)])}>
                       {t('sheet.live')}
                     </button>
                   </>

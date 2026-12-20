@@ -13,12 +13,32 @@ The setup opens at the next unfinished task. Use the four stage buttons to revie
 a previous task. Illustrations play automatically. Select an illustration to pause or resume it.
 
 1. **Prepare printer.** Home with the pen and holder removed. On a connected
-   Klipper profile, **Home XYZ** is available after you allow manual homing.
-   Confirm the move at the machine. Then mount the holder and fit the pen.
+   Klipper profile, select **Home XYZ** for one confirmed homing cycle.
+   Confirm the move at the machine. Then mount the empty holder.
+   Check the bed dimensions before choosing **Move to bed centre**. This assumes
+   the front left is the origin. If Z is below 5 mm the head rises to 5 mm first.
+   Check the entire route and raise further beforehand if needed. Wait until
+   motion has stopped before fitting the pen. Bed size never expands travel limits.
 2. **Set pen height.** Record first contact and lift together. You can copy each Z
    reading from a connected Klipper printer after checking it physically.
+   Choose a thickness preset or enter a measurement. Paper weight is only
+   an estimate of thickness. A4 specifies dimensions, not thickness.
 3. **Position paper.** Record the pen and nozzle positions at the same mark to
-   calculate the offset, or enter measured values. Check the safe movement limits.
+   calculate the offset, or enter measured values. **Make dot and lift** uses
+   the measured first contact without extra pressure. It records the head
+   position and returns to the starting height. Centre the cold nozzle over
+   the dot with the arrows. **Lower briefly to check** holds for two seconds
+   with the pen 0.4 mm above measured contact, then returns. This does not
+   detect or target nozzle contact. Check the mark visually before saving.
+   Both actions need the original pen and test paper, verified contact and
+   clearance, and a starting height at or above lift within 10 mm of drawing Z.
+   Tap or drag on the bed to preview a straight move. Check the dashed path
+   for obstacles and confirm **Move to target**. InkPlot accounts for the saved
+   pen offset. Fine-tune with the X/Y buttons and check the actual tip before
+   recording a corner. Up points to the back of the bed and down to the front.
+   Orange areas are outside the tip range. This range combines the measured
+   head limits, firmware limits and pen offset. Check the limits in this step
+   if they still refer to an older bed size. Never assume the whole bed is safe.
    Once the raised tip is above the first sheet's top-left corner, use its live position
    to save the origin. Subsequent sheets can use a saved alignment from Plot Studio.
 4. **Test the plot.** Open a single sheet for the measurements and handwriting.
@@ -35,12 +55,17 @@ Record the actual paper thickness. Leave the pen out during homing.
 Follow the setup checklist and the holder manufacturer's clearance requirements.
 
 1. With the machine cold, position the raised pen over a secured sacrificial
-   sheet. Keep the whole holder clear of fixtures. For initial setup enter
-   manual measurements. Live movement requires saved dry-run calibration.
+   sheet. Keep the whole holder clear of fixtures. With Moonraker, the guide
+   offers an upward step before inserting the pen, small contact and lift
+   steps, and X/Y steps at or above the saved lift height. The printer must be
+   cold, homed and idle. Orange-bordered arrow buttons move immediately, one
+   step per tap. Watch the entire path. Target moves and automatic dips require
+   a separate confirmation. Use the printer controls if there is
+   no connection.
 2. Approach in small deliberate steps. The guide offers 0.1 and 0.05 mm steps.
    Watch for first contact. The printer cannot detect it. Stop immediately
    if anything binds. Never probe for a hard stop. Live movement cannot go
-   below the saved drawing height, or below lift if contact is unknown.
+   below a saved drawing height. During first contact, watch the tip and stop at first touch.
 3. Record first contact and a higher absolute travel Z. Allow at least 0.5 mm
    above first contact in the guide, and more where needed for real clearance.
    Keep compensation at zero for rigid holders. For a compliant holder, enter

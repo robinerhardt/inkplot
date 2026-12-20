@@ -522,6 +522,7 @@ button.cal-illustration:focus-visible { outline: 2px solid var(--accent); outlin
 .setup-stages [aria-current="step"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .setup-stage-number { display: grid; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; background: var(--bg-sunken); }
 .setup-task { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.setup-task.setup-map { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .setup-task p { line-height: 1.55; }
 .setup-task .section > .btn { align-self: flex-start; white-space: normal; height: auto; min-height: 36px; text-align: left; }
 .setup-fields { max-width: 390px; }
@@ -530,6 +531,34 @@ button.cal-illustration:focus-visible { outline: 2px solid var(--accent); outlin
 .setup-extras { border-top: 1px solid var(--border); }
 @media (max-width: 900px) { .setup-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 650px) {
-  .setup-task { grid-template-columns: 1fr; gap: 12px; }
+  .setup-task, .setup-task.setup-map { grid-template-columns: 1fr; gap: 12px; }
   .cal-illustration-prominent { max-width: 360px; }
 }
+
+/* Physical commands carry the printer symbol even without colour. */
+.btn.machine { border-color: #bf5827; box-shadow: inset 0 -2px #bf5827; min-height: 40px; }
+.btn.machine > svg:first-child { flex: none; }
+.btn.machine:not(.primary) > svg:first-child { color: #b44314; }
+[data-theme="dark"] .btn.machine:not(.primary) > svg:first-child { color: #ffa174; }
+.setup-jog { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.setup-jog .btn { padding-inline: 5px; font-variant-numeric: tabular-nums; }
+.jog-pad {
+  display: grid;
+  grid-template-areas: ". rear ." "left middle right" ". front .";
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(100%, 228px);
+  gap: 5px;
+  align-self: center;
+}
+.jog-pad > span {
+  grid-area: middle;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.jog-pad .btn, .setup-jog .btn { height: auto; min-height: 48px; padding: 6px 3px; white-space: normal; }
+.setup-jog .btn { font-size: 13px; }
+.setup-jog .btn:only-child { grid-column: 1 / -1; }

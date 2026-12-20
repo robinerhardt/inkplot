@@ -6,7 +6,8 @@
  * status every few seconds (read only).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pause, Play, PlugZap, RotateCcw, Save, Square, Trash2, Upload } from 'lucide-react';
+import { JogPad, HeightButtons } from './JogPad';
+import { Printer, Pause, Play, PlugZap, RotateCcw, Save, Square, Trash2, Upload } from 'lucide-react';
 import { penStops, sheetAhead, strokeAt, strokeMarks, type GcodeCheckIssue, type PrinterProfile, type StrokeMark } from '@inkplot/core';
 import { api, ApiError, type MoonView, type LinkInfo, type LinkKind, type LinkState, type LinkStatus } from '../api';
 import { formatNumber, useLang, useT, type MessageKey, type TFunc } from '../i18n';
@@ -31,7 +32,7 @@ export function linkErrorMessage(t: TFunc, e: unknown): string {
 /* ---------------- Printer page: the connection ---------------- */
 
 type Setup = { printer: PrinterProfile; dirtyProfile: boolean; measure: (field: 'zUp' | 'zDown', z: number) => void };
-export function useMoon(id?: string) {
+export function useMoon(id?: string, interval = 1200) {
   const [data, setData] = useState<{ id: string; view: MoonView } | null>(null);
   useEffect(() => {
     if (!id) return;
@@ -48,7 +49,7 @@ export function useMoon(id?: string) {
       } catch {
         if (!stop) setData(null);
       }
-      if (!stop) timer = setTimeout(tick, 1200);
+      if (!stop) timer = setTimeout(tick, interval);
     };
     void tick();
     return () => {
@@ -56,7 +57,7 @@ export function useMoon(id?: string) {
       clearTimeout(timer);
       clearTimeout(expiry);
     };
-  }, [id]);
+  }, [id, interval]);
   return data && data.id === id ? data.view : null;
 }
 
@@ -97,7 +98,7 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
   const move = async (axis: string, direction: number) => {
     const home = direction === 0;
     const label = home ? t('moon.home', { axis }) : axis + ' ' + direction * step + ' mm · ' + speed + ' mm/s';
-    if (!(await confirm(home ? t('moon.remove') : t('moon.clear'), { title: label, confirmLabel: label, danger: true }))) return;
+    if (home && !(await confirm(t('moon.remove'), { title: label, confirmLabel: label, danger: true }))) return;
     setBusy(true);
     setError('');
     try {
@@ -111,6 +112,18 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
   const time = (n: number | null) =>
     n === null ? '—' : Math.floor(n / 3600) + ':' + String(Math.floor(n / 60) % 60).padStart(2, '0') + ':' + String(Math.floor(n % 60)).padStart(2, '0');
   const position = s.position[2];
+  const jog = (axis: string, amount: number) => void move(axis, Math.sign(amount));
+  const enabled = (axis: string, amount: number) => {
+    if (!setup || error || busy || setup.dirtyProfile || !s.canJog) return false;
+    const { limits: l, pen, feeds, maxFeeds } = setup.printer;
+    const z = axis === 'Z';
+    const i = 'XYZ'.indexOf(axis);
+    const target = s.position[i]! + amount;
+    if (z ? step > 1 || speed > Math.min(2, feeds.z, maxFeeds.z) :
+        position! < (pen.zUp ?? Infinity) || speed > Math.min(20, feeds.travel, maxFeeds.xy)) return false;
+    return target >= [l.xMin, l.yMin, Math.max(l.zMin, pen.zDown ?? pen.zUp ?? Infinity)][i]! &&
+      target <= [l.xMax, l.yMax, l.zMax][i]!;
+  };
   return (
     <div className="section" style={{ gap: 10, overflowWrap: 'anywhere' }} data-testid="moon-dashboard">
       <div className="btn-row">
@@ -147,7 +160,8 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
       {s.file && <small>{t('moon.time', { elapsed: time(s.elapsed), remaining: time(s.remaining) })}</small>}
       {s.warning && <Notice kind="err">{s.warning}</Notice>}
       {s.reason && <Notice kind="warn">{t(`link.error.moon-${s.reason}` as MessageKey)}</Notice>}
-      {!s.controls && <Notice kind="warn">{t('link.error.moon-macros')}</Notice>}
+      {s.baseControls && <small>{t('cal.native')}</small>}
+      {!s.controls && !s.baseControls && <Notice kind="warn">{t('link.error.moon-macros')}</Notice>}
       {view.cameras.map((c, i) => (
         <button type="button" className="btn" aria-pressed={camera === i} key={i} disabled={!c.available} onClick={() => setCamera(camera === i ? -1 : i)}>
           {c.name} · {t(c.available ? 'moon.camera' : 'moon.cameraError')}
@@ -164,11 +178,11 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
               {['XYZ', 'X', 'Y', 'Z'].map((a) => (
                 <button
                   key={a}
-                  className="btn"
+                  className="btn machine"
                   onClick={() => move(a, 0)}
-                  disabled={busy || setup.dirtyProfile || !s.canHome || !setup.printer.allowHoming || (a !== 'XYZ' && !s.individual) || (a === 'Z' && !s.homed.includes('xy'))}
+                  disabled={busy || setup.dirtyProfile || !s.canHome || (a !== 'XYZ' && !s.individual) || (a === 'Z' && !s.homed.includes('xy'))}
                 >
-                  {t('moon.home', { axis: a })}
+                  <Printer size={15} />{t('moon.home', { axis: a })}
                 </button>
               ))}
             </div>
@@ -189,21 +203,8 @@ function Dashboard({ id, view, setup }: { id: string; view: MoonView | null; set
                 </label>
               ))}
             </div>
-            {['X', 'Y', 'Z'].map((a) => (
-              <div key={a} className="grid2">
-                {[-1, 1].map((d) => (
-                  <button
-                    key={d}
-                    className="btn"
-                    disabled={busy || setup.dirtyProfile || !s.canJog || (a === 'Z' ? step > 1 || speed > 2 : position! < (setup.printer.pen.zUp ?? Infinity))}
-                    onClick={() => move(a, d)}
-                  >
-                    {a} {d === 1 ? '+' : '−'}
-                    {step} mm
-                  </button>
-                ))}
-              </div>
-            ))}
+            <JogPad step={step} enabled={enabled} move={jog} />
+            <HeightButtons steps={[step, -step]} enabled={enabled} move={jog} />
             <div className="btn-row">
               {(['zDown', 'zUp'] as const).map((field) => (
                 <button
@@ -265,7 +266,7 @@ export function LinkSettings(setup: Setup & { onMoonView?: (view: MoonView | nul
   const saved = info?.links[printerId];
   const dirty = !saved || !!saved.disabled !== disabled || saved.kind !== kind || saved.url !== url.trim() || apiKey !== '';
   const monitor = saved?.kind === 'moonraker' && !disabled && !dirty;
-  const view = useMoon(monitor ? printerId : undefined);
+  const view = useMoon(monitor ? printerId : undefined, 400);
   const { onMoonView } = setup;
   useEffect(() => {
     onMoonView?.(monitor ? view : undefined);
@@ -373,7 +374,7 @@ export function LinkSettings(setup: Setup & { onMoonView?: (view: MoonView | nul
             <button className="btn primary" disabled={busy || !url.trim() || !dirty} onClick={save} data-testid="link-save">
               <Save size={15} /> {t('common.save')}
             </button>
-            <button className="btn" disabled={busy || disabled || !saved || dirty} onClick={test} title={dirty && saved ? t('link.saveFirst') : undefined} data-testid="link-test">
+            <button className="btn machine" disabled={busy || disabled || !saved || dirty} onClick={test} title={dirty && saved ? t('link.saveFirst') : undefined} data-testid="link-test">
               <PlugZap size={15} /> {t('link.test')}
             </button>
             {saved?.hasKey && (
@@ -515,7 +516,7 @@ export function PrinterSend({
   const view = useMoon(moon ? printer.id : undefined);
   const live = view?.live;
   const blocked = moon && (!live || !live.idle);
-  const lock = moon && (!view?.owned || !live?.controls);
+  const lock = moon && (!view?.owned || !(live?.controls || live?.baseControls));
   const status: Partial<LinkStatus> | null = moon
     ? { state: view?.state ?? 'offline', file: live?.file, filePosition: live?.filePosition ?? undefined, progress: live?.progress ?? undefined, message: '' }
     : octoStatus;
@@ -643,17 +644,17 @@ export function PrinterSend({
           )}
           <div className="btn-row">
             {state === 'printing' && (
-              <button className="btn" disabled={!!busy || lock} onClick={() => control('pause')} data-testid="link-pause">
+              <button className="btn machine" disabled={!!busy || lock} onClick={() => control('pause')} data-testid="link-pause">
                 <Pause size={15} /> {t('link.pause')}
               </button>
             )}
             {state === 'paused' && (
-              <button className="btn" disabled={!!busy || lock} onClick={() => control('resume', nextSheet)} data-testid="link-resume">
+              <button className="btn machine" disabled={!!busy || lock} onClick={() => control('resume', nextSheet)} data-testid="link-resume">
                 <Play size={15} /> {t('link.resume')}
               </button>
             )}
             {isRunning && (
-              <button className="btn" disabled={!!busy || lock} onClick={() => control('cancel')} data-testid="link-cancel">
+              <button className="btn machine" disabled={!!busy || lock} onClick={() => control('cancel')} data-testid="link-cancel">
                 <Square size={15} /> {t('link.cancel')}
               </button>
             )}
@@ -670,10 +671,10 @@ export function PrinterSend({
           )}
 
           <div className="btn-row">
-            <button className="btn" disabled={!!busy || blocked || !canDryRun || isRunning} onClick={() => upload(true)} data-testid="link-upload-dry">
+            <button className="btn machine" disabled={!!busy || blocked || !canDryRun || isRunning} onClick={() => upload(true)} data-testid="link-upload-dry">
               <Upload size={15} /> {t('link.sendDryRun')}
             </button>
-            <button className="btn" disabled={!!busy || blocked || !canPlot || isRunning} onClick={() => upload(false)} data-testid="link-upload">
+            <button className="btn machine" disabled={!!busy || blocked || !canPlot || isRunning} onClick={() => upload(false)} data-testid="link-upload">
               <Upload size={15} /> {t('link.sendPlot')}
             </button>
           </div>
@@ -685,7 +686,7 @@ export function PrinterSend({
               </Notice>
               <div className="btn-row">
                 <button
-                  className="btn primary"
+                  className="btn primary machine"
                   disabled={!!busy || blocked || !!live?.reason || isRunning || state === 'offline' || state === 'error'}
                   onClick={openStart}
                   data-testid="link-start"
@@ -710,7 +711,7 @@ export function PrinterSend({
               <button className="btn" onClick={() => setStartOpen(false)}>
                 {t('common.cancel')}
               </button>
-              <button className="btn primary" disabled={blocked || !!live?.reason || !checks.every(Boolean)} onClick={start} data-testid="link-start-confirm">
+              <button className="btn primary machine" disabled={blocked || !!live?.reason || !checks.every(Boolean)} onClick={start} data-testid="link-start-confirm">
                 <Play size={15} /> {t('link.startNow')}
               </button>
             </>

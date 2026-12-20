@@ -36,6 +36,7 @@ import { formatDuration, formatNumber, useLang, useT } from '../i18n';
 import { navigate, useApp } from '../store';
 import { calibrationTodo, safetyMessage } from '../messages';
 import { Empty, errorMessage, Notice, NumField, Seg, useToast } from '../ui';
+import { paperPresets } from '../components/paperPresets';
 import {Bed,PaperGuide} from '../components/PaperGuide';
 import { PrinterSend, type PreparedFile } from '../components/PrinterLink';
 
@@ -95,7 +96,10 @@ export function PlotPage({ id, initialPrinter }: { id?: string; initialPrinter?:
   const [startAt, setStartAt] = useState(0);
   const [paperId, setPaperId] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
-  const papers = app.settings.papers ?? [];
+  const papers = useMemo(() => {
+    const saved = app.settings.papers ?? [];
+    return [...paperPresets(t).filter(q => !saved.some(s => s.id === q.id)), ...saved];
+  }, [app.settings.papers, t]);
   /** The paper type chosen (null: the paper the printer was calibrated on). */
   const paper = papers.find((p) => p.id === paperId) ?? null;
 
