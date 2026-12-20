@@ -248,6 +248,10 @@ Only selected [status fields](https://www.klipper3d.org/Status_Reference.html) r
 the browser. Camera IDs index validated snapshots. `…/motion` translates a closed set
 of confirmed actions into [Klipper commands](https://www.klipper3d.org/G-Codes.html).
 Mutations are serialized and use fresh HTTP queries, independently of display data.
+Setup moves check the displayed position against that snapshot and recompute
+the destination server-side. The bed view uses the same positive Y direction
+as the directional pad. Native Klipper aliases are fixed server constants.
+Recognising those aliases never enables embedded pause macros in plot files.
 
 An `onRequest` hook refuses changing requests (anything but GET, HEAD, OPTIONS, on any
 path) that browsers mark as cross-site: `Sec-Fetch-Site` must be `same-origin` or

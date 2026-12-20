@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { unzipSync } from 'fflate';
 import type { FastifyInstance } from 'fastify';
 import { buildProgram, exportGcode, sidewinderX1Template, type PlotPath, type PrinterProfile } from '@inkplot/core';
+import { manual, snapshot } from '../src/klipper.js';
 import { buildApp } from '../src/app.js';
 import { normalizeLinkUrl, parsePrinterHosts, uploadName } from '../src/links.js';
 
@@ -196,6 +197,31 @@ afterEach(async () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
+it('allows a read-only measurement near the endstop without unlocking motion', () => {
+  const position = [-0.02, -0.03, 5];
+  const profile = { ...calibrated(), firmware: 'klipper' as const };
+  const raw = {
+    toolhead: { position, homed_axes: 'xyz', axis_minimum: [0, 0, 0], axis_maximum: [320, 330, 100] },
+    gcode_move: { homing_origin: [0, 0, 0], speed_factor: 1, gcode_position: position },
+    webhooks: { state: 'ready' }, configfile: { config: { printer: {}, virtual_sdcard: {} } },
+    print_stats: { state: 'standby' }, virtual_sdcard: { is_active: false }, idle_timeout: { state: 'Idle' },
+    heaters: { available_heaters: ['extruder'] }, extruder: { temperature: 22, target: 0 },
+  };
+  const start = [-0.02, -0.03, 0];
+  const setup = { ...profile, limits: { ...profile.limits, zMin: 0 }, calibration: { ...profile.calibration, 'install-holder': { done: true } } };
+  const home = snapshot({ ...raw, toolhead: { ...raw.toolhead, position: start }, gcode_move: { ...raw.gcode_move, gcode_position: start } }, setup);
+  const center = { action: 'setup-target', stage: 'center', target: null, penRemoved: true, x: 150, y: 150, raiseTo: 5, confirm: true, position: start };
+  expect(manual(home, setup, center)).toBe('G90\nG1 Z5 F60\nM400\nG1 X150 Y150 F1200\nM400');
+  for (const patch of [{ confirm: false }, { penRemoved: false }, { position }, { x: 100 }, { raiseTo: null }, { target: [0,0] }])
+    expect(() => manual(home, setup, { ...center, ...patch })).toThrow();
+  expect(() => manual({ ...home, max: [120,200,50] }, setup, center)).toThrow();
+  expect(() => manual({ ...home, canMeasure: false }, setup, center)).toThrow();
+  expect(() => manual(home, setup, { ...center, stage: 'paper', target: [180,155], clearance: 3 })).toThrow();
+  expect(snapshot(raw, profile)).toMatchObject({ reason: 'position', canMeasure: true, canJog: false });
+  expect(snapshot({ ...raw, toolhead: { ...raw.toolhead, homed_axes: 'xy' } }, profile).canMeasure).toBe(false);
+  expect(snapshot({ ...raw, extruder: { temperature: 45, target: 0 } }, profile).canMeasure).toBe(false);
+});
+
 describe('printer connection settings', () => {
   it('parses the host list and addresses strictly', () => {
     expect(parsePrinterHosts(undefined)).toEqual([]);
@@ -377,6 +403,98 @@ describe('Moonraker', () => {
     }
     expect((await app.inject(`${base}/status`)).json().state).toBe('cancelled');
   });
+  it('uses only the stock Klipper aliases for manual controls on its own job', async () => {
+    const moon = fakeMoonraker('MKEY');
+    const fake = await fakeServer(moon.handle);
+    fakes.push(fake);
+    await start([fake.host]);
+    const p = await addPrinter({ ...calibrated(), firmware: 'klipper' });
+    const base = '/api/links/' + p.id;
+    await app.inject({ method: 'PUT', url: base, payload: { kind: 'moonraker', url: 'http://' + fake.host, apiKey: 'MKEY' } });
+    const post = async (action: string, payload: Record<string, unknown> = { confirmed: true }) =>
+      (await app.inject({ method: 'POST', url: base + '/' + action, payload })).json();
+    const aliases = Object.fromEntries(['PAUSE', 'RESUME', 'CANCEL_PRINT'].map(n => ['gcode_macro ' + n, { rename_existing: n + '_BASE' }]));
+    moon.state.config = aliases;
+    const gcode = gcodeFor(p);
+    expect((await post('upload', { gcode: gcode + 'PAUSE\nM400\n' })).error).toBe('moon-macros');
+    expect((await post('pause')).error).toBe('moon-job');
+    const { file } = await post('upload', { gcode });
+    await post('start', { file, confirmed: true });
+    for (const bad of [{ 'gcode_macro PAUSE_BASE': {} }, { 'gcode_macro PAUSE': { rename_existing: 'OTHER' } }, { 'gcode_macro CLEAR_PAUSE': {} }]) {
+      moon.state.config = { ...aliases, ...bad };
+      expect((await post('pause')).error).toBe('moon-macros');
+    }
+    moon.state.config = aliases;
+    expect(await post('pause')).toEqual({ ok: true });
+    moon.state.print = 'paused';
+    expect((await post('resume', {})).error).toBe('moon-motion');
+    expect(await post('resume')).toEqual({ ok: true });
+    moon.state.print = 'printing';
+    expect(await post('cancel')).toEqual({ ok: true });
+    expect((await post('cancel')).error).toBe('moon-job');
+    expect(fake.seen.filter(r => r.url === '/printer/gcode/script').map(r => JSON.parse(r.body).script))
+      .toEqual(['PAUSE_BASE', 'RESUME_BASE', 'CANCEL_PRINT_BASE']);
+  });
+
+  it('limits automatic marks and nozzle inspections to verified heights and returns to the original lift', () => {
+    const p = { ...calibrated(), firmware: 'klipper' as const };
+    const position = [12,16,5];
+    const raw = {
+      toolhead: { position, homed_axes: 'xyz', axis_minimum: [0,0,0], axis_maximum: [310,310,80] },
+      gcode_move: { homing_origin: [0,0,0], speed_factor: 1, gcode_position: position },
+      webhooks: { state: 'ready' }, configfile: { config: { printer: {}, virtual_sdcard: {} } },
+      print_stats: { state: 'standby' }, virtual_sdcard: { is_active: false }, idle_timeout: { state: 'Idle' },
+      heaters: { available_heaters: ['extruder'] }, extruder: { temperature: 22, target: 0 },
+    };
+    const status = snapshot(raw,p);
+    const home = { action: 'home', axis: 'XYZ', confirm: true, holderRemoved: true };
+    expect(() => manual(status,p,home)).toThrow();
+    expect(manual(status,p,{...home,once:true})).toBe('G28');
+    const dot = { action: 'setup-dip', stage: 'dot', position, bottom: 1.2, top: 5, confirm: true };
+    expect(manual(status,p,dot)).toBe('G90\nG1 Z1.2 F60\nM400\nG4 P100\nG1 Z5 F60\nM400');
+    expect(manual(status,p,{...dot,stage:'inspect',bottom:1.6})).toBe('G90\nG1 Z1.6 F60\nM400\nG4 P2000\nG1 Z5 F60\nM400');
+    for (const patch of [{stage:'inspect'}, {bottom:0}, {top:8}, {position:[11,16,5]}, {confirm:false}])
+      expect(() => manual(status,p,{...dot,...patch})).toThrow();
+    for (const patch of [{canMeasure:false}, {canDip:false}, {min:[0,0,1.3]}])
+      expect(() => manual({...status,...patch},p,dot)).toThrow();
+    expect(() => manual(status,{...p,calibration:{}},dot)).toThrow();
+    expect(() => manual(status,{...p,pen:{...p.pen,zUp:6}},dot)).toThrow();
+  });
+
+  it('requires explicit bounded setup moves and keeps ordinary jogging gated', async () => {
+    const moon = fakeMoonraker('MKEY');
+    const fake = await fakeServer(moon.handle);
+    fakes.push(fake);
+    await start([fake.host]);
+    const p = await addPrinter({ ...calibrated(), firmware: 'klipper', calibration: {}, pen: { ...calibrated().pen, zDown: null, zUp: null } });
+    const base = '/api/links/' + p.id;
+    await app.inject({ method: 'PUT', url: base, payload: { kind: 'moonraker', url: 'http://' + fake.host, apiKey: 'MKEY' } });
+    const move = (patch: Record<string, unknown> = {}) => app.inject({ method: 'POST', url: base + '/motion', payload: {
+      action: 'setup-jog', stage: 'contact', axis: 'Z', step: -0.05, position: [10, 20, 5], confirm: true, ...patch,
+    } });
+    const scripts = () => fake.seen.filter(r => r.url === '/printer/gcode/script').map(r => JSON.parse(r.body).script);
+    expect((await move({ confirm: false })).statusCode).toBe(400);
+    for (const bad of [{ position: [10, 20, 6] }, { step: -1 }, { axis: 'X' },
+      { action: 'jog', speed: 1 }, { stage: 'insert', step: -0.05 }, { stage: 'lift', step: -0.05 },
+      { stage: 'paper', axis: 'X', step: 1 }]) expect((await move(bad)).statusCode).toBe(409);
+    expect(scripts()).toEqual([]);
+    expect((await move({ stage: 'insert', step: 5 })).statusCode).toBe(200);
+    expect((await move()).statusCode).toBe(200);
+    expect((await move({ stage: 'lift', step: 1 })).statusCode).toBe(200);
+    await addPrinter({ ...p, pen: { ...p.pen, zDown: 4, zUp: 5 }, calibration: { 'pen-clearance': { done: true } } });
+    expect((await move({ stage: 'paper', axis: 'Y', step: 1, clearance: 5.1 })).statusCode).toBe(409);
+    expect((await move({ stage: 'paper', axis: 'Y', step: 1 })).statusCode).toBe(200);
+    const paper = { action: 'setup-target', stage: 'paper', target: [180,155], x: 150, y: 150, raiseTo: null, clearance: 5 };
+    expect((await move(paper)).statusCode).toBe(409);
+    await addPrinter({ ...p, pen: { ...p.pen, zDown: 4, zUp: 5 }, calibration: { 'pen-clearance': { done: true }, 'xy-offset': { done: true } } });
+    for (const bad of [{ target: null }, { target: [20,155], x: -10 }, { target: [310,155], x: 280 }, { clearance: 6 }, { x: 180 }, { position: [10,21,5] }])
+      expect((await move({ ...paper, ...bad })).statusCode).toBe(409);
+    expect((await move(paper)).statusCode).toBe(200);
+    moon.state.print = 'printing';
+    expect((await move({ stage: 'lift', step: 1 })).statusCode).toBe(409);
+    expect(scripts()).toEqual(['G90\nG1 Z10 F60\nM400', 'G90\nG1 Z4.95 F60\nM400', 'G90\nG1 Z6 F60\nM400', 'G90\nG1 Y21 F1200\nM400', 'G90\nG1 X150 Y150 F1200\nM400']);
+  });
+
   it('refuses unsafe actions, changed files, unrelated jobs and uncertain repeat starts', async () => {
     const moon = fakeMoonraker('MKEY');
     const fake = await fakeServer(moon.handle);

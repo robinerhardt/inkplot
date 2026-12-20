@@ -596,7 +596,7 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
         if (link.kind === 'moonraker') {
           const p = await opts.getPrinter(id);
           const s = await fresh(caller(link, opts.hosts), p);
-          if (!s.controls) throw new LinkError(409, 'moon-macros');
+          if (!s.controls && !s.baseControls) throw new LinkError(409, 'moon-macros');
           if (
             !s.file ||
             s.file !== owned.get(id)?.file ||
@@ -610,11 +610,15 @@ export async function registerLinkRoutes(app: FastifyInstance, opts: LinkOptions
             if (profileHash(p) !== owned.get(id)?.profile) throw new LinkError(409, 'printer-changed');
             guard(s, false);
           }
+          if (s.baseControls) {
+            const script = { pause: 'PAUSE_BASE', resume: 'RESUME_BASE', cancel: 'CANCEL_PRINT_BASE' }[action];
+            await caller(link, opts.hosts)('POST', 'printer/gcode/script', { json: { script } });
+          } else await backend(link)[action]();
         } else {
           const state = await backend(link).status();
           if (!state.file || state.file !== owned.get(id)?.file || !['printing', 'paused'].includes(state.state)) throw new LinkError(409, 'moon-job');
+          await backend(link)[action]();
         }
-        await backend(link)[action]();
         if (action === 'cancel') owned.delete(id);
         return { ok: true };
       }),

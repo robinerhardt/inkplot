@@ -79,3 +79,57 @@ export function contactHeight(p: PrinterProfile, contact: number, lift: number, 
     throw new RangeError('clearance');
   return { ...p.pen, zDown: Number((contact - compensation).toFixed(3)), zUp: lift };
 }
+
+/** Machine coordinates for a supervised setup move. A null target means the bare head at bed centre. */
+export function setupDestination(
+  p: PrinterProfile,
+  live: { position: readonly number[]; min: readonly number[]; max: readonly number[] },
+  tip: Vec2 | null,
+  clearance = 0,
+) {
+  const { position, min, max } = live;
+  const { width, height } = p.bed;
+  const { offsetX, offsetY, zUp, zDown } = p.pen;
+  const l = p.limits;
+  const low = [l.xMin, l.yMin, l.zMin].map((v, i) => Math.max(v, min[i]!));
+  const high = [l.xMax, l.yMax, l.zMax].map((v, i) => Math.min(v, max[i]!));
+  if (position.length !== 3 || !position.every((v,i) => v >= low[i]! - 0.05 && v <= high[i]! + 0.05)) return null;
+  const z = position[2]!;
+  let x = width / 2, y = height / 2;
+  let raiseTo: number | null = null;
+  if (tip) {
+    if (!p.calibration['pen-clearance']?.done || !p.calibration['xy-offset']?.done ||
+        offsetX === null || offsetY === null || zUp === null || (zDown !== null && zDown >= zUp) ||
+        z < Math.max(zUp, clearance) || tip[0] < 0 || tip[0] > width || tip[1] < 0 || tip[1] > height) return null;
+    x = tip[0] - offsetX;
+    y = tip[1] - offsetY;
+  } else {
+    if (!p.calibration['home-without-pen']?.done || !p.calibration['install-holder']?.done) return null;
+    if (z < 5) raiseTo = 5;
+    if ((raiseTo ?? z) < (zUp ?? 0)) return null;
+  }
+  x = Number(x.toFixed(3));
+  y = Number(y.toFixed(3));
+  if (![x, y, raiseTo ?? z].every((v,i) => v >= low[i]! && v <= high[i]!)) return null;
+  const distance = Math.hypot(x - position[0]!, y - position[1]!);
+  const xyFeed = Math.floor(60 * Math.min(20, p.feeds.travel, p.maxFeeds.xy));
+  const zFeed = Math.floor(60 * Math.min(1, p.feeds.z, p.maxFeeds.z));
+  // Leave time for acceleration and acknowledgement inside the motion request timeout.
+  if (distance < 0.001 || xyFeed < 1 || zFeed < 1 || 60 * (distance / xyFeed + ((raiseTo ?? z) - z) / zFeed) > 75) return null;
+  return { x, y, raiseTo, xyFeed, zFeed };
+}
+
+/** One vertical stroke only. The visual check stays above first pen contact. */
+export function setupDip(p: PrinterProfile, position: readonly number[], inspect: boolean) {
+  const { zDown, zUp, compression = 0 } = p.pen;
+  const z = position[2];
+  if (!p.calibration['pen-contact']?.done || !p.calibration['pen-clearance']?.done ||
+      zDown === null || zUp === null || z === undefined || z < zUp || z - zDown > 10 ||
+      zUp - zDown - compression < 0.5 || zDown < p.limits.zMin || z > p.limits.zMax) return null;
+  const contact = zDown + compression;
+  const bottom = Math.ceil((contact + (inspect ? 0.4 : 0)) * 1000) / 1000;
+  const top = Math.ceil(z * 1000) / 1000;
+  const feed = Math.floor(60 * Math.min(1, p.feeds.z, p.maxFeeds.z));
+  if (bottom >= top || top > p.limits.zMax || feed < 1 || (top - bottom) * 120 / feed > 60) return null;
+  return { bottom, top, feed };
+}

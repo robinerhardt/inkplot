@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { cameraUrl } from './camera.js';
 import WebSocket from 'ws';
-import { calibrationStatus, type PrinterProfile } from '@inkplot/core';
+import { calibrationStatus, setupDip, setupDestination, type PrinterProfile } from '@inkplot/core';
 import type { Caller, StoredLink } from './links.js';
 import { LinkError } from './link-error.js';
 
@@ -35,7 +35,15 @@ export function snapshot(raw: Fields, profile: PrinterProfile) {
   const config = object(object(raw.configfile).config);
   const sections = new Set(Object.keys(config).map((k) => k.toLowerCase()));
   const overrides = (...names: string[]) => names.some((n) => sections.has('gcode_macro ' + n));
-  const controls = web.state === 'ready' && sections.has('pause_resume') && !overrides('pause', 'resume', 'cancel_print', 'restore_gcode_state', 'save_gcode_state');
+  // Never run arbitrary macro names from printer configuration. Mainsail can
+  // retain all three native Klipper commands under these exact aliases.
+  const native = sections.has('pause_resume') && !overrides('restore_gcode_state', 'save_gcode_state', 'clear_pause');
+  const controls = native && !overrides('pause', 'resume', 'cancel_print');
+  const baseControls = native && ['pause', 'resume', 'cancel_print'].every(name => {
+    const matches = Object.keys(config).filter(k => k.toLowerCase() === 'gcode_macro ' + name);
+    return matches.length === 1 && !overrides(name + '_base') &&
+      object(config[matches[0]!]).rename_existing === name.toUpperCase() + '_BASE';
+  });
   const homing = sections.has('printer') && !sections.has('homing_override') && !overrides('g28');
   const position = xyz(tool.position),
     min = xyz(tool.axis_minimum),
@@ -61,7 +69,11 @@ export function snapshot(raw: Fields, profile: PrinterProfile) {
   const low = [L.xMin, L.yMin, L.zMin],
     high = [L.xMax, L.yMax, L.zMax];
   const envelope = min.length === 3 && max.length === 3 && low.every((v, i) => v >= min[i]! && high[i]! <= max[i]! && v < high[i]!);
-  const aligned = position.length === 3 && position.every((v, i) => origin[i] === 0 && Math.abs(v - current[i]!) < 0.001 && v >= low[i]! && v <= high[i]!);
+  const coordinatesAgree = position.length === 3 && position.every((v, i) => origin[i] === 0 && Math.abs(v - current[i]!) < 0.001);
+  const aligned = coordinatesAgree && position.every((v, i) => v >= low[i]! && v <= high[i]!);
+  // Read-only measurements include small endstop deviations and do not depend on paper calibration.
+  const measurementEnvelope = min.length === 3 && max.length === 3 &&
+    position.every((v, i) => min[i]! < max[i]! && v >= min[i]! - 0.05 && v <= max[i]! + 0.05);
   const ready =
     web.state === 'ready' &&
     profile.firmware === 'klipper' &&
@@ -93,8 +105,11 @@ export function snapshot(raw: Fields, profile: PrinterProfile) {
     homed,
     heaters,
     controls,
+    baseControls,
+    canDip: !overrides('g4'),
     idle,
     reason,
+    canMeasure: ready && cold && idle && homed === 'xyz' && coordinatesAgree && measurementEnvelope,
     canHome: ready && cold && idle && homing,
     individual: ['cartesian', 'corexy', 'corexz'].includes(label(object(config.printer).kinematics)),
     canJog:
@@ -120,13 +135,39 @@ export function guard(s: Status, requireIdle = true) {
 }
 
 export function manual(s: Status, profile: PrinterProfile, b: Fields): string {
+  if (b.action === 'setup-dip') {
+    const expected = xyz(b.position);
+    const plan = setupDip(profile, s.position, b.stage === 'inspect');
+    if (!plan || !s.canDip || !s.canMeasure || b.confirm !== true || (b.stage !== 'inspect' && b.stage !== 'dot') ||
+        !s.position.every((v,i) => Math.abs(v - expected[i]!) < 0.001 && v >= s.min[i]! && v <= s.max[i]!) ||
+        s.position[0]! < profile.limits.xMin || s.position[0]! > profile.limits.xMax ||
+        s.position[1]! < profile.limits.yMin || s.position[1]! > profile.limits.yMax ||
+        plan.bottom < s.min[2]! || plan.top > s.max[2]! || plan.bottom !== b.bottom || plan.top !== b.top)
+      throw new LinkError(409, 'moon-motion');
+    return ['G90', 'G1 Z' + plan.bottom + ' F' + plan.feed, 'M400', b.stage === 'inspect' ? 'G4 P2000' : 'G4 P100',
+      'G1 Z' + plan.top + ' F' + plan.feed, 'M400'].join('\n');
+  }
+  if (b.action === 'setup-target') {
+    const expected = xyz(b.position);
+    const center = b.stage === 'center';
+    const target = b.target;
+    if (b.confirm !== true || !s.canMeasure || !s.position.every((v, i) => Math.abs(v - expected[i]!) < 0.001) ||
+        (center ? b.penRemoved !== true || target !== null :
+          b.stage !== 'paper' || !Array.isArray(target) || target.length !== 2 || !target.every(Number.isFinite) || number(b.clearance) === null))
+      throw new LinkError(409, 'moon-motion');
+    const plan = setupDestination(profile, s, Array.isArray(target) ? [target[0], target[1]] : null, number(b.clearance) ?? 0);
+    if (!plan || plan.x !== b.x || plan.y !== b.y || plan.raiseTo !== b.raiseTo) throw new LinkError(409, 'moon-limits');
+    const lift = plan.raiseTo === null ? '' : 'G1 Z' + plan.raiseTo + ' F' + plan.zFeed + '\nM400\n';
+    return 'G90\n' + lift + 'G1 X' + plan.x + ' Y' + plan.y + ' F' + plan.xyFeed + '\nM400';
+  }
   const axis = b.axis;
   if (b.confirm !== true || (axis !== 'X' && axis !== 'Y' && axis !== 'Z' && axis !== 'XYZ')) throw new LinkError(400, 'moon-motion');
   if (b.action === 'home') {
-    if (!profile.allowHoming || !s.canHome || b.holderRemoved !== true || (axis !== 'XYZ' && !s.individual) || (axis === 'Z' && !(s.homed.includes('x') && s.homed.includes('y'))))
+    if ((b.once !== true && !profile.allowHoming) || !s.canHome || b.holderRemoved !== true || (axis !== 'XYZ' && !s.individual) || (axis === 'Z' && !(s.homed.includes('x') && s.homed.includes('y'))))
       throw new LinkError(409, 'moon-motion');
     return axis === 'XYZ' ? 'G28' : 'G28 ' + axis;
   }
+  if (b.action === 'setup-jog') return setupJog(s, profile, b);
   guard(s);
   const step = number(b.step),
     speed = number(b.speed);
@@ -153,6 +194,43 @@ export function manual(s: Status, profile: PrinterProfile, b: Fields): string {
   const value = Number((s.position[i]! + step).toFixed(3));
   if (value < [L.xMin, L.yMin, Math.max(L.zMin, down ?? up)][i]! || value > [L.xMax, L.yMax, L.zMax][i]!) throw new LinkError(409, 'moon-limits');
   return 'G90\nG1 ' + axis + value + ' F' + Math.floor(speed * 60) + '\nM400';
+}
+
+/** A confirmed, single-axis setup move. This never satisfies plot calibration. */
+function setupJog(s: Status, profile: PrinterProfile, b: Fields): string {
+  const { axis, stage } = b;
+  const step = number(b.step);
+  const expected = xyz(b.position);
+  if (!s.canMeasure || expected.length !== 3 || !s.position.every((v, i) => Math.abs(v - expected[i]!) < 0.001) ||
+      !step || (axis !== 'X' && axis !== 'Y' && axis !== 'Z')) throw new LinkError(409, 'moon-motion');
+
+  if (stage === 'insert') {
+    if (axis !== 'Z' || step !== 5) throw new LinkError(409, 'moon-motion');
+  } else if (stage === 'contact' || stage === 'lift') {
+    const allowed = stage === 'contact' ? [-0.1, -0.05, 0.05, 0.1, 1] : [0.1, 1];
+    if (axis !== 'Z' || !allowed.includes(step)) throw new LinkError(409, 'moon-motion');
+  } else if (stage === 'paper') {
+    const lift = profile.pen.zUp;
+    if (axis === 'Z' || ![0.1, 1, 5, 10].includes(Math.abs(step)) || !profile.calibration['pen-clearance']?.done ||
+        lift === null || s.position[2]! < Math.max(lift, number(b.clearance) ?? lift))
+      throw new LinkError(409, 'moon-motion');
+  } else {
+    throw new LinkError(409, 'moon-motion');
+  }
+
+  const i = 'XYZ'.indexOf(axis);
+  const limits = profile.limits;
+  const low = [limits.xMin, limits.yMin, limits.zMin];
+  const high = [limits.xMax, limits.yMax, limits.zMax];
+  if (!s.position.every((v, j) => v >= Math.max(low[j]!, s.min[j]!) - 0.05 && v <= Math.min(high[j]!, s.max[j]!) + 0.05))
+    throw new LinkError(409, 'moon-limits');
+  const target = Number((s.position[i]! + step).toFixed(3));
+  const contactFloor = profile.pen.zDown !== null && axis === 'Z' && step < 0 ? profile.pen.zDown : -Infinity;
+  if (target < Math.max(low[i]!, s.min[i]!, contactFloor) || target > Math.min(high[i]!, s.max[i]!))
+    throw new LinkError(409, 'moon-limits');
+  const speed = axis === 'Z' ? Math.min(1, profile.feeds.z, profile.maxFeeds.z) : Math.min(20, profile.feeds.travel, profile.maxFeeds.xy);
+  if (speed * 60 < 1) throw new LinkError(409, 'moon-motion');
+  return 'G90\nG1 ' + axis + target + ' F' + Math.floor(speed * 60) + '\nM400';
 }
 
 /** One read-only subscription per open dashboard. No command queue, even on reconnect. */

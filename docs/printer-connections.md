@@ -62,13 +62,13 @@ whether Klipper is running.
    Reported travel never overwrites these values. If discovery fails, edit the profile
    manually. Remote movement still requires fresh telemetry.
 4. For optional homing, first inspect the machine's homing sequence, probe and endstops.
-   Remove the **pen and holder**. Enable manual homing under **G-code**, save, then open
-   **Move and measure**. Confirm the full travel path before each operation. Individual
+   Remove the **pen and holder**. Select **Home XYZ** in the guide or open **Move and measure**.
+   Confirm the full travel path for that one homing operation. Individual
    axes are offered for supported kinematics. Z alone requires homed X and Y.
    Custom homing overrides block this control. A configured safe Z home may move XY too.
 5. Establish safe initial heights manually. Save measured Z at rest for contact and
    clearance, then reconfirm both calibration steps. Jogging requires dry-run calibration.
-   Start with the smallest increment. XY requires pen clearance. Z steps are limited to
+   An arrow tap sends one step immediately. Start with the smallest increment. XY requires pen clearance. Z steps are limited to
    1 mm and 2 mm/s, XY to 10 mm and 20 mm/s, with lower profile limits respected.
    Jogging cannot descend below the saved contact height. Use the printer's own controls
    for initial positioning outside the calibrated envelope.
@@ -146,12 +146,17 @@ profile's **New sheet** G-code:
   manually while paused. Resume can return to the saved position.
 
 **Custom macros** for `PAUSE`, `RESUME` or `CANCEL_PRINT` may retract filament,
-heat or move unexpectedly. InkPlot blocks those controls and jobs containing
-pauses when built-in controls are unavailable or overridden. For these setups use
-single-pen mapping and one sheet per job, or separate colour passes on registered
-paper. Verify how you will stop the machine before starting. Never depend on the
-dashboard for an emergency stop. Only use multi-pen jobs with verified native
-controls. InkPlot does not install or rewrite macros.
+heat or move unexpectedly. InkPlot never runs those custom controls. With a
+complete set of [Klipper command aliases](https://www.klipper3d.org/Config_Reference.html#gcode_macro)
+named `PAUSE_BASE`, `RESUME_BASE` and `CANCEL_PRINT_BASE`, InkPlot can call
+the original commands directly for an InkPlot job. It checks the mapping and
+job identity again before each request. Alias overrides or missing controls
+block this route. After a server restart, the job is no longer recognised.
+
+**Pause and cancel may leave the tip on the paper.** Neither is an emergency
+stop. Keep the hardware stop accessible. Do not reposition a paused printer.
+Files with planned pauses still require unmodified native controls. Otherwise
+use one pen and sheet per job. InkPlot does not rewrite macros.
 
 Plot Studio recognises a pause before a new sheet and says which sheet to insert.
 
